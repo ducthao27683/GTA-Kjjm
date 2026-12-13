@@ -1,0 +1,1952 @@
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  -webkit-tap-highlight-color: transparent;
+}
+
+html,
+body,
+#root {
+  width: 100dvw;
+  height: 100dvh;
+  overflow: hidden;
+  overscroll-behavior: none;
+  background-color: #f4f1f5;
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.canvas-wrapper {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+}
+
+.canvas-wrapper canvas {
+  display: block;
+  touch-action: none;
+}
+
+/* Top Compact Header */
+.hud-header {
+  position: fixed;
+  top: max(10px, env(safe-area-inset-top));
+  left: max(12px, env(safe-area-inset-left));
+  right: max(12px, env(safe-area-inset-right));
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  pointer-events: none;
+  z-index: 20;
+}
+
+.hud-stats {
+  display: flex;
+  gap: 6px;
+}
+
+.hud-pill {
+  background: rgba(255, 255, 255, 0.95);
+  color: #24192b;
+  padding: 6px 11px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  box-shadow: 0 2px 10px rgba(36, 25, 43, 0.12);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: none;
+}
+
+.hud-brand .hud-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #b81d6f;
+  flex-shrink: 0;
+}
+
+.hud-brand-logo {
+  height: 15px;
+  width: auto;
+  display: block;
+  flex-shrink: 0;
+}
+
+.hud-bag {
+  background: rgba(184, 29, 111, 0.94);
+  color: #ffffff;
+  pointer-events: auto;
+  cursor: pointer;
+}
+
+/* Toast Notification */
+.hud-toast {
+  position: fixed;
+  top: calc(max(10px, env(safe-area-inset-top)) + 84px);
+  left: 50%;
+  transform: translateX(-50%);
+  background: rgba(36, 25, 43, 0.92);
+  color: #ffffff;
+  padding: 8px 14px;
+  border-radius: 12px;
+  font-size: 12px;
+  font-weight: 500;
+  max-width: min(360px, calc(100vw - 32px));
+  text-align: center;
+  z-index: 35;
+  pointer-events: none;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.2);
+}
+
+.hud-sound-btn {
+  pointer-events: auto;
+  cursor: pointer;
+  min-width: 40px;
+  min-height: 36px;
+  justify-content: center;
+  padding: 6px 10px;
+  font-size: 14px;
+}
+
+/* Mirror Mode Controls: HD Clear Direct View Toggle + Exit (>= 44px touch targets) */
+.hud-mirror-controls {
+  position: fixed;
+  top: calc(max(10px, env(safe-area-inset-top)) + 44px);
+  right: max(12px, env(safe-area-inset-right));
+  left: max(12px, env(safe-area-inset-left));
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  z-index: 28;
+  pointer-events: none;
+}
+
+.hud-mirror-clear-btn {
+  pointer-events: auto;
+  min-height: 44px;
+  border: 2px solid #ffffff;
+  background: linear-gradient(135deg, #b81d6f, #8f1455);
+  color: #ffffff;
+  padding: 9px 15px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  box-shadow: 0 4px 14px rgba(184, 29, 111, 0.36);
+}
+
+.hud-mirror-clear-btn.active {
+  background: linear-gradient(135deg, #1b7f5c, #135e44);
+  box-shadow: 0 4px 14px rgba(27, 127, 92, 0.38);
+}
+
+.hud-mirror-exit-inline,
+.hud-mirror-exit {
+  pointer-events: auto;
+  min-height: 44px;
+  border: none;
+  background: rgba(36, 25, 43, 0.9);
+  color: #ffffff;
+  padding: 9px 15px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  z-index: 28;
+  box-shadow: 0 3px 12px rgba(0, 0, 0, 0.22);
+}
+
+.hud-mirror-exit {
+  position: fixed;
+  top: calc(max(10px, env(safe-area-inset-top)) + 44px);
+  right: max(12px, env(safe-area-inset-right));
+}
+
+/* Floating Detailed Product Showcase Card (Bottom-left compact dock so 3D character stays 100% unobstructed!) */
+.product-showcase-card {
+  position: fixed;
+  left: max(10px, env(safe-area-inset-left));
+  bottom: max(14px, env(safe-area-inset-bottom));
+  width: min(148px, 39vw);
+  background: rgba(255, 255, 255, 0.97);
+  border-radius: 13px;
+  padding: 7px;
+  box-shadow: 0 8px 24px rgba(28, 18, 36, 0.22);
+  border: 1.5px solid rgba(237, 29, 36, 0.28);
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  z-index: 31;
+  pointer-events: auto;
+}
+
+.product-showcase-card.dock-above-joy {
+  bottom: calc(max(22px, env(safe-area-inset-bottom)) + 126px);
+}
+
+.product-showcase-card.expanded {
+  top: 50%;
+  left: 50%;
+  bottom: auto;
+  transform: translate(-50%, -50%);
+  width: min(358px, calc(100vw - 24px));
+  padding: 11px;
+  gap: 8px;
+  box-shadow: 0 18px 48px rgba(20, 12, 28, 0.42);
+  z-index: 42;
+}
+
+.product-showcase-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.product-showcase-badge {
+  font-size: 10px;
+  font-weight: 700;
+  color: #ffffff;
+  background: #ed1d24;
+  padding: 2px 7px;
+  border-radius: 999px;
+}
+
+.product-showcase-controls {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.showcase-icon-btn {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: none;
+  background: #f1ebf5;
+  color: #24192b;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.product-showcase-img-wrap {
+  border: 1px solid #ece5f0;
+  border-radius: 10px;
+  overflow: hidden;
+  background: #f7f6f3;
+  padding: 0;
+  cursor: pointer;
+  display: block;
+  width: 100%;
+}
+
+.product-showcase-img {
+  width: 100%;
+  height: auto;
+  max-height: 132px;
+  object-fit: contain;
+  display: block;
+}
+
+.product-showcase-card.expanded .product-showcase-img {
+  max-height: 240px;
+}
+
+.product-showcase-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.product-showcase-title {
+  font-size: 11.5px;
+  color: #24192b;
+  line-height: 1.25;
+}
+
+.product-showcase-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.product-showcase-size {
+  font-size: 10px;
+  font-weight: 700;
+  color: #4f3f5d;
+  background: #eee7f4;
+  padding: 2px 6px;
+  border-radius: 6px;
+}
+
+.product-showcase-price {
+  font-size: 11.5px;
+  font-weight: 800;
+  color: #ed1d24;
+}
+
+.product-showcase-desc {
+  font-size: 10px;
+  color: #5b4c66;
+  line-height: 1.28;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+/* Purchased Bag Popover */
+.bag-popover {
+  position: fixed;
+  top: calc(max(10px, env(safe-area-inset-top)) + 44px);
+  right: max(12px, env(safe-area-inset-right));
+  width: min(312px, calc(100vw - 24px));
+  max-height: 45dvh;
+  overflow-y: auto;
+  background: rgba(255, 255, 255, 0.97);
+  border-radius: 14px;
+  padding: 12px;
+  box-shadow: 0 8px 26px rgba(36, 25, 43, 0.2);
+  z-index: 32;
+}
+
+.bag-popover-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 13px;
+  color: #24192b;
+  margin-bottom: 8px;
+}
+
+.bag-empty {
+  font-size: 12px;
+  color: #6b5d74;
+  line-height: 1.4;
+}
+
+.bag-list {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.bag-list-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: #24192b;
+}
+
+.bag-dot {
+  width: 12px;
+  height: 12px;
+  border-radius: 4px;
+  border: 1px solid rgba(0, 0, 0, 0.14);
+  flex-shrink: 0;
+}
+
+.bag-name {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bag-size-chip {
+  font-size: 10px;
+  font-weight: 700;
+  color: #554264;
+  background: #f0e8f5;
+  padding: 2px 6px;
+  border-radius: 6px;
+  flex-shrink: 0;
+}
+
+.bag-price {
+  font-weight: 700;
+  color: #b81d6f;
+  flex-shrink: 0;
+}
+
+/* Mobile Controls Layer (Joystick + Hint) */
+.mobile-controls-layer {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 18;
+}
+
+.joystick-base {
+  position: fixed;
+  left: max(18px, env(safe-area-inset-left));
+  bottom: max(22px, env(safe-area-inset-bottom));
+  width: 116px;
+  height: 116px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.07);
+  border: 1.5px solid rgba(255, 255, 255, 0.22);
+  box-shadow: 0 2px 10px rgba(36, 25, 43, 0.06);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: auto;
+  touch-action: none;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.joystick-base.active {
+  background: rgba(255, 255, 255, 0.13);
+  border-color: rgba(255, 255, 255, 0.34);
+}
+
+.joystick-ring {
+  position: absolute;
+  width: 72px;
+  height: 72px;
+  border-radius: 50%;
+  border: 1px dashed rgba(255, 255, 255, 0.18);
+  pointer-events: none;
+}
+
+.joystick-knob {
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 32%, rgba(240, 130, 188, 0.3), rgba(184, 29, 111, 0.22));
+  box-shadow: 0 2px 8px rgba(156, 22, 92, 0.12);
+  border: 1.5px solid rgba(255, 255, 255, 0.32);
+  pointer-events: none;
+  will-change: transform;
+}
+
+.camera-hint-pill {
+  position: fixed;
+  right: max(14px, env(safe-area-inset-right));
+  bottom: max(14px, env(safe-area-inset-bottom));
+  background: rgba(36, 25, 43, 0.62);
+  color: rgba(255, 255, 255, 0.92);
+  font-size: 11px;
+  font-weight: 500;
+  padding: 5px 10px;
+  border-radius: 999px;
+  pointer-events: none;
+}
+
+/* Floating <Html> button directly above Sales Staff NPC in 3D space */
+.npc-floating-html-btn {
+  min-height: 44px;
+  padding: 8px 14px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.97);
+  border: 2px solid #b81d6f;
+  color: #24192b;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  box-shadow: 0 6px 18px rgba(36, 25, 43, 0.22);
+  pointer-events: auto;
+  cursor: pointer;
+}
+
+.npc-floating-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+/* Ergonomic Bottom Thumb Cluster when near Staff NPC (>= 44px hit targets) */
+.nearby-thumb-cluster {
+  position: fixed;
+  right: max(12px, env(safe-area-inset-right));
+  bottom: calc(max(14px, env(safe-area-inset-bottom)) + 34px);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+  pointer-events: auto;
+  z-index: 25;
+}
+
+.thumb-quick-btn {
+  min-height: 44px;
+  padding: 10px 16px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  cursor: pointer;
+  pointer-events: auto;
+  box-shadow: 0 6px 20px rgba(36, 25, 43, 0.18);
+  border: none;
+}
+
+.thumb-quick-btn.primary {
+  background: linear-gradient(135deg, #b81d6f, #8f1455);
+  color: #ffffff;
+  border: 2px solid rgba(255, 255, 255, 0.9);
+}
+
+.thumb-quick-btn.secondary {
+  background: rgba(255, 255, 255, 0.96);
+  color: #24192b;
+  border: 2px solid #b81d6f;
+}
+
+/* 360° Sharp Character View Bottom Bar */
+.charview-bottom-bar {
+  position: fixed;
+  left: max(12px, env(safe-area-inset-left));
+  right: max(12px, env(safe-area-inset-right));
+  bottom: max(16px, env(safe-area-inset-bottom));
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  z-index: 26;
+  pointer-events: none;
+}
+
+.charview-hint {
+  background: rgba(36, 25, 43, 0.72);
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 500;
+  padding: 6px 14px;
+  border-radius: 999px;
+}
+
+/* NpcStylistModal — Mobile Portrait & Landscape Responsive (>= 44px touch targets) */
+.npc-stylist-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(24, 16, 30, 0.24);
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding: 12px max(12px, env(safe-area-inset-right)) max(14px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+  pointer-events: auto;
+  z-index: 36;
+}
+
+.npc-stylist-card {
+  width: 100%;
+  max-width: 396px;
+  background: rgba(255, 255, 255, 0.98);
+  border-radius: 20px;
+  padding: 14px;
+  box-shadow: 0 12px 34px rgba(28, 18, 36, 0.28);
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+  pointer-events: auto;
+}
+
+.npc-stylist-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.npc-stylist-identity {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.npc-stylist-name-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+
+.npc-stylist-name-row strong {
+  font-size: 15px;
+  color: #24192b;
+}
+
+.npc-stylist-shop-badge {
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 3px 9px;
+  border-radius: 999px;
+}
+
+.npc-stylist-logo-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  background: #fff5f5;
+  border: 1px solid #f5c8cb;
+  padding: 2px 7px;
+  border-radius: 999px;
+}
+
+.npc-stylist-logo {
+  height: 16px;
+  width: auto;
+  display: block;
+}
+
+.npc-stylist-lifewear {
+  font-size: 10.5px;
+  font-weight: 700;
+  color: #222226;
+}
+
+.npc-stylist-sub {
+  font-size: 11px;
+  color: #6b5d74;
+  font-weight: 600;
+}
+
+.npc-modal-close-btn {
+  min-width: 44px;
+  min-height: 44px;
+  border-radius: 50%;
+  border: none;
+  background: #f2ebf6;
+  color: #2c1d36;
+  font-size: 20px;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.npc-stylist-greeting {
+  font-size: 12.5px;
+  color: #41324c;
+  line-height: 1.42;
+  font-style: italic;
+}
+
+.npc-outfit-box {
+  background: #f9f5fa;
+  border: 1px solid #eaddec;
+  border-radius: 14px;
+  padding: 11px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.npc-outfit-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.npc-outfit-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: #8f1656;
+}
+
+.npc-outfit-total {
+  font-size: 11px;
+  font-weight: 700;
+  color: #24192b;
+  background: #efe5f2;
+  padding: 3px 8px;
+  border-radius: 999px;
+}
+
+.npc-outfit-desc {
+  font-size: 11.5px;
+  color: #5b4c66;
+  line-height: 1.36;
+}
+
+.npc-visual-gallery {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 2px;
+}
+
+.npc-gallery-card {
+  background: #ffffff;
+  border: 1px solid #e7deec;
+  border-radius: 11px;
+  padding: 5px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  cursor: pointer;
+  text-align: left;
+}
+
+.npc-gallery-img {
+  width: 100%;
+  height: 94px;
+  object-fit: contain;
+  background: #f6f5f2;
+  border-radius: 8px;
+  display: block;
+}
+
+.npc-gallery-caption {
+  font-size: 10px;
+  font-weight: 600;
+  color: #24192b;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.npc-outfit-thumb {
+  width: 38px;
+  height: 38px;
+  border-radius: 8px;
+  object-fit: cover;
+  border: 1px solid rgba(0, 0, 0, 0.1);
+  background: #f6f5f2;
+  flex-shrink: 0;
+}
+
+.npc-outfit-item-list {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 2px;
+}
+
+.npc-outfit-item-row {
+  background: #ffffff;
+  border: 1px solid #ebe2ef;
+  border-radius: 10px;
+  padding: 7px 9px;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+
+.npc-outfit-swatch {
+  width: 22px;
+  height: 22px;
+  border-radius: 7px;
+  border: 1px solid rgba(0, 0, 0, 0.14);
+  flex-shrink: 0;
+}
+
+.npc-outfit-item-meta {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.npc-outfit-item-name {
+  font-size: 12px;
+  font-weight: 600;
+  color: #24192b;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.npc-outfit-item-slot {
+  font-size: 10px;
+  color: #72637c;
+}
+
+.npc-outfit-item-price {
+  font-size: 12px;
+  font-weight: 700;
+  color: #b81d6f;
+  flex-shrink: 0;
+}
+
+.npc-stylist-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.npc-btn-primary,
+.npc-btn-secondary {
+  min-height: 46px;
+  border: none;
+  border-radius: 12px;
+  padding: 10px 10px;
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.npc-btn-secondary {
+  background: #f1e8f2;
+  color: #6f1545;
+}
+
+.npc-btn-primary {
+  background: #b81d6f;
+  color: #ffffff;
+}
+
+/* Floating Shop Entry Button */
+.shop-entry-fab {
+  position: fixed;
+  right: max(14px, env(safe-area-inset-right));
+  bottom: calc(max(14px, env(safe-area-inset-bottom)) + 34px);
+  background: rgba(255, 255, 255, 0.97);
+  color: #24192b;
+  border: 2px solid #b81d6f;
+  border-radius: 999px;
+  padding: 10px 15px;
+  font-size: 13px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  box-shadow: 0 6px 20px rgba(36, 25, 43, 0.18);
+  cursor: pointer;
+  z-index: 24;
+}
+
+.shop-entry-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+}
+
+.shop-entry-logo {
+  height: 17px;
+  width: auto;
+  display: block;
+}
+
+/* Shop Product Carousel Drawer */
+.shop-drawer {
+  position: fixed;
+  left: max(10px, env(safe-area-inset-left));
+  right: max(10px, env(safe-area-inset-right));
+  bottom: max(10px, env(safe-area-inset-bottom));
+  background: rgba(255, 255, 255, 0.96);
+  border-radius: 18px;
+  padding: 10px 12px 12px;
+  box-shadow: 0 8px 28px rgba(36, 25, 43, 0.2);
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  z-index: 26;
+}
+
+.shop-drawer-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.shop-drawer-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.shop-title-tag {
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 3px 9px;
+  border-radius: 999px;
+}
+
+.shop-brand-lockup {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.shop-drawer-logo {
+  height: 18px;
+  width: auto;
+  display: block;
+}
+
+.shop-brand-word {
+  font-size: 13px;
+  font-weight: 800;
+  color: #ed1d24;
+  letter-spacing: 0.02em;
+}
+
+.shop-lifewear-tag {
+  font-size: 10.5px;
+  font-weight: 600;
+  color: #222226;
+  background: #f3f1f4;
+  padding: 2px 6px;
+  border-radius: 6px;
+}
+
+.shop-drawer-sub {
+  font-size: 11px;
+  color: #6b5d74;
+  font-weight: 600;
+}
+
+.icon-close-btn {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  border: none;
+  background: #f0e9f4;
+  color: #3a2a44;
+  font-size: 17px;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.shop-carousel {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  touch-action: pan-x;
+  padding-bottom: 2px;
+  scrollbar-width: none;
+}
+
+.shop-carousel::-webkit-scrollbar {
+  display: none;
+}
+
+.shop-card {
+  flex: 0 0 162px;
+  scroll-snap-align: start;
+  background: #f8f5fa;
+  border: 2px solid transparent;
+  border-radius: 12px;
+  padding: 8px 9px;
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.shop-card.selected {
+  background: #ffffff;
+  border-color: #b81d6f;
+  box-shadow: 0 3px 10px rgba(184, 29, 111, 0.15);
+}
+
+.shop-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.shop-card-swatch {
+  width: 22px;
+  height: 22px;
+  border-radius: 7px;
+  border: 1px solid rgba(0, 0, 0, 0.14);
+}
+
+.shop-card-thumb {
+  width: 40px;
+  height: 40px;
+  border-radius: 8px;
+  object-fit: cover;
+  background: #f5f4f0;
+  border: 1px solid rgba(0, 0, 0, 0.1);
+  flex-shrink: 0;
+}
+
+.shop-card-slot {
+  font-size: 10px;
+  font-weight: 600;
+  color: #6b5d74;
+  background: #ede6f2;
+  padding: 2px 6px;
+  border-radius: 999px;
+}
+
+.shop-card-name {
+  font-size: 12px;
+  font-weight: 600;
+  color: #24192b;
+  line-height: 1.25;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  min-height: 30px;
+}
+
+.shop-card-sizes {
+  font-size: 10px;
+  font-weight: 700;
+  color: #4f3f5d;
+  background: #ede6f3;
+  padding: 2px 6px;
+  border-radius: 6px;
+  width: fit-content;
+  max-width: 100%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.shop-card-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+}
+
+.shop-card-price {
+  font-size: 12px;
+  font-weight: 700;
+  color: #b81d6f;
+}
+
+.chip-owned,
+.chip-equipped {
+  font-size: 9px;
+  font-weight: 700;
+  padding: 2px 5px;
+  border-radius: 6px;
+}
+
+.chip-owned {
+  background: #e1f5eb;
+  color: #1f7a56;
+}
+
+.chip-equipped {
+  background: #fae4f0;
+  color: #a61963;
+}
+
+.shop-detail-bar {
+  background: #f8f4fb;
+  border: 1px solid #eadfef;
+  border-radius: 12px;
+  padding: 7px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.shop-detail-top-row {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+
+.shop-detail-thumb-btn {
+  position: relative;
+  width: 54px;
+  height: 54px;
+  border-radius: 10px;
+  border: 1.5px solid #dfd4e6;
+  background: #ffffff;
+  padding: 2px;
+  cursor: pointer;
+  flex-shrink: 0;
+  overflow: hidden;
+}
+
+.shop-detail-thumb-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 7px;
+  display: block;
+}
+
+.shop-detail-zoom-tag {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: rgba(36, 25, 43, 0.75);
+  color: #ffffff;
+  font-size: 8.5px;
+  font-weight: 700;
+  text-align: center;
+  padding: 1px 2px;
+}
+
+.shop-detail-meta {
+  flex: 1;
+  min-width: 0;
+  font-size: 11px;
+  color: #4e3f5b;
+  line-height: 1.32;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.shop-detail-meta strong {
+  color: #24192b;
+  font-weight: 700;
+}
+
+.size-picker-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.size-picker-label {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #24192b;
+}
+
+.size-pill-group {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+
+.size-pill-btn {
+  min-width: 38px;
+  min-height: 36px;
+  padding: 5px 10px;
+  border-radius: 9px;
+  border: 1.5px solid #d7cade;
+  background: #ffffff;
+  color: #24192b;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: background 0.14s ease, color 0.14s ease, border-color 0.14s ease;
+}
+
+.size-pill-btn.active {
+  color: #ffffff;
+  box-shadow: 0 2px 8px rgba(36, 25, 43, 0.18);
+}
+
+.shop-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.btn-primary,
+.btn-secondary {
+  border: none;
+  border-radius: 11px;
+  padding: 10px 10px;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.btn-secondary {
+  background: #f2e8ef;
+  color: #8f1656;
+}
+
+.btn-primary {
+  background: #b81d6f;
+  color: #ffffff;
+}
+
+.btn-primary:disabled {
+  background: #c7b8c4;
+  cursor: default;
+}
+
+/* Landscape Mobile Optimization (e.g. 844x390) — Keep central 3D character unobstructed */
+@media (orientation: landscape) and (max-height: 460px) {
+  .hud-header {
+    top: max(6px, env(safe-area-inset-top));
+  }
+
+  .hud-pill {
+    padding: 4px 9px;
+    font-size: 11px;
+  }
+
+  .hud-toast {
+    top: calc(max(6px, env(safe-area-inset-top)) + 34px);
+    padding: 5px 12px;
+    font-size: 11px;
+  }
+
+  .hud-mirror-exit {
+    top: calc(max(6px, env(safe-area-inset-top)) + 34px);
+    padding: 6px 11px;
+    font-size: 11px;
+  }
+
+  .joystick-base {
+    width: 96px;
+    height: 96px;
+    left: max(14px, env(safe-area-inset-left));
+    bottom: max(12px, env(safe-area-inset-bottom));
+  }
+
+  .joystick-ring {
+    width: 60px;
+    height: 60px;
+  }
+
+  .joystick-knob {
+    width: 40px;
+    height: 40px;
+  }
+
+  .combat-action-bar {
+    right: max(14px, env(safe-area-inset-right));
+    bottom: max(12px, env(safe-area-inset-bottom));
+    height: 96px;
+    gap: 10px;
+  }
+
+  .combat-btn {
+    width: 68px;
+    height: 68px;
+    font-size: 15px;
+  }
+
+  /* Dock shop drawer cleanly on the right side in landscape so character stays centered and unobstructed */
+  .shop-drawer {
+    left: auto;
+    right: max(10px, env(safe-area-inset-right));
+    top: calc(max(6px, env(safe-area-inset-top)) + 36px);
+    bottom: max(8px, env(safe-area-inset-bottom));
+    width: min(334px, 42vw);
+    padding: 8px 10px;
+    gap: 6px;
+    justify-content: space-between;
+    overflow-y: auto;
+  }
+
+  .shop-detail-bar {
+    padding: 5px 8px;
+    gap: 4px;
+  }
+
+  .shop-detail-meta {
+    font-size: 10px;
+  }
+
+  .size-pill-btn {
+    min-width: 34px;
+    min-height: 32px;
+    padding: 3px 8px;
+    font-size: 11px;
+  }
+
+  .shop-drawer.mirror-compact {
+    top: calc(max(6px, env(safe-area-inset-top)) + 68px);
+  }
+
+  .shop-card {
+    flex: 0 0 132px;
+    padding: 6px 8px;
+  }
+
+  .shop-card-name {
+    font-size: 11px;
+    min-height: 26px;
+  }
+
+  .btn-primary,
+  .btn-secondary {
+    padding: 7px 8px;
+    font-size: 11px;
+  }
+
+  .npc-stylist-backdrop {
+    justify-content: flex-end;
+    align-items: center;
+    padding: 8px max(10px, env(safe-area-inset-right));
+  }
+
+  .npc-stylist-card {
+    max-width: min(360px, 48vw);
+    max-height: calc(100dvh - 16px);
+    overflow-y: auto;
+    padding: 10px 12px;
+    gap: 8px;
+  }
+
+  .nearby-thumb-cluster {
+    flex-direction: row;
+    bottom: calc(max(10px, env(safe-area-inset-bottom)) + 28px);
+  }
+}
+
+/* 4 Translucent Character Quarter-Turn Arrows in Clear Mirror View */
+.mirror-turn-arrows {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 26;
+}
+
+.mirror-turn-arrow {
+  position: fixed;
+  pointer-events: auto;
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  border: 1.5px solid rgba(255, 255, 255, 0.42);
+  background: rgba(24, 18, 30, 0.36);
+  color: rgba(255, 255, 255, 0.86);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  opacity: 0.62;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.16);
+  transition: opacity 0.16s ease, transform 0.16s ease, background 0.16s ease;
+}
+
+.mirror-turn-arrow:hover {
+  opacity: 0.92;
+  background: rgba(24, 18, 30, 0.42);
+}
+
+.mirror-turn-arrow:active {
+  opacity: 1;
+  background: rgba(184, 29, 111, 0.56);
+}
+
+.mirror-turn-arrow.arrow-up {
+  top: calc(max(10px, env(safe-area-inset-top)) + 102px);
+  left: 50%;
+  transform: translateX(-50%);
+}
+
+.mirror-turn-arrow.arrow-up:active {
+  transform: translateX(-50%) scale(0.92);
+}
+
+.mirror-turn-arrow.arrow-down {
+  bottom: calc(max(18px, env(safe-area-inset-bottom)) + 18px);
+  left: 50%;
+  transform: translateX(-50%);
+}
+
+.mirror-turn-arrow.arrow-down:active {
+  transform: translateX(-50%) scale(0.92);
+}
+
+.mirror-turn-arrow.arrow-left {
+  top: 52%;
+  left: max(16px, env(safe-area-inset-left));
+  transform: translateY(-50%);
+}
+
+.mirror-turn-arrow.arrow-left:active {
+  transform: translateY(-50%) scale(0.92);
+}
+
+.mirror-turn-arrow.arrow-right {
+  top: 52%;
+  right: max(16px, env(safe-area-inset-right));
+  transform: translateY(-50%);
+}
+
+.mirror-turn-arrow.arrow-right:active {
+  transform: translateY(-50%) scale(0.92);
+}
+
+/* Uniqlo Group Filter Reset Button */
+.shop-clear-group-btn {
+  border: 1px solid rgba(184, 29, 111, 0.28);
+  background: #fdf2f7;
+  color: #9e165d;
+  border-radius: 999px;
+  padding: 4px 10px;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.shop-clear-group-btn:hover {
+  background: #f9e1ee;
+}
+
+/* Mirror Mode Try-On Switcher Tray & Add-to-Cart Controls */
+.mirror-tryon-tray {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  max-width: min(92vw, 440px);
+  overflow-x: auto;
+  padding: 4px 6px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.92);
+  box-shadow: 0 6px 18px rgba(24, 16, 32, 0.16);
+}
+
+.mirror-tryon-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: 0 0 auto;
+  border: 1.5px solid #e3d6e8;
+  background: #ffffff;
+  color: #261b30;
+  border-radius: 10px;
+  padding: 5px 9px;
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.mirror-tryon-chip.active {
+  border-color: #b81d6f;
+  background: #fdf0f7;
+  color: #8f1454;
+}
+
+.mirror-tryon-swatch {
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  border: 1px solid rgba(0, 0, 0, 0.18);
+  flex-shrink: 0;
+}
+
+.mirror-tryon-name {
+  max-width: 120px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.mirror-tryon-tick {
+  color: #b81d6f;
+  font-weight: 800;
+}
+
+.mirror-action-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+
+.hud-mirror-cart-btn {
+  border: none;
+  border-radius: 999px;
+  background: #d81b60;
+  color: #ffffff;
+  padding: 8px 16px;
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+  box-shadow: 0 6px 16px rgba(216, 27, 96, 0.32);
+}
+
+.hud-mirror-cart-btn:hover {
+  background: #bd1552;
+}
+
+/* Unified Bag / Cart / Try-On Popover Sections */
+.bag-section {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 8px;
+  margin-top: 6px;
+  border-top: 1px solid #eee4f0;
+}
+
+.bag-section:first-of-type {
+  margin-top: 2px;
+  padding-top: 4px;
+  border-top: none;
+}
+
+.bag-section-title {
+  font-size: 11.5px;
+  font-weight: 800;
+  color: #5b486b;
+  letter-spacing: 0.01em;
+}
+
+.bag-remove-btn {
+  border: none;
+  background: #f5ebf2;
+  color: #8f1656;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  font-size: 11px;
+  font-weight: 800;
+  cursor: pointer;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.bag-checkout-all-btn {
+  width: 100%;
+  border: none;
+  border-radius: 11px;
+  background: #b81d6f;
+  color: #ffffff;
+  padding: 10px 12px;
+  font-size: 12.5px;
+  font-weight: 800;
+  cursor: pointer;
+  margin-top: 4px;
+}
+
+.bag-checkout-all-btn:hover {
+  background: #9c165c;
+}
+
+/* Interactive "Đấm" & "Đá" Self-Defense Combat Action Buttons:
+   Translucent like the virtual movement joystick & aligned horizontally on the exact same row */
+.combat-action-bar {
+  position: fixed;
+  right: max(18px, env(safe-area-inset-right));
+  bottom: max(22px, env(safe-area-inset-bottom));
+  height: 116px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  z-index: 38;
+  pointer-events: auto;
+}
+
+.combat-btn {
+  width: 78px;
+  height: 78px;
+  border-radius: 50%;
+  border: 1.5px solid rgba(255, 255, 255, 0.34);
+  color: rgba(255, 255, 255, 0.94);
+  font-size: 16px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 2px 10px rgba(36, 25, 43, 0.14);
+  transition: transform 0.1s ease, background 0.15s ease, border-color 0.15s ease;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.combat-btn:active {
+  transform: scale(0.92);
+  border-color: rgba(255, 255, 255, 0.56);
+}
+
+.combat-btn-punch {
+  background: radial-gradient(circle at 35% 32%, rgba(244, 102, 96, 0.30), rgba(185, 28, 28, 0.22));
+}
+
+.combat-btn-punch:active {
+  background: radial-gradient(circle at 35% 32%, rgba(244, 102, 96, 0.48), rgba(185, 28, 28, 0.36));
+}
+
+.combat-btn-kick {
+  background: radial-gradient(circle at 35% 32%, rgba(251, 182, 68, 0.30), rgba(194, 65, 12, 0.22));
+}
+
+.combat-btn-kick:active {
+  background: radial-gradient(circle at 35% 32%, rgba(251, 182, 68, 0.48), rgba(194, 65, 12, 0.36));
+}
+
+.combat-btn-title {
+  text-shadow: 0 1px 4px rgba(18, 12, 24, 0.55);
+}
+
+/* Interactive Massage Chair Sit Prompt & Payment Control Dock (zero backdrop-filter) */
+.massage-prompt-bar {
+  position: fixed;
+  right: max(16px, env(safe-area-inset-right));
+  bottom: calc(max(22px, env(safe-area-inset-bottom)) + 36px);
+  z-index: 28;
+  pointer-events: auto;
+}
+
+.massage-control-dock {
+  position: fixed;
+  left: 50%;
+  bottom: max(20px, env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  z-index: 34;
+  pointer-events: auto;
+}
+
+.massage-status-tag {
+  background: rgba(28, 24, 30, 0.90);
+  color: #ffb870;
+  border: 1px solid rgba(232, 110, 34, 0.65);
+  border-radius: 999px;
+  padding: 5px 14px;
+  font-size: 12px;
+  font-weight: 700;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.24);
+}
+
+.massage-denom-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: rgba(24, 24, 30, 0.92);
+  border: 1.5px solid rgba(232, 110, 34, 0.55);
+  border-radius: 16px;
+  padding: 7px 10px;
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.28);
+}
+
+.massage-denom-btn {
+  min-width: 68px;
+  min-height: 44px;
+  padding: 8px 14px;
+  border-radius: 12px;
+  border: 1.5px solid #f08a38;
+  background: linear-gradient(145deg, #e86e22 0%, #bf4e10 100%);
+  color: #ffffff;
+  font-size: 14px;
+  font-weight: 800;
+  cursor: pointer;
+  box-shadow: 0 3px 10px rgba(232, 110, 34, 0.34);
+  transition: transform 0.1s ease;
+}
+
+.massage-denom-btn:active {
+  transform: scale(0.94);
+}
+
+.massage-action-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.massage-btn-primary,
+.massage-btn-secondary {
+  min-height: 44px;
+  padding: 10px 18px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  box-shadow: 0 6px 18px rgba(20, 16, 26, 0.24);
+  transition: transform 0.1s ease;
+}
+
+.massage-btn-primary {
+  background: linear-gradient(135deg, #e86e22, #c45010);
+  color: #ffffff;
+  border: 2px solid rgba(255, 255, 255, 0.92);
+}
+
+.massage-btn-secondary {
+  background: rgba(28, 30, 38, 0.92);
+  color: #ffffff;
+  border: 1.5px solid rgba(255, 255, 255, 0.45);
+}
+
+.massage-btn-primary:active,
+.massage-btn-secondary:active {
+  transform: scale(0.95);
+}
+
+/* Hyundai Tucson Round Translucent "Mở" Door Button (zero backdrop-filter) */
+.car-open-dock {
+  position: fixed;
+  right: max(22px, env(safe-area-inset-right));
+  bottom: max(38px, env(safe-area-inset-bottom));
+  z-index: 39;
+  pointer-events: auto;
+}
+
+.car-open-round-btn {
+  width: 78px;
+  height: 78px;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, 0.56);
+  background: radial-gradient(circle at 32% 28%, rgba(255, 255, 255, 0.34), rgba(16, 48, 108, 0.34));
+  color: rgba(255, 255, 255, 0.96);
+  font-size: 18px;
+  font-weight: 800;
+  letter-spacing: 0.03em;
+  text-shadow: 0 1px 5px rgba(10, 18, 36, 0.65);
+  box-shadow: 0 4px 16px rgba(12, 26, 56, 0.24);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform 0.12s ease, background 0.15s ease, border-color 0.15s ease;
+}
+
+.car-open-round-btn:active {
+  transform: scale(0.92);
+  border-color: rgba(255, 255, 255, 0.85);
+  background: radial-gradient(circle at 32% 28%, rgba(255, 255, 255, 0.48), rgba(20, 66, 148, 0.48));
+}
+
+/* Dropped Hyundai Smart Key Round Translucent "Nhặt" Pickup Button (zero backdrop-filter) */
+.car-pickup-dock {
+  position: fixed;
+  right: max(22px, env(safe-area-inset-right));
+  bottom: max(132px, calc(env(safe-area-inset-bottom) + 112px));
+  z-index: 41;
+  pointer-events: auto;
+}
+
+.car-pickup-round-btn {
+  width: 78px;
+  height: 78px;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 234, 168, 0.72);
+  background: radial-gradient(circle at 32% 28%, rgba(255, 240, 186, 0.40), rgba(140, 92, 16, 0.38));
+  color: rgba(255, 252, 240, 0.98);
+  font-size: 18px;
+  font-weight: 800;
+  letter-spacing: 0.03em;
+  text-shadow: 0 1px 6px rgba(42, 24, 4, 0.75);
+  box-shadow: 0 4px 18px rgba(132, 86, 12, 0.30);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform 0.12s ease, background 0.15s ease, border-color 0.15s ease;
+}
+
+.car-pickup-round-btn:active {
+  transform: scale(0.92);
+  border-color: rgba(255, 246, 206, 0.94);
+  background: radial-gradient(circle at 32% 28%, rgba(255, 244, 198, 0.56), rgba(178, 118, 22, 0.52));
+}
+
+/* Translucent Interactive Steering Wheel (replaces movement joystick when car engine is ON) */
+.car-steering-wheel-dock {
+  position: fixed;
+  left: max(18px, env(safe-area-inset-left));
+  bottom: max(20px, env(safe-area-inset-bottom));
+  width: 136px;
+  height: 136px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 50% 50%, rgba(16, 30, 56, 0.16), rgba(16, 30, 56, 0.28));
+  border: 1.5px solid rgba(255, 255, 255, 0.32);
+  box-shadow: 0 4px 16px rgba(12, 20, 38, 0.2);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  touch-action: none;
+  pointer-events: auto;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  cursor: grab;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.car-steering-wheel-dock.active {
+  cursor: grabbing;
+  border-color: rgba(255, 255, 255, 0.68);
+  background: radial-gradient(circle at 50% 50%, rgba(24, 52, 102, 0.24), rgba(16, 32, 66, 0.38));
+}
+
+.car-steering-wheel {
+  width: 128px;
+  height: 128px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  will-change: transform;
+  pointer-events: none;
+}
+
+/* Hyundai Tucson Driving Controls Dock (Right-Bottom, translucent, zero backdrop-filter) */
+.car-drive-dock {
+  position: fixed;
+  right: max(16px, env(safe-area-inset-right));
+  bottom: max(20px, env(safe-area-inset-bottom));
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 10px;
+  z-index: 39;
+  pointer-events: auto;
+}
+
+.car-drive-row {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+}
+
+.car-drive-btn {
+  min-width: 72px;
+  height: 54px;
+  padding: 0 15px;
+  border-radius: 999px;
+  border: 1.5px solid rgba(255, 255, 255, 0.42);
+  background: rgba(16, 26, 44, 0.34);
+  color: rgba(255, 255, 255, 0.96);
+  font-size: 14px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  text-shadow: 0 1px 4px rgba(10, 14, 24, 0.65);
+  box-shadow: 0 3px 12px rgba(10, 16, 30, 0.22);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  touch-action: none;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform 0.1s ease, background 0.14s ease, border-color 0.14s ease;
+}
+
+.car-drive-btn:active,
+.car-drive-btn.pressed {
+  transform: scale(0.93);
+  border-color: rgba(255, 255, 255, 0.8);
+}
+
+.car-drive-btn-engine {
+  background: radial-gradient(circle at 30% 25%, rgba(62, 164, 255, 0.38), rgba(14, 58, 128, 0.4));
+}
+
+.car-drive-btn-engine.engine-on {
+  border-color: rgba(132, 234, 180, 0.72);
+  background: radial-gradient(circle at 30% 25%, rgba(42, 196, 122, 0.42), rgba(14, 98, 62, 0.42));
+}
+
+.car-drive-btn-exit {
+  background: radial-gradient(circle at 30% 25%, rgba(255, 255, 255, 0.28), rgba(38, 42, 56, 0.44));
+}
+
+.car-drive-btn-horn {
+  width: 58px;
+  min-width: 58px;
+  height: 58px;
+  padding: 0;
+  border-radius: 50%;
+  background: radial-gradient(circle at 32% 28%, rgba(255, 206, 72, 0.42), rgba(186, 114, 14, 0.38));
+}
+
+.car-drive-btn-horn.pressed {
+  background: radial-gradient(circle at 32% 28%, rgba(255, 222, 108, 0.65), rgba(212, 134, 18, 0.56));
+}
+
+.car-drive-btn-fwd,
+.car-drive-btn-rev {
+  width: 78px;
+  height: 78px;
+  border-radius: 50%;
+  font-size: 16px;
+}
+
+.car-drive-btn-fwd {
+  background: radial-gradient(circle at 35% 30%, rgba(72, 214, 142, 0.36), rgba(16, 122, 74, 0.34));
+}
+
+.car-drive-btn-fwd.pressed {
+  background: radial-gradient(circle at 35% 30%, rgba(86, 232, 158, 0.58), rgba(20, 148, 88, 0.52));
+}
+
+.car-drive-btn-rev {
+  background: radial-gradient(circle at 35% 30%, rgba(248, 124, 98, 0.36), rgba(176, 44, 32, 0.34));
+}
+
+.car-drive-btn-rev.pressed {
+  background: radial-gradient(circle at 35% 30%, rgba(252, 142, 118, 0.58), rgba(196, 52, 38, 0.52));
+}
+
+@media (max-height: 540px) and (orientation: landscape) {
+  .car-steering-wheel-dock {
+    width: 112px;
+    height: 112px;
+    bottom: max(12px, env(safe-area-inset-bottom));
+  }
+
+  .car-steering-wheel,
+  .car-steering-wheel svg {
+    width: 104px;
+    height: 104px;
+  }
+
+  .car-drive-dock {
+    bottom: max(12px, env(safe-area-inset-bottom));
+    gap: 7px;
+  }
+
+  .car-drive-btn-fwd,
+  .car-drive-btn-rev {
+    width: 66px;
+    height: 66px;
+    font-size: 14px;
+  }
+
+  .car-drive-btn {
+    height: 44px;
+    font-size: 13px;
+  }
+
+  .car-drive-btn-horn {
+    width: 48px;
+    min-width: 48px;
+    height: 48px;
+  }
+}
+
+
+

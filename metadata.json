@@ -1,0 +1,6 @@
+{
+  "name": "AEON MALL 3D Shopping Experience",
+  "description": "Trải nghiệm mua sắm 3D tương tác tại AEON MALL với nhân vật 3D, thử đồ trực tiếp trước gương, nhân viên tư vấn stylist và các gian hàng thời trang.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

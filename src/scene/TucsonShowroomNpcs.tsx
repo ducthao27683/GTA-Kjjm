@@ -1,0 +1,2324 @@
+import { useEffect, useMemo, useRef } from 'react';
+import { useFrame } from '@react-three/fiber';
+import * as THREE from 'three';
+import { resolveChibiPalette, useChibiExpressionTextures } from './ChibiAvatar';
+import {
+  getSharedCottonWeaveBump,
+  getSharedHairSheenBump,
+  getSharedSculptedArmGeometries,
+  getSharedSculptedHeadGeometry,
+  getSharedSculptedLegGeometries,
+  getSharedSculptedShoeGeometries,
+  getSharedSculptedTorsoGeometry
+} from './npcGeometryAndTextures';
+import { LIVE_NPC_COLLIDERS, resolveObstacleCollision } from './mallLayout';
+import { liveCombatBus } from './combatState';
+import {
+  computeNpcAgileCarDodge,
+  liveCarState,
+  spawnDroppedCarKey
+} from './carState';
+import { useGameStore } from '../store/useGameStore';
+import { soundManager } from '../audio/soundManager';
+
+type PgFaceExpression =
+  | 'radiant_smile'
+  | 'talk_small'
+  | 'talk_open'
+  | 'talk_round'
+  | 'wink_flirt'
+  | 'soft_blink'
+  | 'surprised';
+
+/**
+ * High-contrast luxury Hyundai Tucson 700.000.000 VNĐ price-quote placard held by the PG Girl.
+ */
+function createPgQuoteBoardTexture(): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 768;
+  canvas.height = 512;
+  const ctx = canvas.getContext('2d')!;
+
+  const bg = ctx.createLinearGradient(0, 0, 768, 512);
+  bg.addColorStop(0, '#071734');
+  bg.addColorStop(0.55, '#0c234d');
+  bg.addColorStop(1, '#1b0b18');
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, 768, 512);
+
+  ctx.strokeStyle = '#f0cf7b';
+  ctx.lineWidth = 14;
+  ctx.strokeRect(14, 14, 740, 484);
+  ctx.strokeStyle = 'rgba(255, 232, 168, 0.45)';
+  ctx.lineWidth = 3;
+  ctx.strokeRect(30, 30, 708, 452);
+
+  const ribbonGrad = ctx.createLinearGradient(44, 48, 724, 48);
+  ribbonGrad.addColorStop(0, '#a40c1f');
+  ribbonGrad.addColorStop(0.5, '#d6142c');
+  ribbonGrad.addColorStop(1, '#a40c1f');
+  ctx.fillStyle = ribbonGrad;
+  ctx.fillRect(44, 46, 680, 74);
+
+  ctx.fillStyle = '#ffffff';
+  ctx.font = '800 34px "Inter", "Segoe UI", Arial, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('HYUNDAI NEW TUCSON', 384, 84);
+
+  ctx.fillStyle = '#9fd8ff';
+  ctx.font = '700 26px "Inter", "Segoe UI", Arial, sans-serif';
+  ctx.fillText('BÁO GIÁ ƯU ĐÃI SHOWROOM', 384, 162);
+
+  const priceGrad = ctx.createLinearGradient(72, 200, 696, 338);
+  priceGrad.addColorStop(0, 'rgba(246, 209, 108, 0.22)');
+  priceGrad.addColorStop(0.5, 'rgba(255, 235, 162, 0.32)');
+  priceGrad.addColorStop(1, 'rgba(246, 209, 108, 0.22)');
+  ctx.fillStyle = priceGrad;
+  ctx.fillRect(58, 202, 652, 134);
+  ctx.strokeStyle = '#f5d47a';
+  ctx.lineWidth = 4;
+  ctx.strokeRect(58, 202, 652, 134);
+
+  ctx.fillStyle = '#ffe58a';
+  ctx.font = '900 84px "Inter", "Segoe UI", Arial, sans-serif';
+  ctx.fillText('700.000.000', 384, 272);
+
+  ctx.fillStyle = '#ffffff';
+  ctx.font = '800 36px "Inter", "Segoe UI", Arial, sans-serif';
+  ctx.fillText('VNĐ  ·  TRẢ GÓP 0% LÃI SUẤT', 384, 392);
+
+  ctx.fillStyle = '#f0cf7b';
+  ctx.font = '600 22px "Inter", "Segoe UI", Arial, sans-serif';
+  ctx.fillText('GIAO XE NGAY  ★  TẶNG BẢO HIỂM THÂN VỎ', 384, 444);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+/**
+ * Anatomically sculpted realistic human female head geometry:
+ * - Centered front UV at u = 0.5 (+Z face) using phiStart = -PI / 2 (zero facial UV seam!)
+ * - Soft V-line jaw taper & delicate chin, sculpted high cheekbones, recessed orbital eye sockets,
+ *   delicate 3D nose bridge + upturned tip + nostrils, full sculpted cupid's-bow lips, natural skull profile.
+ */
+function buildPgRealisticBeautyHeadGeometry(): THREE.BufferGeometry {
+  const R = 0.092;
+  const geo = new THREE.SphereGeometry(R, 56, 44, -Math.PI * 0.5, Math.PI * 2);
+  const pos = geo.attributes.position;
+
+  for (let i = 0; i < pos.count; i++) {
+    const ox = pos.getX(i);
+    const oy = pos.getY(i);
+    const oz = pos.getZ(i);
+
+    // Normalized spherical coordinates BEFORE deformation (matches exact UV alignment!)
+    const len = Math.hypot(ox, oy, oz) || 1;
+    const nx = ox / len;
+    const ny = oy / len;
+    const nz = oz / len;
+    const theta = Math.acos(THREE.MathUtils.clamp(ny, -1, 1)); // 0=top, PI/2=equator, PI=chin
+    const phi = Math.atan2(nx, nz); // 0=+Z center front
+
+    // 1. Realistic human female oval head proportions (not round chibi ball)
+    let x = ox * 0.90;
+    let y = oy * 1.15;
+    let z = oz * 1.03;
+
+    // Slight graceful back-of-cranium volume & subtle upper temple narrowing
+    if (nz < 0 && ny > -0.15) {
+      z *= 1.05;
+    }
+    if (ny > 0.25 && nz > 0.15) {
+      x *= 1 - 0.06 * Math.exp(-Math.pow((ny - 0.42) / 0.26, 2));
+    }
+
+    // 2. Soft V-line jawline & delicate chin taper below mid-face
+    if (ny < 0.05) {
+      const jawT = THREE.MathUtils.clamp((-ny + 0.05) / 0.85, 0, 1);
+      const frontMask = THREE.MathUtils.smoothstep(nz, -0.35, 0.35);
+      // Taper lower cheeks smoothly toward slender V-line chin
+      const vTaper = 1 - (0.28 * Math.pow(jawT, 1.35)) * (0.45 + 0.55 * frontMask);
+      x *= vTaper;
+      // Subtle lower chin projection forward & gentle tuck under jaw
+      const chinPeak = Math.exp(-Math.pow(phi / 0.32, 2)) * Math.exp(-Math.pow((theta - 2.34) / 0.22, 2));
+      z += 0.0085 * chinPeak;
+      y -= 0.0075 * chinPeak;
+    }
+
+    // 3. Sculpted facial anatomy on the front hemisphere (+Z)
+    if (nz > 0.15) {
+      const absPhi = Math.abs(phi);
+
+      // Gentle brow bone arch
+      const browArch =
+        Math.exp(-Math.pow((absPhi - 0.28) / 0.22, 2)) *
+        Math.exp(-Math.pow((theta - 1.24) / 0.10, 2));
+      z += 0.0042 * browArch;
+
+      // Softly recessed orbital eye sockets sized cleanly for larger luminous eyes
+      const eyeSocket =
+        Math.exp(-Math.pow((absPhi - 0.355) / 0.175, 2)) *
+        Math.exp(-Math.pow((theta - 1.39) / 0.13, 2));
+      z -= 0.0076 * eyeSocket;
+
+      // Sculpted luminous high cheekbones
+      const cheekBone =
+        Math.exp(-Math.pow((absPhi - 0.54) / 0.21, 2)) *
+        Math.exp(-Math.pow((theta - 1.63) / 0.17, 2));
+      z += 0.0060 * cheekBone;
+      x += Math.sign(phi) * 0.0040 * cheekBone;
+
+      // Slender 3D sculpted nose bridge + refined slightly upturned tip + delicate nostril wings
+      const noseBridge =
+        Math.exp(-Math.pow(phi / 0.115, 2)) *
+        Math.exp(-Math.pow((theta - 1.56) / 0.19, 2));
+      const noseTip =
+        Math.exp(-Math.pow(phi / 0.10, 2)) *
+        Math.exp(-Math.pow((theta - 1.725) / 0.085, 2));
+      const nostrilWing =
+        Math.exp(-Math.pow((absPhi - 0.13) / 0.065, 2)) *
+        Math.exp(-Math.pow((theta - 1.75) / 0.06, 2));
+      z += 0.0078 * noseBridge + 0.0118 * noseTip + 0.0032 * nostrilWing;
+      y += 0.0018 * noseTip;
+
+      // Subtle philtrum dimple between nose and cupid's bow
+      const philtrum =
+        Math.exp(-Math.pow(phi / 0.06, 2)) *
+        Math.exp(-Math.pow((theta - 1.845) / 0.045, 2));
+      z -= 0.0020 * philtrum;
+
+      // Fuller sculpted 3D cupid's-bow upper lip & plush lower lip
+      const upperLip =
+        (Math.exp(-Math.pow((absPhi - 0.092) / 0.165, 2)) * 0.95 +
+          Math.exp(-Math.pow(phi / 0.27, 2)) * 0.42) *
+        Math.exp(-Math.pow((theta - 1.935) / 0.056, 2));
+      const lipPart =
+        Math.exp(-Math.pow(phi / 0.26, 2)) *
+        Math.exp(-Math.pow((theta - 1.995) / 0.028, 2));
+      const lowerLip =
+        Math.exp(-Math.pow(phi / 0.23, 2)) *
+        Math.exp(-Math.pow((theta - 2.060) / 0.062, 2));
+      const mentolabialFold =
+        Math.exp(-Math.pow(phi / 0.22, 2)) *
+        Math.exp(-Math.pow((theta - 2.175) / 0.058, 2));
+
+      z += 0.0086 * upperLip - 0.0036 * lipPart + 0.0096 * lowerLip - 0.0032 * mentolabialFold;
+    }
+
+    pos.setXYZ(i, x, y, z);
+  }
+
+  geo.computeVertexNormals();
+  geo.computeBoundingSphere();
+  return geo;
+}
+
+/**
+ * Generates 7 ultra-detailed 1024x1024 realistic editorial beauty face textures for the PG Girl:
+ * - radiant_smile, talk_small, talk_open, talk_round (for natural lip-speaking "mấp máy"),
+ *   wink_flirt, soft_blink, surprised
+ * Larger, sharper, clearer eyes and fuller glossy lips clearly visible from showroom viewing angles.
+ */
+function createPgBeautyExpressionTextures(): Record<PgFaceExpression, THREE.CanvasTexture> {
+  const expressions: PgFaceExpression[] = [
+    'radiant_smile',
+    'talk_small',
+    'talk_open',
+    'talk_round',
+    'wink_flirt',
+    'soft_blink',
+    'surprised'
+  ];
+
+  const out = {} as Record<PgFaceExpression, THREE.CanvasTexture>;
+
+  for (const expr of expressions) {
+    const canvas = document.createElement('canvas');
+    canvas.width = 1024;
+    canvas.height = 1024;
+    const ctx = canvas.getContext('2d')!;
+    const cx = 512;
+
+    // 1. Luminous warm porcelain-ivory skin foundation with soft subsurface tone warmth
+    const baseGrad = ctx.createRadialGradient(cx, 500, 40, cx, 520, 480);
+    baseGrad.addColorStop(0, '#ffe6d6');
+    baseGrad.addColorStop(0.45, '#fad6c1');
+    baseGrad.addColorStop(0.82, '#efc2aa');
+    baseGrad.addColorStop(1, '#e1ad93');
+    ctx.fillStyle = baseGrad;
+    ctx.fillRect(0, 0, 1024, 1024);
+
+    // Subtle temple & jawline editorial sculpt contour
+    for (const s of [-1, 1] as const) {
+      const contour = ctx.createRadialGradient(cx + s * 172, 592, 16, cx + s * 172, 592, 130);
+      contour.addColorStop(0, 'rgba(182, 118, 92, 0.22)');
+      contour.addColorStop(1, 'rgba(182, 118, 92, 0)');
+      ctx.fillStyle = contour;
+      ctx.fillRect(0, 0, 1024, 1024);
+    }
+
+    // Soft forehead T-zone highlight
+    const foreheadGlow = ctx.createRadialGradient(cx, 348, 8, cx, 348, 92);
+    foreheadGlow.addColorStop(0, 'rgba(255, 246, 238, 0.40)');
+    foreheadGlow.addColorStop(1, 'rgba(255, 246, 238, 0)');
+    ctx.fillStyle = foreheadGlow;
+    ctx.fillRect(0, 0, 1024, 1024);
+
+    // Warm rose-peach editorial cheekbone blush
+    for (const s of [-1, 1] as const) {
+      const blushX = cx + s * 102;
+      const blushY = 540;
+      const blush = ctx.createRadialGradient(blushX, blushY, 6, blushX, blushY, 58);
+      blush.addColorStop(0, expr === 'wink_flirt' ? 'rgba(238, 108, 118, 0.38)' : 'rgba(238, 122, 126, 0.30)');
+      blush.addColorStop(0.65, 'rgba(238, 132, 130, 0.13)');
+      blush.addColorStop(1, 'rgba(238, 132, 130, 0)');
+      ctx.fillStyle = blush;
+      ctx.fillRect(blushX - 65, blushY - 65, 130, 130);
+    }
+
+    // 2. Delicate sculpted nose shading, bright nose-bridge highlight & crisp nostrils
+    for (const s of [-1, 1] as const) {
+      const nsGrad = ctx.createLinearGradient(cx + s * 8, 465, cx + s * 22, 558);
+      nsGrad.addColorStop(0, 'rgba(176, 118, 95, 0.20)');
+      nsGrad.addColorStop(1, 'rgba(176, 118, 95, 0)');
+      ctx.fillStyle = nsGrad;
+      ctx.beginPath();
+      ctx.ellipse(cx + s * 14, 514, 9, 44, s * -0.06, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    const noseHl = ctx.createLinearGradient(cx, 464, cx, 566);
+    noseHl.addColorStop(0, 'rgba(255, 248, 242, 0.14)');
+    noseHl.addColorStop(0.65, 'rgba(255, 248, 242, 0.52)');
+    noseHl.addColorStop(1, 'rgba(255, 250, 245, 0.66)');
+    ctx.fillStyle = noseHl;
+    ctx.beginPath();
+    ctx.ellipse(cx, 520, 6.8, 42, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(cx, 560, 8.0, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(255, 250, 245, 0.58)';
+    ctx.fill();
+    ctx.fillStyle = 'rgba(155, 96, 78, 0.24)';
+    ctx.beginPath();
+    ctx.ellipse(cx, 574, 18, 5.5, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = 'rgba(116, 66, 54, 0.58)';
+    ctx.beginPath();
+    ctx.ellipse(cx - 11, 571, 5.4, 2.7, 0.28, 0, Math.PI * 2);
+    ctx.ellipse(cx + 11, 571, 5.4, 2.7, -0.28, 0, Math.PI * 2);
+    ctx.fill();
+
+    // 3. LARGER, BRIGHTER, CRISP REALISTIC EYES (clearly readable & captivating at all distances!)
+    const eyeY = 452;
+    const eyeDx = 60;
+    const eyeRx = 31.5;
+    const eyeRy = expr === 'surprised' ? 21.5 : 18.2;
+
+    for (const s of [-1, 1] as const) {
+      const ex = cx + s * eyeDx;
+      const isWinkClosed = expr === 'wink_flirt' && s === 1;
+      const isClosed = expr === 'soft_blink' || isWinkClosed;
+
+      // Warm rose-champagne editorial eyeshadow wash above upper lid
+      const shadowGrad = ctx.createRadialGradient(ex + s * 5, eyeY - 16, 5, ex + s * 5, eyeY - 16, 44);
+      shadowGrad.addColorStop(0, 'rgba(166, 98, 92, 0.34)');
+      shadowGrad.addColorStop(0.6, 'rgba(192, 122, 114, 0.16)');
+      shadowGrad.addColorStop(1, 'rgba(192, 122, 114, 0)');
+      ctx.fillStyle = shadowGrad;
+      ctx.beginPath();
+      ctx.ellipse(ex + s * 5, eyeY - 14, 40, 22, s * -0.08, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Clear sculpted upper eyelid crease line
+      ctx.strokeStyle = 'rgba(136, 78, 64, 0.52)';
+      ctx.lineWidth = 2.6;
+      ctx.beginPath();
+      ctx.moveTo(ex - s * 29, eyeY - 15);
+      ctx.quadraticCurveTo(ex, eyeY - 30, ex + s * 32, eyeY - 17);
+      ctx.stroke();
+
+      if (isClosed) {
+        ctx.strokeStyle = '#140e0d';
+        ctx.lineWidth = 5.6;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        if (isWinkClosed) {
+          ctx.moveTo(ex - s * 29, eyeY + 4);
+          ctx.quadraticCurveTo(ex, eyeY - 13, ex + s * 33, eyeY + 1);
+        } else {
+          ctx.moveTo(ex - s * 29, eyeY + 2);
+          ctx.quadraticCurveTo(ex, eyeY + 14, ex + s * 32, eyeY + 3);
+        }
+        ctx.stroke();
+
+        ctx.lineWidth = 2.8;
+        for (let l = 0; l < 6; l++) {
+          const lt = 0.18 + l * 0.16;
+          const lx = THREE.MathUtils.lerp(ex - s * 18, ex + s * 28, lt);
+          const ly = isWinkClosed ? eyeY - 6 + Math.abs(lt - 0.5) * 12 : eyeY + 7 - Math.abs(lt - 0.5) * 8;
+          ctx.beginPath();
+          ctx.moveTo(lx, ly);
+          ctx.lineTo(lx + s * (6 + l * 1.8), ly + (isWinkClosed ? -6 : 6));
+          ctx.stroke();
+        }
+      } else {
+        ctx.save();
+        ctx.beginPath();
+        ctx.moveTo(ex - s * eyeRx, eyeY + 3);
+        ctx.bezierCurveTo(
+          ex - s * (eyeRx * 0.45),
+          eyeY - eyeRy * 1.24,
+          ex + s * (eyeRx * 0.55),
+          eyeY - eyeRy * 1.18,
+          ex + s * eyeRx,
+          eyeY - 1
+        );
+        ctx.bezierCurveTo(
+          ex + s * (eyeRx * 0.52),
+          eyeY + eyeRy * 0.96,
+          ex - s * (eyeRx * 0.45),
+          eyeY + eyeRy * 1.00,
+          ex - s * eyeRx,
+          eyeY + 3
+        );
+        ctx.closePath();
+
+        // Crisp bright ivory-white sclera
+        const scleraGrad = ctx.createLinearGradient(ex, eyeY - eyeRy, ex, eyeY + eyeRy);
+        scleraGrad.addColorStop(0, '#dad2d2');
+        scleraGrad.addColorStop(0.24, '#ffffff');
+        scleraGrad.addColorStop(1, '#f7f0ee');
+        ctx.fillStyle = scleraGrad;
+        ctx.fill();
+        ctx.clip();
+
+        // Delicate rosy inner tear duct
+        ctx.fillStyle = 'rgba(222, 134, 134, 0.78)';
+        ctx.beginPath();
+        ctx.arc(ex - s * (eyeRx - 3), eyeY + 3, 5.2, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Large vivid luminous hazel-amber iris with crisp dark limbal ring
+        const irisR = expr === 'surprised' ? 15.8 : 17.2;
+        const irisX = ex - s * 1.0;
+        const irisY = eyeY + 0.5;
+
+        const irisGrad = ctx.createRadialGradient(irisX, irisY + 3, 3.0, irisX, irisY, irisR);
+        irisGrad.addColorStop(0, '#1e0f07');
+        irisGrad.addColorStop(0.36, '#7e4a20');
+        irisGrad.addColorStop(0.70, '#c0823f');
+        irisGrad.addColorStop(0.86, '#3e2314');
+        irisGrad.addColorStop(1, '#120b09');
+        ctx.fillStyle = irisGrad;
+        ctx.beginPath();
+        ctx.arc(irisX, irisY, irisR, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Radial luminous amber-gold iris filaments
+        ctx.strokeStyle = 'rgba(246, 198, 120, 0.42)';
+        ctx.lineWidth = 1.3;
+        for (let k = 0; k < 22; k++) {
+          const ang = (k / 22) * Math.PI * 2;
+          ctx.beginPath();
+          ctx.moveTo(irisX + Math.cos(ang) * 6.0, irisY + Math.sin(ang) * 6.0);
+          ctx.lineTo(irisX + Math.cos(ang) * (irisR - 2.2), irisY + Math.sin(ang) * (irisR - 2.2));
+          ctx.stroke();
+        }
+
+        // Deep jet-black pupil
+        ctx.fillStyle = '#090707';
+        ctx.beginPath();
+        ctx.arc(irisX, irisY, expr === 'surprised' ? 6.8 : 7.8, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Subtle upper eyelid cast shadow
+        const lidShadow = ctx.createLinearGradient(ex, eyeY - eyeRy, ex, eyeY - 2);
+        lidShadow.addColorStop(0, 'rgba(34, 18, 14, 0.40)');
+        lidShadow.addColorStop(1, 'rgba(34, 18, 14, 0)');
+        ctx.fillStyle = lidShadow;
+        ctx.fillRect(ex - eyeRx - 4, eyeY - eyeRy - 2, eyeRx * 2 + 8, eyeRy + 2);
+
+        // Large sparkling dual studio catchlights so eyes shine brightly!
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.98)';
+        ctx.beginPath();
+        ctx.ellipse(irisX - 5.2, irisY - 5.2, 4.8, 3.6, -0.32, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = 'rgba(255, 250, 236, 0.88)';
+        ctx.beginPath();
+        ctx.arc(irisX + 5.6, irisY + 5.2, 2.4, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.restore();
+
+        // Bold crisp winged dark-espresso eyeliner along upper lash line
+        ctx.strokeStyle = '#120c0b';
+        ctx.lineWidth = 5.4;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(ex - s * (eyeRx - 1), eyeY + 2);
+        ctx.bezierCurveTo(
+          ex - s * (eyeRx * 0.45),
+          eyeY - eyeRy * 1.26,
+          ex + s * (eyeRx * 0.55),
+          eyeY - eyeRy * 1.18,
+          ex + s * (eyeRx + 7.5),
+          eyeY - 6.5
+        );
+        ctx.stroke();
+
+        // Lush curled individual feminine eyelashes fanning outward
+        ctx.strokeStyle = '#140e0d';
+        ctx.lineWidth = 2.2;
+        for (let l = 0; l < 9; l++) {
+          const lt = 0.14 + (l / 8) * 0.86;
+          const lx = THREE.MathUtils.lerp(ex - s * (eyeRx * 0.78), ex + s * (eyeRx + 2), lt);
+          const ly = eyeY - eyeRy * Math.sin(lt * Math.PI * 0.88) - 1.0;
+          const lashLen = 7.5 + lt * 6.5;
+          ctx.beginPath();
+          ctx.moveTo(lx, ly);
+          ctx.quadraticCurveTo(lx + s * (lashLen * 0.45), ly - lashLen * 0.78, lx + s * (lashLen * 0.92), ly - lashLen * 0.96);
+          ctx.stroke();
+        }
+
+        // Crisp subtle dark-brown lower lash definition
+        ctx.strokeStyle = 'rgba(84, 50, 42, 0.56)';
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.moveTo(ex - s * (eyeRx * 0.62), eyeY + eyeRy * 0.82);
+        ctx.quadraticCurveTo(ex, eyeY + eyeRy * 1.06, ex + s * (eyeRx * 0.92), eyeY + eyeRy * 0.36);
+        ctx.stroke();
+      }
+
+      // 4. Crisp Feathered Arched Warm Honey-Chestnut Eyebrows
+      const browLift =
+        expr === 'surprised' ? -13 : expr === 'wink_flirt' && s === -1 ? -8 : expr === 'talk_open' ? -4 : 0;
+      const browY = 402 + browLift;
+
+      ctx.strokeStyle = '#684426';
+      ctx.lineCap = 'round';
+      ctx.lineWidth = 7.2;
+      ctx.beginPath();
+      ctx.moveTo(ex - s * 32, browY + 5);
+      ctx.quadraticCurveTo(ex + s * 5, browY - 12, ex + s * 38, browY + 2);
+      ctx.stroke();
+
+      ctx.strokeStyle = 'rgba(64, 38, 18, 0.72)';
+      ctx.lineWidth = 1.6;
+      for (let b = 0; b < 18; b++) {
+        const bt = b / 17;
+        const bx = THREE.MathUtils.lerp(ex - s * 30, ex + s * 36, bt);
+        const by = browY + 4 - Math.sin(bt * Math.PI) * 9.0;
+        ctx.beginPath();
+        ctx.moveTo(bx, by + 3.0);
+        ctx.lineTo(bx + s * 4.4, by - 3.6);
+        ctx.stroke();
+      }
+    }
+
+    // 5. LARGER, FULLER, CLEARER GLOSSY CHERRY-CRIMSON LIPS WITH NATURAL LIP-SYNC FRAMES ("mấp máy")
+    const mouthY = 648;
+    const lipW =
+      expr === 'surprised'
+        ? 30
+        : expr === 'talk_round'
+          ? 40
+          : expr === 'talk_open'
+            ? 50
+            : expr === 'talk_small'
+              ? 53
+              : 56;
+    const smileLift =
+      expr === 'radiant_smile' || expr === 'wink_flirt'
+        ? -10
+        : expr === 'soft_blink'
+          ? -7
+          : expr === 'talk_small'
+            ? -6
+            : expr === 'talk_open'
+              ? -4
+              : expr === 'talk_round'
+                ? -1
+                : 0;
+
+    // Soft under-lip chin shadow
+    const underLipShadow = ctx.createRadialGradient(cx, mouthY + 34, 6, cx, mouthY + 34, 36);
+    underLipShadow.addColorStop(0, 'rgba(155, 92, 76, 0.28)');
+    underLipShadow.addColorStop(1, 'rgba(155, 92, 76, 0)');
+    ctx.fillStyle = underLipShadow;
+    ctx.beginPath();
+    ctx.ellipse(cx, mouthY + 34, 38, 12, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Rich glossy cherry-rose satin lip gradient
+    const lipGrad = ctx.createLinearGradient(cx, mouthY - 26, cx, mouthY + 32);
+    lipGrad.addColorStop(0, '#c41634');
+    lipGrad.addColorStop(0.42, '#e22646');
+    lipGrad.addColorStop(0.55, '#b0122e');
+    lipGrad.addColorStop(1, '#ea3858');
+
+    if (expr === 'surprised' || expr === 'talk_round') {
+      // Plush rounded speaking 'O / Ô' lips
+      const rx = expr === 'surprised' ? 28 : 36;
+      const ry = expr === 'surprised' ? 24 : 25;
+      ctx.fillStyle = lipGrad;
+      ctx.beginPath();
+      ctx.ellipse(cx, mouthY + 3, rx, ry, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(130, 12, 32, 0.65)';
+      ctx.lineWidth = 2.4;
+      ctx.stroke();
+
+      // Inner dark mouth opening + subtle upper teeth edge
+      ctx.save();
+      ctx.beginPath();
+      ctx.ellipse(cx, mouthY + 4, rx * 0.54, ry * 0.50, 0, 0, Math.PI * 2);
+      ctx.fillStyle = '#4b111c';
+      ctx.fill();
+      ctx.clip();
+      if (expr === 'talk_round') {
+        ctx.fillStyle = '#fffdf9';
+        ctx.fillRect(cx - rx * 0.42, mouthY - 9, rx * 0.84, 8);
+      }
+      ctx.restore();
+
+      // Wet lip-gloss specular streak
+      ctx.fillStyle = 'rgba(255, 236, 240, 0.78)';
+      ctx.beginPath();
+      ctx.ellipse(cx, mouthY + ry - 5, rx * 0.42, 3.8, 0, 0, Math.PI * 2);
+      ctx.fill();
+    } else {
+      const mouthOpenH =
+        expr === 'talk_open'
+          ? 20
+          : expr === 'talk_small'
+            ? 11
+            : expr === 'radiant_smile' || expr === 'wink_flirt'
+              ? 10
+              : 0;
+      const lowerLipPeakY = mouthY + 26 + mouthOpenH * 0.65;
+
+      // Full Sculpted Cupid's-Bow Upper Lip
+      ctx.fillStyle = lipGrad;
+      ctx.beginPath();
+      ctx.moveTo(cx - lipW, mouthY + smileLift);
+      ctx.bezierCurveTo(cx - lipW * 0.50, mouthY - 21, cx - 16, mouthY - 24, cx, mouthY - 16);
+      ctx.bezierCurveTo(cx + 16, mouthY - 24, cx + lipW * 0.50, mouthY - 21, cx + lipW, mouthY + smileLift);
+      ctx.quadraticCurveTo(cx, mouthY + (mouthOpenH > 0 ? -1 : 3.5), cx - lipW, mouthY + smileLift);
+      ctx.closePath();
+      ctx.fill();
+
+      // Plush Fuller Lower Lip
+      ctx.beginPath();
+      ctx.moveTo(cx - lipW, mouthY + smileLift);
+      ctx.bezierCurveTo(
+        cx - lipW * 0.46,
+        lowerLipPeakY,
+        cx + lipW * 0.46,
+        lowerLipPeakY,
+        cx + lipW,
+        mouthY + smileLift
+      );
+      ctx.quadraticCurveTo(cx, mouthY + mouthOpenH * 0.75 + 2, cx - lipW, mouthY + smileLift);
+      ctx.closePath();
+      ctx.fill();
+
+      // Crisp natural lip-liner contour definition so lips pop clearly
+      ctx.strokeStyle = 'rgba(138, 12, 34, 0.52)';
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.moveTo(cx - lipW, mouthY + smileLift);
+      ctx.bezierCurveTo(cx - lipW * 0.50, mouthY - 21, cx - 16, mouthY - 24, cx, mouthY - 16);
+      ctx.bezierCurveTo(cx + 16, mouthY - 24, cx + lipW * 0.50, mouthY - 21, cx + lipW, mouthY + smileLift);
+      ctx.bezierCurveTo(
+        cx + lipW * 0.46,
+        lowerLipPeakY,
+        cx - lipW * 0.46,
+        lowerLipPeakY,
+        cx - lipW,
+        mouthY + smileLift
+      );
+      ctx.stroke();
+
+      // Animated open mouth / pearly teeth visibility for speaking ("mấp máy") & radiant smiles
+      if (mouthOpenH > 0) {
+        const openW = lipW * (expr === 'talk_open' ? 0.74 : 0.70);
+        ctx.save();
+        ctx.beginPath();
+        ctx.moveTo(cx - openW, mouthY + smileLift * 0.35);
+        ctx.quadraticCurveTo(cx, mouthY - 4, cx + openW, mouthY + smileLift * 0.35);
+        ctx.quadraticCurveTo(cx, mouthY + mouthOpenH + 4, cx - openW, mouthY + smileLift * 0.35);
+        ctx.closePath();
+        ctx.fillStyle = '#53121e';
+        ctx.fill();
+        ctx.clip();
+
+        // Warm rosy tongue hint when talking wide
+        if (expr === 'talk_open') {
+          ctx.fillStyle = '#a83c4c';
+          ctx.beginPath();
+          ctx.ellipse(cx, mouthY + mouthOpenH + 3, openW * 0.55, 8.5, 0, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // Bright pearly white upper teeth row
+        ctx.fillStyle = '#fffdfa';
+        ctx.beginPath();
+        ctx.roundRect(cx - openW + 3, mouthY - 5, openW * 2 - 6, Math.min(11, mouthOpenH * 0.72 + 2), 4);
+        ctx.fill();
+        ctx.restore();
+      } else {
+        ctx.strokeStyle = 'rgba(116, 14, 34, 0.80)';
+        ctx.lineWidth = 3.2;
+        ctx.beginPath();
+        ctx.moveTo(cx - lipW + 1, mouthY + smileLift);
+        ctx.quadraticCurveTo(cx, mouthY + 3.5, cx + lipW - 1, mouthY + smileLift);
+        ctx.stroke();
+      }
+
+      // Corner smile dimple accents
+      for (const s of [-1, 1] as const) {
+        ctx.fillStyle = 'rgba(148, 72, 62, 0.36)';
+        ctx.beginPath();
+        ctx.arc(cx + s * (lipW + 3), mouthY + smileLift + 1, 3.8, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Luminous wet lip-gloss highlights on plush lower lip & cupid's bow
+      const glossY = mouthY + 14 + mouthOpenH * 0.52;
+      ctx.fillStyle = 'rgba(255, 238, 242, 0.82)';
+      ctx.beginPath();
+      ctx.ellipse(cx - 8, glossY, 15, 4.2, -0.06, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = 'rgba(255, 244, 246, 0.66)';
+      ctx.beginPath();
+      ctx.ellipse(cx + 12, glossY - 0.5, 7.5, 2.8, 0.12, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(255, 246, 238, 0.62)';
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.moveTo(cx - 16, mouthY - 22);
+      ctx.quadraticCurveTo(cx, mouthY - 17, cx + 16, mouthY - 22);
+      ctx.stroke();
+    }
+
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = 4;
+    tex.needsUpdate = true;
+    out[expr] = tex;
+  }
+
+  return out;
+}
+
+/**
+ * Anatomically sculpted sexy realistic human female hourglass torso (92-60-94 proportions):
+ * - Smooth full rounded feminine hips & glutes, narrow cinched waist with S-curve lower back hollow,
+ *   full natural sculpted twin bust curves & cleavage valley, slender upper chest & collarbone taper.
+ * - Centered front UV at u = 0.5 (+Z front chest/cleavage) so dress & skin texture maps seamlessly!
+ */
+function buildPgHourglassTorsoGeometry(): THREE.BufferGeometry {
+  const height = 0.50; // local Y from -0.055 (hip-pelvis base) to +0.445 (collarbone/shoulder line)
+  const geo = new THREE.CylinderGeometry(0.11, 0.11, height, 56, 40, false);
+  // Rotate so UV seam is directly on back (-Z) and u = 0.5 is dead-center front (+Z)!
+  // In Three.js CylinderGeometry: x = r * sin(theta), z = r * cos(theta), theta = u * 2PI.
+  // At u = 0 -> (0, +r) (+Z), at u = 0.5 -> (0, -r) (-Z). Rotating PI puts u = 0.5 at +Z!
+  geo.rotateY(Math.PI);
+  geo.translate(0, 0.195, 0);
+
+  const pos = geo.attributes.position;
+  for (let i = 0; i < pos.count; i++) {
+    const ox = pos.getX(i);
+    const y = pos.getY(i);
+    const oz = pos.getZ(i);
+    const r = Math.hypot(ox, oz);
+    if (r < 0.002) continue;
+
+    const nx = ox / r;
+    const nz = oz / r;
+    const t = THREE.MathUtils.clamp((y + 0.055) / height, 0, 1); // 0=bottom hip, 1=top collarbone
+
+    // Hourglass lateral width (rx) & front-back depth (rz)
+    let rx: number;
+    let rz: number;
+    if (t < 0.24) {
+      // Full feminine hips sweeping inward toward waist
+      const u = t / 0.24;
+      rx = THREE.MathUtils.lerp(0.140, 0.146, Math.sin(u * Math.PI * 0.65));
+      rz = THREE.MathUtils.lerp(0.106, 0.112, Math.sin(u * Math.PI * 0.65));
+    } else if (t < 0.48) {
+      // Narrow sculpted hourglass waist
+      const u = (t - 0.24) / 0.24;
+      const ease = u * u * (3 - 2 * u);
+      rx = THREE.MathUtils.lerp(0.144, 0.092, ease);
+      rz = THREE.MathUtils.lerp(0.110, 0.075, ease);
+    } else if (t < 0.80) {
+      // Sculpted ribcage widening gracefully to upper torso
+      const u = (t - 0.48) / 0.32;
+      const ease = u * u * (3 - 2 * u);
+      rx = THREE.MathUtils.lerp(0.092, 0.130, ease);
+      rz = THREE.MathUtils.lerp(0.075, 0.092, ease);
+    } else {
+      // Graceful bare upper chest & collarbone taper into slender neck
+      const u = (t - 0.80) / 0.20;
+      const ease = u * u * (3 - 2 * u);
+      rx = THREE.MathUtils.lerp(0.130, 0.068, ease);
+      rz = THREE.MathUtils.lerp(0.092, 0.054, ease);
+    }
+
+    let x = nx * rx;
+    let z = nz * rz;
+
+    // Natural feminine S-curve spinal posture (gentle lumbar hollow at waist, proud chest)
+    const lumbarShift =
+      Math.exp(-Math.pow((t - 0.44) / 0.16, 2)) * 0.012 -
+      Math.exp(-Math.pow((t - 0.14) / 0.14, 2)) * 0.014;
+    z += lumbarShift;
+
+    // Full sculpted natural bust (twin rounded feminine mounds + realistic cleavage valley along x = 0)
+    if (nz > 0.08 && t > 0.46 && t < 0.88) {
+      const bustY = Math.exp(-Math.pow((t - 0.685) / 0.108, 2));
+      const leftMound = Math.exp(-Math.pow((nx - 0.42) / 0.34, 2));
+      const rightMound = Math.exp(-Math.pow((nx + 0.42) / 0.34, 2));
+      const twinMounds = Math.max(leftMound, rightMound) + 0.22 * Math.min(leftMound, rightMound);
+      const cleavageDip = Math.exp(-Math.pow(nx / 0.11, 2)) * 0.014 * bustY;
+      const bustProtrude = (0.050 * twinMounds * bustY - cleavageDip) * THREE.MathUtils.smoothstep(nz, 0.08, 0.55);
+      z += bustProtrude;
+      // Subtle natural soft weight drop on lower bust hemisphere
+      const softDrop = Math.exp(-Math.pow((t - 0.62) / 0.08, 2)) * twinMounds * 0.008;
+      z += softDrop * THREE.MathUtils.smoothstep(nz, 0.15, 0.65);
+    }
+
+    // Rounded feminine glutes on lower back (-Z)
+    if (nz < -0.15 && t < 0.34) {
+      const gluteY = Math.exp(-Math.pow((t - 0.14) / 0.12, 2));
+      const gluteL = Math.exp(-Math.pow((nx - 0.38) / 0.36, 2));
+      const gluteR = Math.exp(-Math.pow((nx + 0.38) / 0.36, 2));
+      const gluteSplit = Math.exp(-Math.pow(nx / 0.09, 2)) * 0.007 * gluteY;
+      z -= (0.028 * Math.max(gluteL, gluteR) * gluteY - gluteSplit) * THREE.MathUtils.smoothstep(-nz, 0.15, 0.65);
+    }
+
+    pos.setXYZ(i, x, y, z);
+  }
+
+  geo.computeVertexNormals();
+  geo.computeBoundingSphere();
+  return geo;
+}
+
+/**
+ * Seamless 1024x1024 Off-Shoulder Deep V-Neck Crimson Satin Bodice + Luminous Bare Décolletage texture
+ * mapped directly onto `buildPgHourglassTorsoGeometry()` (u = 0.5 is dead-center front cleavage, v = 1 is top).
+ */
+function createPgBodiceAndSkinTextures(): {
+  map: THREE.CanvasTexture;
+  roughnessMap: THREE.CanvasTexture;
+} {
+  const colorCanvas = document.createElement('canvas');
+  colorCanvas.width = 1024;
+  colorCanvas.height = 1024;
+  const ctx = colorCanvas.getContext('2d')!;
+
+  const roughCanvas = document.createElement('canvas');
+  roughCanvas.width = 1024;
+  roughCanvas.height = 1024;
+  const rctx = roughCanvas.getContext('2d')!;
+
+  // 1. Base rich crimson silk-satin bodice
+  const dressGrad = ctx.createLinearGradient(0, 0, 0, 1024);
+  dressGrad.addColorStop(0, '#c20e26');
+  dressGrad.addColorStop(0.45, '#d4122b');
+  dressGrad.addColorStop(0.75, '#b60a21');
+  dressGrad.addColorStop(1, '#a2081c');
+  ctx.fillStyle = dressGrad;
+  ctx.fillRect(0, 0, 1024, 1024);
+
+  // Satin bodice roughness (silky ~0.35 -> gray ~90)
+  rctx.fillStyle = 'rgb(92, 92, 92)';
+  rctx.fillRect(0, 0, 1024, 1024);
+
+  // Tailored princess seam lines & subtle waist contouring sheen on crimson satin
+  ctx.strokeStyle = 'rgba(110, 4, 18, 0.34)';
+  ctx.lineWidth = 3;
+  for (const sx of [416, 608, 128, 896]) {
+    ctx.beginPath();
+    ctx.moveTo(sx, 240);
+    ctx.lineTo(sx, 1024);
+    ctx.stroke();
+  }
+
+  // 2. Bare luminous off-shoulder upper chest, collarbones, upper back & deep plunging V-neckline!
+  // On cylinder UV: canvas y = (1 - t) * 1024, so t = 0.80 -> y = 205, t = 0.68 -> y = 328, t = 0.50 -> y = 512.
+  const skinGrad = ctx.createLinearGradient(0, 0, 0, 520);
+  skinGrad.addColorStop(0, '#fad7c3');
+  skinGrad.addColorStop(0.55, '#f8cfb7');
+  skinGrad.addColorStop(1, '#f0bfa4');
+
+  const drawSkinCutout = (target: CanvasRenderingContext2D, fill: string | CanvasGradient) => {
+    target.fillStyle = fill;
+    target.beginPath();
+    // Top edge across entire circumference (bare shoulders, upper chest & upper back)
+    target.moveTo(0, 0);
+    target.lineTo(1024, 0);
+    // Low off-shoulder back & side neckline (~t = 0.74 -> y = 266)
+    target.lineTo(1024, 272);
+    // Sweeps slightly higher over outer bust edges then plunges sharply into a sexy deep V-neck at cx = 512!
+    target.bezierCurveTo(860, 272, 700, 250, 622, 268);
+    // Right side of crisp deep V-neckline plunging between sculpted bust down to y = 446 (t = 0.564)
+    target.quadraticCurveTo(562, 340, 512, 446);
+    // Left side of crisp deep V-neckline climbing back up to outer bust & bare shoulder
+    target.quadraticCurveTo(462, 340, 402, 268);
+    target.bezierCurveTo(324, 250, 164, 272, 0, 272);
+    target.closePath();
+    target.fill();
+  };
+
+  drawSkinCutout(ctx, skinGrad);
+  // Natural soft human skin roughness (~0.52 -> rgb 134)
+  drawSkinCutout(rctx, 'rgb(134, 134, 134)');
+
+  // Delicate collarbone & cleavage anatomical shading inside the V-neck décolletage
+  const clvShadow = ctx.createLinearGradient(512, 310, 512, 446);
+  clvShadow.addColorStop(0, 'rgba(176, 108, 86, 0.04)');
+  clvShadow.addColorStop(0.5, 'rgba(164, 96, 76, 0.30)');
+  clvShadow.addColorStop(1, 'rgba(148, 80, 64, 0.44)');
+  ctx.fillStyle = clvShadow;
+  ctx.beginPath();
+  ctx.ellipse(512, 392, 12, 62, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Luminous rounded upper-bust skin highlights framing the V-neck cleavage
+  for (const s of [-1, 1] as const) {
+    const bustGlow = ctx.createRadialGradient(512 + s * 44, 326, 6, 512 + s * 44, 326, 48);
+    bustGlow.addColorStop(0, 'rgba(255, 244, 236, 0.42)');
+    bustGlow.addColorStop(1, 'rgba(255, 244, 236, 0)');
+    ctx.fillStyle = bustGlow;
+    ctx.fillRect(512 + s * 44 - 55, 270, 110, 110);
+
+    // Subtle feminine clavicle highlight & hollow shadow
+    ctx.strokeStyle = 'rgba(255, 242, 234, 0.45)';
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(512 + s * 22, 162);
+    ctx.quadraticCurveTo(512 + s * 78, 152, 512 + s * 138, 174);
+    ctx.stroke();
+
+    ctx.strokeStyle = 'rgba(180, 114, 92, 0.22)';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(512 + s * 24, 170);
+    ctx.quadraticCurveTo(512 + s * 78, 160, 512 + s * 136, 182);
+    ctx.stroke();
+  }
+
+  // 3. Crisp luxury folded crimson satin V-neck & off-shoulder trim border + subtle gold piping
+  ctx.strokeStyle = '#920719';
+  ctx.lineWidth = 10;
+  ctx.beginPath();
+  ctx.moveTo(0, 274);
+  ctx.bezierCurveTo(164, 274, 324, 252, 402, 270);
+  ctx.quadraticCurveTo(462, 342, 512, 448);
+  ctx.quadraticCurveTo(562, 342, 622, 270);
+  ctx.bezierCurveTo(700, 252, 860, 274, 1024, 274);
+  ctx.stroke();
+
+  ctx.strokeStyle = 'rgba(255, 198, 206, 0.38)';
+  ctx.lineWidth = 2.5;
+  ctx.stroke();
+
+  const map = new THREE.CanvasTexture(colorCanvas);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.anisotropy = 4;
+  map.needsUpdate = true;
+
+  const roughnessMap = new THREE.CanvasTexture(roughCanvas);
+  roughnessMap.needsUpdate = true;
+
+  return { map, roughnessMap };
+}
+
+/**
+ * Shapely sculpted feminine bare thigh geometry (fuller soft upper hip-thigh tapering gracefully to knee)
+ * clearly visible below the very short flared pleated red mini skirt.
+ */
+function buildPgSculptedThighGeometry(): THREE.BufferGeometry {
+  const pts: THREE.Vector2[] = [
+    new THREE.Vector2(0.044, -0.435),
+    new THREE.Vector2(0.046, -0.390),
+    new THREE.Vector2(0.053, -0.310),
+    new THREE.Vector2(0.062, -0.210),
+    new THREE.Vector2(0.070, -0.115),
+    new THREE.Vector2(0.074, -0.040),
+    new THREE.Vector2(0.071, 0.015),
+    new THREE.Vector2(0.056, 0.045)
+  ];
+  const geo = new THREE.LatheGeometry(pts, 28);
+  // Subtle natural anterior-posterior leg contour
+  const pos = geo.attributes.position;
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i);
+    const y = pos.getY(i);
+    const z = pos.getZ(i);
+    const zCurve = z * 1.07 + Math.exp(-Math.pow((y + 0.16) / 0.18, 2)) * 0.005;
+    pos.setXYZ(i, x * 0.96, y, zCurve);
+  }
+  geo.computeVertexNormals();
+  return geo;
+}
+
+/**
+ * Custom very-short flared pleated A-line red mini skirt geometry ("váy đỏ xòe rất ngắn")
+ * hugging the cinched waist & flowing into lively wide flared pleats high above the bare thighs.
+ */
+function buildUltraShortFlaredMiniSkirtGeometry(): THREE.BufferGeometry {
+  const radialSegs = 72;
+  const heightSegs = 12;
+  const height = 0.205;
+  const geo = new THREE.CylinderGeometry(0.104, 0.222, height, radialSegs, heightSegs, false);
+  const pos = geo.attributes.position;
+
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i);
+    const y = pos.getY(i);
+    const z = pos.getZ(i);
+    const r = Math.hypot(x, z);
+    if (r < 0.02) continue;
+
+    const tDown = THREE.MathUtils.clamp((height * 0.5 - y) / height, 0, 1);
+    const ang = Math.atan2(z, x);
+    const pleat =
+      (Math.sin(ang * 18) * 0.0115 + Math.sin(ang * 9 + 0.4) * 0.0055) *
+      Math.pow(tDown, 0.92);
+    const flare = 0.020 * Math.pow(tDown, 1.32);
+    const newR = r + pleat + flare;
+    const sc = newR / r;
+    pos.setXYZ(i, x * sc * 1.08, y, z * sc * 0.93);
+  }
+  geo.computeVertexNormals();
+  return geo;
+}
+
+/**
+ * Tall sculpted knee-high glossy black leather stiletto boot shaft covering calf & ankle.
+ */
+function buildKneeHighBootShaftGeometry(): THREE.BufferGeometry {
+  const pts: THREE.Vector2[] = [
+    new THREE.Vector2(0.033, -0.405),
+    new THREE.Vector2(0.036, -0.34),
+    new THREE.Vector2(0.043, -0.25),
+    new THREE.Vector2(0.054, -0.15),
+    new THREE.Vector2(0.056, -0.08),
+    new THREE.Vector2(0.052, -0.02),
+    new THREE.Vector2(0.054, 0.015),
+    new THREE.Vector2(0.050, 0.020)
+  ];
+  const geo = new THREE.LatheGeometry(pts, 26);
+  geo.computeVertexNormals();
+  return geo;
+}
+
+/**
+ * Builds a realistic 3D helical wavy golden-blonde hair lock using a tapered TubeGeometry along a
+ * natural S-wave helix curve so curls look lush, silky, and lifelike (no stiff capsule sticks).
+ */
+function buildPgWavyCurlTubeGeometry(
+  length: number,
+  baseRadius: number,
+  waveAmpX: number,
+  waveAmpZ: number,
+  turns: number,
+  phase: number,
+  outwardFlareX: number,
+  outwardFlareZ: number
+): THREE.BufferGeometry {
+  const curvePts: THREE.Vector3[] = [];
+  const steps = 14;
+  for (let i = 0; i <= steps; i++) {
+    const t = i / steps;
+    const ang = t * Math.PI * 2 * turns + phase;
+    const env = Math.sin(t * Math.PI * 0.85) * 0.85 + 0.25 * t;
+    const px = Math.sin(ang) * waveAmpX * env + outwardFlareX * t * t;
+    const py = -t * length;
+    const pz = Math.cos(ang) * waveAmpZ * env + outwardFlareZ * t;
+    curvePts.push(new THREE.Vector3(px, py, pz));
+  }
+  const curve = new THREE.CatmullRomCurve3(curvePts);
+  const tubularSegs = 22;
+  const radialSegs = 8;
+  const geo = new THREE.TubeGeometry(curve, tubularSegs, baseRadius, radialSegs, false);
+
+  // Softly taper the hair curl from lush root/mid-wave down to a feathery curved tip
+  const pos = geo.attributes.position;
+  const ringVerts = radialSegs + 1;
+  const centerPt = new THREE.Vector3();
+  for (let i = 0; i <= tubularSegs; i++) {
+    const t = i / tubularSegs;
+    curve.getPointAt(t, centerPt);
+    const scale = t < 0.15 ? 0.82 + (t / 0.15) * 0.22 : 1.04 * (1 - 0.62 * Math.pow(t, 1.55));
+    for (let j = 0; j < ringVerts; j++) {
+      const idx = i * ringVerts + j;
+      const vx = pos.getX(idx);
+      const vy = pos.getY(idx);
+      const vz = pos.getZ(idx);
+      pos.setXYZ(
+        idx,
+        centerPt.x + (vx - centerPt.x) * scale,
+        centerPt.y + (vy - centerPt.y) * scale,
+        centerPt.z + (vz - centerPt.z) * scale
+      );
+    }
+  }
+  geo.computeVertexNormals();
+  return geo;
+}
+
+type ShowroomNpcPhase = 'idle' | 'stagger_sway' | 'floor_pain' | 'getting_up';
+
+interface ShowroomNpcSim {
+  x: number;
+  z: number;
+  rotY: number;
+  homeX: number;
+  homeZ: number;
+  homeRotY: number;
+  phase: ShowroomNpcPhase;
+  phaseStart: number;
+  phaseEnd: number;
+  knockVx: number;
+  knockVz: number;
+  hitCount: number;
+  staggerDir: number;
+  staggerReaction: 'head' | 'stomach';
+  dodgeSide: number;
+  dodgingCar: boolean;
+  walkCycle: number;
+  appliedExpr: PgFaceExpression;
+  nextBlinkAt: number;
+  blinkUntil: number;
+  winkUntil: number;
+  nextWinkCheckAt: number;
+}
+
+function triggerCarKeyDropFromNpc(npcX: number, npcZ: number, awayX: number, awayZ: number) {
+  if (liveCarState.keyDropped || liveCarState.keyCollected) return;
+  const store = useGameStore.getState();
+  if (store.hasCarKey) return;
+
+  spawnDroppedCarKey(npcX, npcZ, awayX, awayZ);
+  soundManager.playKeyDrop();
+  store.setCarKeyDropped(true);
+  store.setNearbyDroppedCarKey(true);
+  store.setToast("Chìa khóa xe Hyundai Tucson đã văng ra sàn! Bấm 'Nhặt' để lấy chìa.");
+}
+
+/**
+ * 1. Ultra-Detailed Realistic Beautiful Hyundai Showroom PG Girl:
+ *    - Anatomically sculpted V-line human face with 6 live dynamic beauty expressions
+ *      (radiant_smile, wink_flirt, soft_blink, sweet_talk, surprised, hurt_pout)
+ *    - Realistic hourglass feminine figure (92-60-94) with bare shoulders, deep V-neck crimson satin bodice,
+ *      ultra-short flared pleated red mini skirt, shapely bare thighs & glossy black stiletto knee-high boots
+ *    - 16 silky 3D helical golden-blonde wavy locks
+ *    - Agile car-dodging AI (car can NEVER hit or run over her!)
+ *    - Drops car key ONLY on full floor knockdown (3rd hit)
+ */
+function TucsonPgGirlNpc({ env }: { env: THREE.Texture }) {
+  const id = 'tucson_pg_girl';
+  const homeX = -2.30;
+  const homeZ = 1.04;
+  const homeRotY = 0.48;
+
+  const rootRef = useRef<THREE.Group | null>(null);
+  const torsoRef = useRef<THREE.Group | null>(null);
+  const headRef = useRef<THREE.Group | null>(null);
+  const faceMatRef = useRef<THREE.MeshStandardMaterial | null>(null);
+  const leftArmRef = useRef<THREE.Group | null>(null);
+  const rightArmRef = useRef<THREE.Group | null>(null);
+  const leftLegRef = useRef<THREE.Group | null>(null);
+  const rightLegRef = useRef<THREE.Group | null>(null);
+  const leftCalfRef = useRef<THREE.Group | null>(null);
+  const rightCalfRef = useRef<THREE.Group | null>(null);
+  const boardGroupRef = useRef<THREE.Group | null>(null);
+
+  const simRef = useRef<ShowroomNpcSim>({
+    x: homeX,
+    z: homeZ,
+    rotY: homeRotY,
+    homeX,
+    homeZ,
+    homeRotY,
+    phase: 'idle',
+    phaseStart: 0,
+    phaseEnd: 0,
+    knockVx: 0,
+    knockVz: 0,
+    hitCount: 0,
+    staggerDir: 1,
+    staggerReaction: 'head',
+    dodgeSide: -1,
+    dodgingCar: false,
+    walkCycle: 0,
+    appliedExpr: 'radiant_smile',
+    nextBlinkAt: 2.6,
+    blinkUntil: -1,
+    winkUntil: -1,
+    nextWinkCheckAt: 1.5
+  });
+
+  const faceTextures = useMemo(createPgBeautyExpressionTextures, []);
+  const bodiceTextures = useMemo(createPgBodiceAndSkinTextures, []);
+  const quoteTex = useMemo(createPgQuoteBoardTexture, []);
+  const headGeo = useMemo(buildPgRealisticBeautyHeadGeometry, []);
+  const hourglassTorsoGeo = useMemo(buildPgHourglassTorsoGeometry, []);
+  const sculptedThighGeo = useMemo(buildPgSculptedThighGeometry, []);
+  const flaredSkirtGeo = useMemo(buildUltraShortFlaredMiniSkirtGeometry, []);
+  const bootShaftGeo = useMemo(buildKneeHighBootShaftGeometry, []);
+
+  // 16 lush helical wavy golden-blonde hair tresses cascading naturally around face, shoulders & back
+  const wavyHairLocks = useMemo(() => {
+    const specs: Array<{
+      pos: [number, number, number];
+      rot: [number, number, number];
+      color: string;
+      geo: THREE.BufferGeometry;
+    }> = [
+      // Soft face-framing wavy front-side locks draping over bare shoulders
+      { pos: [-0.088, 0.052, 0.036], rot: [0.06, 0.18, 0.08], color: '#f3d884', geo: buildPgWavyCurlTubeGeometry(0.31, 0.022, 0.015, 0.014, 1.85, 0.3, -0.022, 0.018) },
+      { pos: [0.088, 0.052, 0.036], rot: [0.06, -0.18, -0.08], color: '#f1d47c', geo: buildPgWavyCurlTubeGeometry(0.31, 0.022, 0.015, 0.014, 1.85, 3.4, 0.022, 0.018) },
+      { pos: [-0.098, 0.034, 0.004], rot: [0.04, 0.06, 0.12], color: '#e6be58', geo: buildPgWavyCurlTubeGeometry(0.35, 0.025, 0.018, 0.016, 2.05, 1.2, -0.030, 0.012) },
+      { pos: [0.098, 0.034, 0.004], rot: [0.04, -0.06, -0.12], color: '#e6be58', geo: buildPgWavyCurlTubeGeometry(0.35, 0.025, 0.018, 0.016, 2.05, 4.3, 0.030, 0.012) },
+      // Mid-side bouncy shoulder ringlets
+      { pos: [-0.092, 0.022, -0.036], rot: [0.08, 0, 0.10], color: '#edd072', geo: buildPgWavyCurlTubeGeometry(0.37, 0.027, 0.019, 0.017, 2.2, 2.1, -0.026, -0.010) },
+      { pos: [0.092, 0.022, -0.036], rot: [0.08, 0, -0.10], color: '#edd072', geo: buildPgWavyCurlTubeGeometry(0.37, 0.027, 0.019, 0.017, 2.2, 5.2, 0.026, -0.010) },
+      { pos: [-0.076, 0.036, -0.068], rot: [0.10, 0, 0.08], color: '#dfb64f', geo: buildPgWavyCurlTubeGeometry(0.39, 0.029, 0.020, 0.018, 2.1, 0.8, -0.018, -0.018) },
+      { pos: [0.076, 0.036, -0.068], rot: [0.10, 0, -0.08], color: '#dfb64f', geo: buildPgWavyCurlTubeGeometry(0.39, 0.029, 0.020, 0.018, 2.1, 3.9, 0.018, -0.018) },
+      // Full cascading back waterfall curls
+      { pos: [-0.048, 0.042, -0.086], rot: [0.12, 0, 0.04], color: '#eccb6a', geo: buildPgWavyCurlTubeGeometry(0.41, 0.031, 0.018, 0.018, 2.25, 1.5, -0.012, -0.022) },
+      { pos: [0.0, 0.046, -0.092], rot: [0.13, 0, 0], color: '#f3d882', geo: buildPgWavyCurlTubeGeometry(0.42, 0.032, 0.020, 0.018, 2.3, 2.8, 0, -0.024) },
+      { pos: [0.048, 0.042, -0.086], rot: [0.12, 0, -0.04], color: '#eccb6a', geo: buildPgWavyCurlTubeGeometry(0.41, 0.031, 0.018, 0.018, 2.25, 4.6, 0.012, -0.022) },
+      { pos: [-0.024, 0.015, -0.094], rot: [0.15, 0, 0.02], color: '#dbb24a', geo: buildPgWavyCurlTubeGeometry(0.38, 0.028, 0.018, 0.016, 2.0, 0.2, -0.008, -0.016) },
+      { pos: [0.024, 0.015, -0.094], rot: [0.15, 0, -0.02], color: '#dbb24a', geo: buildPgWavyCurlTubeGeometry(0.38, 0.028, 0.018, 0.016, 2.0, 3.3, 0.008, -0.016) },
+      // Swept voluminous curtain bangs softening forehead
+      { pos: [-0.012, 0.096, 0.056], rot: [0.22, 0.42, 0.44], color: '#f5dc8c', geo: buildPgWavyCurlTubeGeometry(0.145, 0.022, 0.008, 0.010, 0.85, 0.6, -0.036, 0.020) },
+      { pos: [0.016, 0.096, 0.056], rot: [0.20, -0.38, -0.40], color: '#eed074', geo: buildPgWavyCurlTubeGeometry(0.138, 0.021, 0.008, 0.010, 0.85, 3.6, 0.034, 0.020) },
+      { pos: [-0.058, 0.082, 0.044], rot: [0.16, 0.25, 0.18], color: '#e8c45e', geo: buildPgWavyCurlTubeGeometry(0.21, 0.022, 0.012, 0.012, 1.35, 1.9, -0.020, 0.016) }
+    ];
+    return specs;
+  }, []);
+
+  const armGeos = useMemo(getSharedSculptedArmGeometries, []);
+  const shoeGeos = useMemo(getSharedSculptedShoeGeometries, []);
+  const cottonBump = useMemo(getSharedCottonWeaveBump, []);
+  const hairBump = useMemo(getSharedHairSheenBump, []);
+
+  useEffect(() => {
+    return () => {
+      Object.values(faceTextures).forEach((tex) => tex.dispose());
+      bodiceTextures.map.dispose();
+      bodiceTextures.roughnessMap.dispose();
+      quoteTex.dispose();
+      headGeo.dispose();
+      hourglassTorsoGeo.dispose();
+      sculptedThighGeo.dispose();
+      flaredSkirtGeo.dispose();
+      bootShaftGeo.dispose();
+      wavyHairLocks.forEach((lock) => lock.geo.dispose());
+      LIVE_NPC_COLLIDERS.delete(id);
+      if (liveCombatBus.activeNpcId === id) {
+        liveCombatBus.activeNpcId = null;
+        useGameStore.getState().setActiveAngryNpcId(null);
+      }
+    };
+  }, [
+    faceTextures,
+    bodiceTextures,
+    quoteTex,
+    headGeo,
+    hourglassTorsoGeo,
+    sculptedThighGeo,
+    flaredSkirtGeo,
+    bootShaftGeo,
+    wavyHairLocks
+  ]);
+
+  useFrame((state, rawDelta) => {
+    const dt = Math.min(rawDelta, 0.05);
+    const t = state.clock.elapsedTime;
+    const sim = simRef.current;
+    const root = rootRef.current;
+    if (!root) return;
+
+    const store = useGameStore.getState();
+    const [px, , pz] = store.playerPosition;
+    const dxP = px - sim.x;
+    const dzP = pz - sim.z;
+    const distToPlayer = Math.hypot(dxP, dzP);
+
+    // 1. Agile Car Evasion — PG Girl ALWAYS dodges out of the car's way (can NEVER be hit or run over!)
+    const dodge = computeNpcAgileCarDodge(
+      sim.x,
+      sim.z,
+      0.36,
+      sim.dodgeSide,
+      dt,
+      resolveObstacleCollision
+    );
+    sim.dodgingCar = dodge.dodging;
+    if (dodge.dodging) {
+      const stepDist = Math.hypot(dodge.x - sim.x, dodge.z - sim.z);
+      sim.x = dodge.x;
+      sim.z = dodge.z;
+      sim.dodgeSide = dodge.side;
+      sim.walkCycle += dt * (8.5 + stepDist * 14);
+    }
+
+    // 2. Smooth return to showcase post after dodging (PG Girl is strictly non-combat: no punch/kick or key-drop!)
+    let returningHome = false;
+    if (!sim.dodgingCar) {
+      const distHome = Math.hypot(sim.homeX - sim.x, sim.homeZ - sim.z);
+      if (distHome > 0.04) {
+        returningHome = true;
+        const step = Math.min(distHome, 1.75 * dt);
+        const [rx, rz] = resolveObstacleCollision(
+          sim.x + ((sim.homeX - sim.x) / distHome) * step,
+          sim.z + ((sim.homeZ - sim.z) / distHome) * step,
+          0.34
+        );
+        sim.x = rx;
+        sim.z = rz;
+        sim.walkCycle += dt * 7.2;
+      }
+    }
+
+    // 3. Natural turning toward escape direction, player, or home showcase angle
+    let desiredRotY = sim.homeRotY;
+    if (sim.dodgingCar) {
+      desiredRotY = dodge.yaw;
+    } else if (returningHome) {
+      desiredRotY = Math.atan2(sim.homeX - sim.x, sim.homeZ - sim.z);
+    } else if (distToPlayer < 4.5) {
+      desiredRotY = Math.atan2(dxP, dzP);
+    }
+    let diff = desiredRotY - sim.rotY;
+    while (diff > Math.PI) diff -= Math.PI * 2;
+    while (diff < -Math.PI) diff += Math.PI * 2;
+    sim.rotY += diff * Math.min(1, dt * (sim.dodgingCar ? 10 : 4.8));
+
+    LIVE_NPC_COLLIDERS.set(id, { x: sim.x, z: sim.z, radius: 0.34, isStaff: true });
+
+    // 4. Live Dynamic Beauty Expressions + Natural Rhythmic Speaking Lip Movement ("miệng mấp máy được")
+    if (t >= sim.nextBlinkAt) {
+      sim.blinkUntil = t + 0.14;
+      sim.nextBlinkAt = t + 3.2 + ((Math.sin(t * 7.3) + 1) * 1.1);
+    }
+    if (distToPlayer < 3.4 && !sim.dodgingCar && t >= sim.nextWinkCheckAt) {
+      sim.winkUntil = t + 1.05;
+      sim.nextWinkCheckAt = t + 6.5;
+    }
+
+    let targetExpr: PgFaceExpression = 'radiant_smile';
+    const carNearFast =
+      Math.hypot(liveCarState.x - sim.x, liveCarState.z - sim.z) < 5.2 &&
+      Math.abs(liveCarState.speed) > 1.2;
+
+    // Rhythmic showroom greeting speech cycle: speaks animatedly for ~2.8s, pauses smiling for ~1.4s
+    const phrasePhase = t % 4.2;
+    const isSpeakingNow = phrasePhase < 2.85 || distToPlayer < 3.6;
+
+    if (sim.dodgingCar || carNearFast) {
+      targetExpr = 'surprised';
+    } else if (t < sim.blinkUntil) {
+      targetExpr = 'soft_blink';
+    } else if (t < sim.winkUntil && distToPlayer < 3.4) {
+      targetExpr = 'wink_flirt';
+    } else if (isSpeakingNow) {
+      // Smooth multi-syllable lip-sync sequence ("mấp máy" naturally as she presents the Tucson)
+      const syl = Math.floor(t * 6.2) % 8;
+      if (syl === 0 || syl === 4) targetExpr = 'talk_small';
+      else if (syl === 1 || syl === 5) targetExpr = 'talk_open';
+      else if (syl === 2 || syl === 6) targetExpr = 'talk_round';
+      else targetExpr = 'radiant_smile';
+    } else {
+      targetExpr = 'radiant_smile';
+    }
+
+    if (faceMatRef.current && sim.appliedExpr !== targetExpr) {
+      sim.appliedExpr = targetExpr;
+      faceMatRef.current.map = faceTextures[targetExpr];
+      faceMatRef.current.needsUpdate = true;
+    }
+
+    // 5. Expressive Realistic Runway / Human Pose, Subtle Speaking Head Nod & Stride Animation
+    let rootY = 0.022;
+    const rootPitch = 0;
+    const rootRoll = 0;
+    let torsoPitch = 0.015;
+    const torsoRoll = Math.sin(t * 1.35) * 0.028 + 0.018;
+    const talkNod = isSpeakingNow && !sim.dodgingCar ? Math.sin(t * 6.2) * 0.022 : 0;
+    const headPitch = Math.sin(t * 1.1) * 0.032 + talkNod;
+    const headYaw = Math.sin(t * 0.85) * 0.085;
+    const headRoll =
+      targetExpr === 'wink_flirt'
+        ? 0.095
+        : Math.sin(t * 0.95) * 0.045;
+    const boardTilt = Math.sin(t * 1.6) * 0.022;
+    let legL = -0.05;
+    let legR = 0.06;
+    let calfL = 0.05;
+    let calfR = 0.02;
+
+    if (sim.dodgingCar || returningHome) {
+      const amp = sim.dodgingCar ? 0.56 : 0.30;
+      const swing = Math.sin(sim.walkCycle);
+      legL = swing * amp;
+      legR = -swing * amp;
+      calfL = Math.max(0, -swing) * amp * 1.1;
+      calfR = Math.max(0, swing) * amp * 1.1;
+      torsoPitch = sim.dodgingCar ? 0.14 : 0.04;
+      rootY = 0.022 + Math.abs(Math.cos(sim.walkCycle)) * (sim.dodgingCar ? 0.032 : 0.014);
+    }
+
+    root.position.set(sim.x, rootY, sim.z);
+    root.rotation.set(rootPitch, sim.rotY, rootRoll);
+
+    if (torsoRef.current) {
+      torsoRef.current.rotation.set(torsoPitch, 0, torsoRoll);
+    }
+    if (headRef.current) {
+      headRef.current.rotation.set(headPitch, headYaw, headRoll);
+    }
+    if (boardGroupRef.current) {
+      boardGroupRef.current.rotation.set(-0.08 + boardTilt, 0, 0);
+    }
+    if (leftArmRef.current && rightArmRef.current) {
+      const breath = Math.sin(t * 2.1) * 0.02;
+      leftArmRef.current.rotation.set(-0.62 + breath, 0.22, 0.14);
+      rightArmRef.current.rotation.set(-0.62 + breath, -0.22, -0.14);
+    }
+    if (leftLegRef.current && rightLegRef.current) {
+      leftLegRef.current.rotation.set(legL, 0, 0.025);
+      rightLegRef.current.rotation.set(legR, 0, -0.025);
+    }
+    if (leftCalfRef.current && rightCalfRef.current) {
+      leftCalfRef.current.rotation.set(calfL, 0, 0);
+      rightCalfRef.current.rotation.set(calfR, 0, 0);
+    }
+  });
+
+  const skinColor = '#f8cfb7';
+  const redDressColor = '#c80f26';
+  const blondeColor = '#e8c45e';
+
+  return (
+    <group
+      ref={rootRef}
+      name="tucsonPgGirlNpc"
+      position={[homeX, 0.022, homeZ]}
+      rotation={[0, homeRotY, 0]}
+      scale={[1.0, 1.0, 1.0]}
+    >
+      {/* ======================== SHAPELY BARE THIGHS + TALL GLOSSY BLACK STILETTO BOOTS ======================== */}
+      {([-1, 1] as const).map((side) => {
+        const isLeft = side === 1;
+        return (
+          <group
+            key={`pg-leg-${side}`}
+            ref={isLeft ? leftLegRef : rightLegRef}
+            position={[side * 0.076, 0.90, 0]}
+          >
+            {/* Sculpted shapely bare thigh clearly visible beneath the very short red mini skirt */}
+            <mesh geometry={sculptedThighGeo} castShadow receiveShadow>
+              <meshPhysicalMaterial
+                color={skinColor}
+                roughness={0.46}
+                sheen={0.22}
+                sheenColor="#ffe4d6"
+              />
+            </mesh>
+
+            {/* Lower Leg Pivot -> Tall Glossy Black Leather Knee-High Stiletto Boots */}
+            <group ref={isLeft ? leftCalfRef : rightCalfRef} position={[0, -0.43, 0]}>
+              <mesh geometry={bootShaftGeo} castShadow receiveShadow>
+                <meshPhysicalMaterial
+                  color="#101218"
+                  roughness={0.20}
+                  metalness={0.20}
+                  clearcoat={0.94}
+                  clearcoatRoughness={0.12}
+                  envMap={env}
+                  envMapIntensity={0.88}
+                />
+              </mesh>
+              {/* Champagne-gold boot zipper accent */}
+              <mesh position={[side * 0.050, -0.01, -0.005]}>
+                <boxGeometry args={[0.006, 0.14, 0.008]} />
+                <meshStandardMaterial color="#e0c078" roughness={0.26} metalness={0.88} />
+              </mesh>
+              {/* Glossy black leather boot vamp + sleek stiletto heel */}
+              <group position={[0, -0.432, 0.022]}>
+                <mesh geometry={shoeGeos.upper} castShadow>
+                  <meshPhysicalMaterial
+                    color="#0f1116"
+                    roughness={0.18}
+                    metalness={0.18}
+                    clearcoat={0.96}
+                    envMap={env}
+                  />
+                </mesh>
+                <mesh position={[0, -0.012, 0.014]}>
+                  <boxGeometry args={[0.064, 0.013, 0.142]} />
+                  <meshStandardMaterial color="#0b0c10" roughness={0.62} />
+                </mesh>
+                {/* Sleek high stiletto heel */}
+                <mesh position={[0, -0.026, -0.052]}>
+                  <cylinderGeometry args={[0.009, 0.006, 0.062, 12]} />
+                  <meshStandardMaterial color="#0d0e12" roughness={0.24} metalness={0.40} />
+                </mesh>
+              </group>
+            </group>
+          </group>
+        );
+      })}
+
+      {/* ======================== REALISTIC HOURGLASS TORSO: OFF-SHOULDER DEEP V-NECK RED DRESS + MINI SKIRT ======================== */}
+      <group ref={torsoRef} position={[0, 0.90, 0]}>
+        {/* Anatomically sculpted hourglass torso with seamless bare décolletage & crimson silk V-neck bodice */}
+        <mesh geometry={hourglassTorsoGeo} castShadow receiveShadow>
+          <meshPhysicalMaterial
+            map={bodiceTextures.map}
+            roughnessMap={bodiceTextures.roughnessMap}
+            roughness={1.0}
+            metalness={0.04}
+            sheen={0.55}
+            sheenColor="#ff7488"
+            sheenRoughness={0.48}
+          />
+        </mesh>
+
+        {/* Champagne-Gold Slim Designer Waist Belt hugging cinched hourglass waist */}
+        <mesh position={[0, 0.145, 0.010]} scale={[1.02, 1, 0.84]}>
+          <cylinderGeometry args={[0.095, 0.099, 0.024, 34]} />
+          <meshStandardMaterial color="#eccb74" roughness={0.20} metalness={0.88} envMap={env} />
+        </mesh>
+        <mesh position={[0, 0.145, 0.094]}>
+          <boxGeometry args={[0.032, 0.026, 0.012]} />
+          <meshStandardMaterial color="#ffe292" roughness={0.16} metalness={0.94} envMap={env} />
+        </mesh>
+
+        {/* VERY SHORT FLARED PLEATED RED MINI SKIRT ("váy đỏ xòe rất ngắn") */}
+        <mesh geometry={flaredSkirtGeo} position={[0, 0.035, 0.002]} castShadow receiveShadow>
+          <meshPhysicalMaterial
+            color={redDressColor}
+            bumpMap={cottonBump}
+            bumpScale={0.005}
+            roughness={0.38}
+            sheen={0.62}
+            sheenColor="#ff687c"
+            side={THREE.DoubleSide}
+          />
+        </mesh>
+
+        {/* ======================== BARE SHOULDERS, OFF-SHOULDER BARDOT CUFFS & ARMS HOLDING QUOTE BOARD ======================== */}
+        {([-1, 1] as const).map((side) => {
+          const isLeft = side === 1;
+          return (
+            <group
+              key={`pg-arm-${side}`}
+              ref={isLeft ? leftArmRef : rightArmRef}
+              position={[side * 0.138, 0.402, 0.004]}
+              rotation={[-0.62, side * 0.22, side * 0.14]}
+            >
+              {/* Smooth bare rounded feminine shoulder deltoid */}
+              <mesh position={[0, 0.004, 0]} castShadow>
+                <sphereGeometry args={[0.038, 20, 16]} />
+                <meshPhysicalMaterial color={skinColor} roughness={0.46} sheen={0.2} sheenColor="#ffe4d6" />
+              </mesh>
+              {/* Iconic Off-Shoulder Draped Crimson Bardot Arm Band sitting below bare shoulder */}
+              <mesh position={[0, -0.072, 0]} castShadow>
+                <cylinderGeometry args={[0.044, 0.048, 0.072, 22]} />
+                <meshPhysicalMaterial
+                  color={redDressColor}
+                  bumpMap={cottonBump}
+                  bumpScale={0.004}
+                  roughness={0.38}
+                  sheen={0.55}
+                  sheenColor="#ff687c"
+                />
+              </mesh>
+              {/* Slender sculpted bare upper arm */}
+              <mesh geometry={armGeos.upperArm} scale={[0.88, 0.98, 0.88]} castShadow>
+                <meshPhysicalMaterial color={skinColor} roughness={0.46} />
+              </mesh>
+              {/* Bent forearm reaching forward to hold the 700.000.000 price quote placard */}
+              <group position={[0, -0.240, 0]} rotation={[-0.95, 0, side * -0.18]}>
+                <mesh geometry={armGeos.forearm} scale={[0.86, 0.96, 0.86]} castShadow>
+                  <meshPhysicalMaterial color={skinColor} roughness={0.46} />
+                </mesh>
+                {/* Delicate feminine hand gripping the placard */}
+                <mesh position={[0, -0.228, 0.008]} scale={[0.66, 1.12, 0.44]}>
+                  <sphereGeometry args={[0.023, 12, 10]} />
+                  <meshPhysicalMaterial color={skinColor} roughness={0.46} />
+                </mesh>
+              </group>
+            </group>
+          );
+        })}
+
+        {/* ======================== IMPRESSIVE GOLD-FRAMED 700.000.000 VNĐ QUOTE PLACARD ======================== */}
+        <group ref={boardGroupRef} position={[0, 0.24, 0.345]} rotation={[-0.08, 0, 0]}>
+          <mesh castShadow receiveShadow>
+            <boxGeometry args={[0.64, 0.43, 0.022]} />
+            <meshStandardMaterial color="#e5c572" roughness={0.22} metalness={0.86} envMap={env} />
+          </mesh>
+          <mesh position={[0, 0, 0.012]}>
+            <planeGeometry args={[0.605, 0.402]} />
+            <meshStandardMaterial
+              map={quoteTex}
+              emissiveMap={quoteTex}
+              emissive="#ffffff"
+              emissiveIntensity={0.34}
+              roughness={0.24}
+            />
+          </mesh>
+          <mesh position={[0, 0, -0.012]} rotation={[0, Math.PI, 0]}>
+            <planeGeometry args={[0.605, 0.402]} />
+            <meshStandardMaterial color="#091a38" roughness={0.36} />
+          </mesh>
+        </group>
+
+        {/* ======================== SLENDER NECK, DIAMOND PENDANT, REALISTIC BEAUTY FACE & HELICAL WAVY BLONDE HAIR ======================== */}
+        <mesh position={[0, 0.482, 0.004]} castShadow>
+          <cylinderGeometry args={[0.031, 0.037, 0.098, 22]} />
+          <meshPhysicalMaterial color={skinColor} roughness={0.46} sheen={0.2} sheenColor="#ffe4d6" />
+        </mesh>
+        {/* Delicate champagne-gold chain & diamond drop pendant resting above cleavage */}
+        <mesh position={[0, 0.438, 0.012]} rotation={[Math.PI / 2 + 0.24, 0, 0]}>
+          <torusGeometry args={[0.044, 0.0024, 8, 24]} />
+          <meshStandardMaterial color="#f5d87e" roughness={0.18} metalness={0.94} envMap={env} />
+        </mesh>
+        <mesh position={[0, 0.408, 0.058]}>
+          <octahedronGeometry args={[0.0075, 0]} />
+          <meshStandardMaterial
+            color="#ffffff"
+            emissive="#dff6ff"
+            emissiveIntensity={0.5}
+            roughness={0.08}
+            metalness={0.4}
+          />
+        </mesh>
+
+        <group ref={headRef} position={[0, 0.600, 0.010]}>
+          {/* Sculpted Realistic V-Line Female Head with Live 6-Expression Editorial Beauty Portrait */}
+          <mesh geometry={headGeo} castShadow receiveShadow>
+            <meshStandardMaterial
+              ref={faceMatRef}
+              map={faceTextures.radiant_smile}
+              roughness={0.44}
+              metalness={0.02}
+            />
+          </mesh>
+
+          {/* Delicate Ears + Luminous Pearl-Gold Drop Earrings */}
+          {([-1, 1] as const).map((s) => (
+            <group key={`pg-ear-${s}`} position={[s * 0.082, -0.010, -0.008]}>
+              <mesh scale={[0.36, 0.82, 0.52]}>
+                <sphereGeometry args={[0.020, 12, 10]} />
+                <meshStandardMaterial color={skinColor} roughness={0.46} />
+              </mesh>
+              <mesh position={[s * 0.003, -0.018, 0.004]}>
+                <cylinderGeometry args={[0.0014, 0.0014, 0.014, 8]} />
+                <meshStandardMaterial color="#f5d87e" roughness={0.18} metalness={0.94} />
+              </mesh>
+              <mesh position={[s * 0.004, -0.026, 0.005]}>
+                <sphereGeometry args={[0.0068, 12, 10]} />
+                <meshStandardMaterial color="#fff9ee" roughness={0.12} metalness={0.28} />
+              </mesh>
+            </group>
+          ))}
+
+          {/* Sleek Sculpted Golden-Blonde Hair Crown (framed cleanly so face & bangs shine) */}
+          <mesh position={[0, 0.026, -0.020]} scale={[1.00, 1.07, 1.06]} castShadow>
+            <sphereGeometry args={[0.098, 28, 24]} />
+            <meshStandardMaterial
+              color={blondeColor}
+              bumpMap={hairBump}
+              bumpScale={0.009}
+              roughness={0.38}
+              metalness={0.08}
+            />
+          </mesh>
+
+          {/* 16 Silky 3D Helical Wavy Golden-Blonde Tresses cascading over shoulders & back */}
+          {wavyHairLocks.map((lock, idx) => (
+            <mesh
+              key={`wavy-lock-${idx}`}
+              geometry={lock.geo}
+              position={lock.pos}
+              rotation={lock.rot}
+              castShadow
+            >
+              <meshStandardMaterial
+                color={lock.color}
+                bumpMap={hairBump}
+                bumpScale={0.010}
+                roughness={0.38}
+                metalness={0.08}
+              />
+            </mesh>
+          ))}
+        </group>
+      </group>
+    </group>
+  );
+}
+
+/**
+ * 2. Tailored Black-Suit Showroom Security Guard ("bảo vệ đứng phía bên kia xe so với PG"):
+ *    - Positioned cleanly on the OPPOSITE (+X) side of the Hyundai Tucson from the PG Girl!
+ *    - Tailored jet-black suit, white shirt, crimson tie, sleek sunglasses & security earpiece
+ *    - Agile car-dodging AI (car can NEVER hit or run over him!)
+ *    - Must be knocked fully down to the floor (3rd hit) before the Tucson car key flies out!
+ */
+function TucsonSuitSalesmanNpc({ env }: { env: THREE.Texture }) {
+  const id = 'tucson_suit_salesman';
+  // Opposite side (+X flank) of the Hyundai Tucson relative to the PG Girl (-X flank at -2.30, 1.04)
+  const homeX = 2.48;
+  const homeZ = 0.92;
+  const homeRotY = -0.52;
+
+  const rootRef = useRef<THREE.Group | null>(null);
+  const torsoRef = useRef<THREE.Group | null>(null);
+  const headRef = useRef<THREE.Group | null>(null);
+  const leftArmRef = useRef<THREE.Group | null>(null);
+  const rightArmRef = useRef<THREE.Group | null>(null);
+  const leftForearmRef = useRef<THREE.Group | null>(null);
+  const rightForearmRef = useRef<THREE.Group | null>(null);
+  const leftLegRef = useRef<THREE.Group | null>(null);
+  const rightLegRef = useRef<THREE.Group | null>(null);
+  const leftCalfRef = useRef<THREE.Group | null>(null);
+  const rightCalfRef = useRef<THREE.Group | null>(null);
+
+  const simRef = useRef<ShowroomNpcSim>({
+    x: homeX,
+    z: homeZ,
+    rotY: homeRotY,
+    homeX,
+    homeZ,
+    homeRotY,
+    phase: 'idle',
+    phaseStart: 0,
+    phaseEnd: 0,
+    knockVx: 0,
+    knockVz: 0,
+    hitCount: 0,
+    staggerDir: 1,
+    staggerReaction: 'head',
+    dodgeSide: 1,
+    dodgingCar: false,
+    walkCycle: 0,
+    appliedExpr: 'radiant_smile',
+    nextBlinkAt: 3,
+    blinkUntil: -1,
+    winkUntil: -1,
+    nextWinkCheckAt: 10
+  });
+
+  const suitPalette = useMemo(
+    () => ({
+      ...resolveChibiPalette({
+        role: 'customer',
+        seed: 9108,
+        gender: 'male',
+        topColorOverride: '#13161d',
+        bottomColorOverride: '#13161d',
+        shoeColorOverride: '#0e1015'
+      }),
+      skin: '#f0cbb0',
+      hair: '#1b1d24',
+      eyeColor: '#24201c',
+      lipColor: '#b97b6d'
+    }),
+    []
+  );
+  const faceTextures = useChibiExpressionTextures(suitPalette);
+
+  const torsoGeo = useMemo(() => getSharedSculptedTorsoGeometry('male_tailored'), []);
+  const headGeo = useMemo(getSharedSculptedHeadGeometry, []);
+  const legGeos = useMemo(getSharedSculptedLegGeometries, []);
+  const armGeos = useMemo(getSharedSculptedArmGeometries, []);
+  const shoeGeos = useMemo(getSharedSculptedShoeGeometries, []);
+  const cottonBump = useMemo(getSharedCottonWeaveBump, []);
+
+  useEffect(() => {
+    return () => {
+      LIVE_NPC_COLLIDERS.delete(id);
+      if (liveCombatBus.activeNpcId === id) {
+        liveCombatBus.activeNpcId = null;
+        useGameStore.getState().setActiveAngryNpcId(null);
+      }
+    };
+  }, []);
+
+  useFrame((state, rawDelta) => {
+    const dt = Math.min(rawDelta, 0.05);
+    const t = state.clock.elapsedTime;
+    const nowMs = performance.now();
+    const sim = simRef.current;
+    const root = rootRef.current;
+    if (!root) return;
+
+    const store = useGameStore.getState();
+    const [px, , pz] = store.playerPosition;
+    const dxP = px - sim.x;
+    const dzP = pz - sim.z;
+    const distToPlayer = Math.hypot(dxP, dzP);
+    const dirToPlayerX = distToPlayer > 0.001 ? dxP / distToPlayer : 0;
+    const dirToPlayerZ = distToPlayer > 0.001 ? dzP / distToPlayer : 1;
+
+    // 1. Agile Car Evasion — Guard ALWAYS dodges out of the car's way (can NEVER be hit or run over!)
+    const dodge = computeNpcAgileCarDodge(
+      sim.x,
+      sim.z,
+      0.38,
+      sim.dodgeSide,
+      dt,
+      resolveObstacleCollision
+    );
+    sim.dodgingCar = dodge.dodging;
+    if (dodge.dodging) {
+      const stepDist = Math.hypot(dodge.x - sim.x, dodge.z - sim.z);
+      sim.x = dodge.x;
+      sim.z = dodge.z;
+      sim.dodgeSide = dodge.side;
+      sim.walkCycle += dt * (8.8 + stepDist * 14);
+      if (sim.phase === 'floor_pain') {
+        sim.phase = 'idle';
+      }
+    }
+
+    // 2. Incoming Player "Đấm" or "Đá" impact — drops Tucson Smart Key ONLY on full knockdown (3rd hit)!
+    if (
+      !sim.dodgingCar &&
+      sim.phase !== 'floor_pain' &&
+      liveCombatBus.attackSeq > liveCombatBus.consumedImpactSeq &&
+      liveCombatBus.attackMove !== null &&
+      nowMs - liveCombatBus.attackStartedAtMs >= 135 &&
+      nowMs - liveCombatBus.attackStartedAtMs <= 460 &&
+      (liveCombatBus.attackTargetNpcId === id || liveCombatBus.activeNpcId === id) &&
+      distToPlayer < 2.85
+    ) {
+      liveCombatBus.consumedImpactSeq = liveCombatBus.attackSeq;
+      const move = liveCombatBus.attackMove;
+      sim.hitCount += 1;
+      sim.staggerDir = sim.hitCount % 2 === 0 ? 1 : -1;
+      const awayX = -dirToPlayerX;
+      const awayZ = -dirToPlayerZ;
+
+      if (move === 'kick') {
+        soundManager.playKickHit();
+      } else {
+        soundManager.playPunchHit();
+      }
+
+      if (sim.hitCount >= 3) {
+        // Knockdown-only car key drop! ("phải đánh ngã mới văng chìa khóa")
+        triggerCarKeyDropFromNpc(sim.x, sim.z, awayX, awayZ);
+        sim.knockVx = awayX * (move === 'kick' ? 4.8 : 4.2);
+        sim.knockVz = awayZ * (move === 'kick' ? 4.8 : 4.2);
+        sim.phase = 'floor_pain';
+        sim.phaseStart = t;
+        sim.phaseEnd = t + 4.2;
+        sim.hitCount = 0;
+        window.setTimeout(() => soundManager.playFloorFall(), 150);
+        soundManager.playMalePainCry(2, true);
+      } else {
+        sim.staggerReaction = move === 'kick' ? 'stomach' : 'head';
+        sim.knockVx = awayX * (move === 'kick' ? 3.4 : 3.0);
+        sim.knockVz = awayZ * (move === 'kick' ? 3.4 : 3.0);
+        sim.phase = 'stagger_sway';
+        sim.phaseStart = t;
+        sim.phaseEnd = t + 1.3;
+        soundManager.playMalePainCry(move === 'kick' ? 1 : 0, false);
+        if (!liveCarState.keyDropped && !liveCarState.keyCollected && !store.hasCarKey) {
+          store.setToast('Bảo vệ vẫn giữ chặt chìa khóa! Đánh ngã hẳn để làm văng chìa.');
+        }
+      }
+    }
+
+    // 3. State transitions, knockback integration & smooth return to guard post
+    if (sim.phase === 'stagger_sway' && t >= sim.phaseEnd) {
+      sim.phase = 'idle';
+    } else if (sim.phase === 'floor_pain' && t >= sim.phaseEnd) {
+      sim.phase = 'getting_up';
+      sim.phaseStart = t;
+      sim.phaseEnd = t + 0.92;
+    } else if (sim.phase === 'getting_up' && t >= sim.phaseEnd) {
+      sim.phase = 'idle';
+    }
+
+    let returningHome = false;
+    if (Math.abs(sim.knockVx) > 0.02 || Math.abs(sim.knockVz) > 0.02) {
+      const [clx, clz] = resolveObstacleCollision(
+        sim.x + sim.knockVx * dt,
+        sim.z + sim.knockVz * dt,
+        0.36
+      );
+      sim.x = clx;
+      sim.z = clz;
+      const damp = Math.exp(-5.2 * dt);
+      sim.knockVx *= damp;
+      sim.knockVz *= damp;
+    } else if (sim.phase === 'idle' && !sim.dodgingCar) {
+      const distHome = Math.hypot(sim.homeX - sim.x, sim.homeZ - sim.z);
+      if (distHome > 0.04) {
+        returningHome = true;
+        const step = Math.min(distHome, 1.85 * dt);
+        const [rx, rz] = resolveObstacleCollision(
+          sim.x + ((sim.homeX - sim.x) / distHome) * step,
+          sim.z + ((sim.homeZ - sim.z) / distHome) * step,
+          0.36
+        );
+        sim.x = rx;
+        sim.z = rz;
+        sim.walkCycle += dt * 7.4;
+      }
+    }
+
+    // 4. Activate Đấm/Đá HUD whenever player approaches the guard on the +X side of the Tucson
+    const canEngageCombat =
+      store.carBoardingState === 'outside' &&
+      !store.isMirrorMode &&
+      !store.isCharacterView &&
+      !sim.dodgingCar &&
+      sim.phase !== 'floor_pain' &&
+      distToPlayer < 2.25;
+
+    if (canEngageCombat) {
+      if (liveCombatBus.activeNpcId === null || liveCombatBus.activeNpcId === id) {
+        liveCombatBus.activeNpcId = id;
+        liveCombatBus.targetX = sim.x;
+        liveCombatBus.targetZ = sim.z;
+        if (store.activeAngryNpcId !== id) {
+          store.setActiveAngryNpcId(id);
+        }
+      }
+    } else if (liveCombatBus.activeNpcId === id) {
+      liveCombatBus.activeNpcId = null;
+      store.setActiveAngryNpcId(null);
+    }
+
+    let desiredRotY = sim.homeRotY;
+    if (sim.dodgingCar) {
+      desiredRotY = dodge.yaw;
+    } else if (returningHome) {
+      desiredRotY = Math.atan2(sim.homeX - sim.x, sim.homeZ - sim.z);
+    } else if (distToPlayer < 3.8 && sim.phase === 'idle') {
+      desiredRotY = Math.atan2(dxP, dzP);
+    }
+    let diff = desiredRotY - sim.rotY;
+    while (diff > Math.PI) diff -= Math.PI * 2;
+    while (diff < -Math.PI) diff += Math.PI * 2;
+    sim.rotY += diff * Math.min(1, dt * (sim.dodgingCar ? 10 : 4.5));
+
+    LIVE_NPC_COLLIDERS.set(id, { x: sim.x, z: sim.z, radius: 0.36, isStaff: true });
+
+    // 5. Full-body animation (guard alert stance, agile dodge stride, stagger, floor knockdown)
+    let rootY = 0.022;
+    let rootPitch = 0;
+    let rootRoll = 0;
+    let torsoPitch = 0.015;
+    let torsoRoll = Math.sin(t * 1.15 + 1.0) * 0.014;
+    let headPitch = 0;
+    let headYaw = Math.sin(t * 0.8 + 0.6) * 0.08;
+    let armPitchL = -0.22;
+    let armRollL = 0.10;
+    let elbowL = -0.58;
+    let armPitchR = -0.22;
+    let armRollR = -0.10;
+    let elbowR = -0.58;
+    let legL = 0;
+    let legR = 0;
+    let calfL = 0;
+    let calfR = 0;
+
+    if (sim.phase === 'floor_pain') {
+      const elapsed = t - sim.phaseStart;
+      const ease = 1 - Math.pow(1 - THREE.MathUtils.clamp(elapsed / 0.26, 0, 1), 3);
+      const writhe = Math.sin(elapsed * 6.4) * 0.06;
+      rootY = THREE.MathUtils.lerp(0.022, 0.30, ease);
+      rootRoll = sim.staggerDir * 1.46 * ease + writhe * 0.3;
+      rootPitch = -0.06 * ease;
+      torsoPitch = 0.40 + writhe * 0.4;
+      armPitchL = -1.62;
+      armRollL = -0.22;
+      elbowL = -1.65;
+      armPitchR = -1.65;
+      armRollR = 0.22;
+      elbowR = -1.65;
+      legL = -1.0;
+      calfL = 1.40;
+      legR = -0.82;
+      calfR = 1.25;
+    } else if (sim.phase === 'stagger_sway') {
+      const u = THREE.MathUtils.clamp((t - sim.phaseStart) / 1.3, 0, 1);
+      const recoil = Math.sin(u * Math.PI);
+      if (sim.staggerReaction === 'stomach') {
+        torsoPitch = 0.42 * recoil;
+        torsoRoll = sim.staggerDir * 0.16 * recoil;
+        headPitch = 0.32 * recoil;
+        armPitchL = -0.78;
+        armRollL = -0.26;
+        elbowL = -1.25;
+        armPitchR = -0.78;
+        armRollR = 0.26;
+        elbowR = -1.25;
+      } else {
+        torsoPitch = -0.34 * recoil;
+        torsoRoll = sim.staggerDir * 0.22 * recoil;
+        headPitch = -0.24 * recoil;
+        armPitchL = -1.65;
+        armRollL = -0.18;
+        elbowL = -1.52;
+        armPitchR = -1.68;
+        armRollR = 0.18;
+        elbowR = -1.55;
+      }
+      legL = -0.22 * recoil;
+      calfL = 0.30 * recoil;
+      legR = 0.18 * recoil;
+    } else if (sim.phase === 'getting_up') {
+      const u = THREE.MathUtils.clamp((t - sim.phaseStart) / 0.92, 0, 1);
+      const rise = u * u * (3 - 2 * u);
+      rootY = THREE.MathUtils.lerp(0.30, 0.022, rise);
+      rootRoll = THREE.MathUtils.lerp(sim.staggerDir * 1.1, 0, rise);
+      torsoPitch = THREE.MathUtils.lerp(0.50, 0.015, rise);
+    } else if (sim.dodgingCar || returningHome) {
+      const amp = sim.dodgingCar ? 0.58 : 0.32;
+      const swing = Math.sin(sim.walkCycle);
+      legL = swing * amp;
+      legR = -swing * amp;
+      calfL = Math.max(0, -swing) * amp * 1.1;
+      calfR = Math.max(0, swing) * amp * 1.1;
+      armPitchL = -swing * amp * 0.7;
+      armPitchR = swing * amp * 0.7;
+      elbowL = -0.35;
+      elbowR = -0.35;
+      torsoPitch = sim.dodgingCar ? 0.14 : 0.04;
+      rootY = 0.022 + Math.abs(Math.cos(sim.walkCycle)) * (sim.dodgingCar ? 0.032 : 0.014);
+    }
+
+    root.position.set(sim.x, rootY, sim.z);
+    root.rotation.set(rootPitch, sim.rotY, rootRoll);
+    if (torsoRef.current) torsoRef.current.rotation.set(torsoPitch, 0, torsoRoll);
+    if (headRef.current) headRef.current.rotation.set(headPitch, headYaw, 0);
+    if (leftArmRef.current) leftArmRef.current.rotation.set(armPitchL, 0, armRollL);
+    if (rightArmRef.current) rightArmRef.current.rotation.set(armPitchR, 0, armRollR);
+    if (leftForearmRef.current) leftForearmRef.current.rotation.set(elbowL, 0, 0);
+    if (rightForearmRef.current) rightForearmRef.current.rotation.set(elbowR, 0, 0);
+    if (leftLegRef.current) leftLegRef.current.rotation.set(legL, 0, 0);
+    if (rightLegRef.current) rightLegRef.current.rotation.set(legR, 0, 0);
+    if (leftCalfRef.current) leftCalfRef.current.rotation.set(calfL, 0, 0);
+    if (rightCalfRef.current) rightCalfRef.current.rotation.set(calfR, 0, 0);
+  });
+
+  const suitBlack = '#13161d';
+  const suitLapel = '#1c202a';
+  const skinColor = '#f0cbb0';
+
+  return (
+    <group
+      ref={rootRef}
+      name="tucsonSuitSalesmanNpc"
+      position={[homeX, 0.022, homeZ]}
+      rotation={[0, homeRotY, 0]}
+      scale={[1.05, 1.05, 1.05]}
+    >
+      {/* ======================== TAILORED BLACK SUIT TROUSERS & GLOSSY OXFORD SHOES ======================== */}
+      {([-1, 1] as const).map((side) => {
+        const isLeft = side === 1;
+        return (
+          <group
+            key={`suit-leg-${side}`}
+            ref={isLeft ? leftLegRef : rightLegRef}
+            position={[side * 0.090, 0.88, 0]}
+          >
+            <mesh geometry={legGeos.thighTrouser} castShadow receiveShadow>
+              <meshStandardMaterial color={suitBlack} bumpMap={cottonBump} bumpScale={0.005} roughness={0.62} />
+            </mesh>
+            <group ref={isLeft ? leftCalfRef : rightCalfRef} position={[0, -0.42, 0]}>
+              <mesh geometry={legGeos.calfTrouser} castShadow receiveShadow>
+                <meshStandardMaterial color={suitBlack} bumpMap={cottonBump} bumpScale={0.005} roughness={0.62} />
+              </mesh>
+              <group position={[0, -0.436, 0.022]}>
+                <mesh geometry={shoeGeos.upper} castShadow>
+                  <meshPhysicalMaterial
+                    color="#0e1015"
+                    roughness={0.20}
+                    metalness={0.18}
+                    clearcoat={0.90}
+                    envMap={env}
+                  />
+                </mesh>
+                <mesh geometry={shoeGeos.sole}>
+                  <meshStandardMaterial color="#181b22" roughness={0.68} />
+                </mesh>
+              </group>
+            </group>
+          </group>
+        );
+      })}
+
+      {/* ======================== TAILORED JET-BLACK SUIT JACKET, WHITE SHIRT & CRIMSON TIE ======================== */}
+      <group ref={torsoRef} position={[0, 0.88, 0]}>
+        <mesh geometry={torsoGeo} castShadow receiveShadow>
+          <meshStandardMaterial color={suitBlack} bumpMap={cottonBump} bumpScale={0.006} roughness={0.56} />
+        </mesh>
+        <mesh position={[0, -0.02, 0]} scale={[1.06, 1, 0.88]} castShadow>
+          <cylinderGeometry args={[0.132, 0.144, 0.14, 28]} />
+          <meshStandardMaterial color={suitBlack} bumpMap={cottonBump} bumpScale={0.006} roughness={0.56} />
+        </mesh>
+        <mesh position={[0, 0.34, 0.104]} rotation={[0.04, 0, Math.PI]}>
+          <coneGeometry args={[0.062, 0.21, 3]} />
+          <meshStandardMaterial color="#f8fafd" roughness={0.44} />
+        </mesh>
+        <mesh position={[0, 0.456, 0.008]} rotation={[0.10, 0, 0]}>
+          <cylinderGeometry args={[0.052, 0.060, 0.042, 18]} />
+          <meshStandardMaterial color="#f8fafd" roughness={0.44} />
+        </mesh>
+        <mesh position={[0, 0.422, 0.108]}>
+          <boxGeometry args={[0.026, 0.026, 0.014]} />
+          <meshStandardMaterial color="#a61324" roughness={0.34} metalness={0.12} />
+        </mesh>
+        <mesh position={[0, 0.312, 0.112]}>
+          <boxGeometry args={[0.026, 0.215, 0.010]} />
+          <meshStandardMaterial color="#b81628" roughness={0.34} metalness={0.12} />
+        </mesh>
+        {([-1, 1] as const).map((s) => (
+          <mesh
+            key={`lapel-${s}`}
+            position={[s * 0.048, 0.33, 0.112]}
+            rotation={[0.04, s * 0.18, s * -0.26]}
+          >
+            <boxGeometry args={[0.036, 0.24, 0.014]} />
+            <meshStandardMaterial color={suitLapel} roughness={0.40} metalness={0.12} />
+          </mesh>
+        ))}
+        {[0.175, 0.115].map((by, bi) => (
+          <mesh key={`btn-${bi}`} position={[0, by, 0.110]} rotation={[Math.PI / 2, 0, 0]}>
+            <cylinderGeometry args={[0.008, 0.008, 0.006, 12]} />
+            <meshStandardMaterial color="#2a2f3a" roughness={0.28} metalness={0.62} />
+          </mesh>
+        ))}
+        <mesh position={[0.072, 0.335, 0.112]} rotation={[0, 0.18, 0.10]}>
+          <boxGeometry args={[0.036, 0.012, 0.008]} />
+          <meshStandardMaterial color="#ffffff" roughness={0.45} />
+        </mesh>
+        {/* Brushed gold VIP showroom security badge pin */}
+        <mesh position={[-0.064, 0.388, 0.114]}>
+          <boxGeometry args={[0.022, 0.014, 0.006]} />
+          <meshStandardMaterial color="#f0cf70" roughness={0.20} metalness={0.92} envMap={env} />
+        </mesh>
+
+        {/* ======================== BLACK SUIT SLEEVES WITH WHITE SHIRT CUFFS ======================== */}
+        {([-1, 1] as const).map((side) => {
+          const isLeft = side === 1;
+          return (
+            <group
+              key={`suit-arm-${side}`}
+              ref={isLeft ? leftArmRef : rightArmRef}
+              position={[side * 0.168, 0.436, 0.002]}
+              rotation={[-0.22, 0, side * 0.10]}
+            >
+              <mesh geometry={armGeos.upperArm} scale={[1.12, 1.0, 1.12]} castShadow>
+                <meshStandardMaterial color={suitBlack} bumpMap={cottonBump} bumpScale={0.005} roughness={0.56} />
+              </mesh>
+              <group ref={isLeft ? leftForearmRef : rightForearmRef} position={[0, -0.25, 0]} rotation={[-0.58, 0, 0]}>
+                <mesh geometry={armGeos.forearm} scale={[1.10, 1.0, 1.10]} castShadow>
+                  <meshStandardMaterial color={suitBlack} bumpMap={cottonBump} bumpScale={0.005} roughness={0.56} />
+                </mesh>
+                <mesh position={[0, -0.214, 0]}>
+                  <cylinderGeometry args={[0.031, 0.030, 0.022, 16]} />
+                  <meshStandardMaterial color="#f8fafd" roughness={0.42} />
+                </mesh>
+                <mesh position={[0, -0.242, 0.005]} scale={[0.76, 1.20, 0.48]} castShadow>
+                  <sphereGeometry args={[0.026, 12, 10]} />
+                  <meshStandardMaterial color={skinColor} roughness={0.52} />
+                </mesh>
+              </group>
+            </group>
+          );
+        })}
+
+        {/* ======================== NECK, FACE, SECURITY SUNGLASSES & EARPIECE ======================== */}
+        <mesh position={[0, 0.508, 0.003]} castShadow>
+          <cylinderGeometry args={[0.043, 0.048, 0.088, 18]} />
+          <meshStandardMaterial color={skinColor} roughness={0.54} />
+        </mesh>
+
+        <group ref={headRef} position={[0, 0.630, 0.010]}>
+          <mesh geometry={headGeo} castShadow receiveShadow>
+            <meshStandardMaterial map={faceTextures.neutral} roughness={0.52} />
+          </mesh>
+          {/* Sleek dark executive security sunglasses */}
+          <group position={[0, 0.012, 0.095]}>
+            {([-0.036, 0.036] as const).map((lx, li) => (
+              <mesh key={`guard-lens-${li}`} position={[lx, 0, 0]}>
+                <boxGeometry args={[0.056, 0.028, 0.008]} />
+                <meshPhysicalMaterial
+                  color="#0a0c12"
+                  roughness={0.08}
+                  metalness={0.45}
+                  clearcoat={1.0}
+                  envMap={env}
+                />
+              </mesh>
+            ))}
+            <mesh position={[0, 0.005, 0.002]}>
+              <boxGeometry args={[0.022, 0.006, 0.006]} />
+              <meshStandardMaterial color="#1f2430" roughness={0.25} metalness={0.85} />
+            </mesh>
+          </group>
+          {([-1, 1] as const).map((s) => (
+            <group key={`suit-ear-${s}`} position={[s * 0.092, -0.010, -0.006]}>
+              <mesh scale={[0.45, 0.90, 0.60]}>
+                <sphereGeometry args={[0.022, 10, 8]} />
+                <meshStandardMaterial color={skinColor} roughness={0.54} />
+              </mesh>
+              {/* Security acoustic earpiece coil on right ear */}
+              {s === -1 && (
+                <mesh position={[-0.004, -0.024, -0.004]}>
+                  <cylinderGeometry args={[0.003, 0.003, 0.042, 8]} />
+                  <meshStandardMaterial color="#d8e0ea" roughness={0.35} transparent opacity={0.82} />
+                </mesh>
+              )}
+            </group>
+          ))}
+          <mesh position={[0, 0.024, -0.014]} scale={[1.05, 1.02, 1.05]} castShadow>
+            <sphereGeometry args={[0.104, 22, 18]} />
+            <meshStandardMaterial color="#181b22" roughness={0.46} />
+          </mesh>
+          <mesh position={[0.018, 0.088, 0.042]} rotation={[-0.18, 0.14, -0.14]} scale={[1.18, 0.42, 0.85]} castShadow>
+            <sphereGeometry args={[0.068, 16, 12]} />
+            <meshStandardMaterial color="#1f232c" roughness={0.42} />
+          </mesh>
+        </group>
+      </group>
+    </group>
+  );
+}
+
+/**
+ * 3. Dropped 3D Hyundai Smart Key Fob + Chrome Keyring + Floor Highlight Ring
+ *    Flies out in a realistic parabolic arc with bounces when player knocks down an NPC!
+ */
+function DroppedCarKeyMesh({ env }: { env: THREE.Texture }) {
+  const keyGroupRef = useRef<THREE.Group | null>(null);
+  const fobRef = useRef<THREE.Group | null>(null);
+
+  useFrame((state, rawDelta) => {
+    const dt = Math.min(rawDelta, 0.05);
+    const t = state.clock.elapsedTime;
+    const grp = keyGroupRef.current;
+    if (!grp) return;
+
+    const visible = liveCarState.keyDropped && !liveCarState.keyCollected;
+    grp.visible = visible;
+    if (!visible) return;
+
+    if (!liveCarState.keyLanded) {
+      liveCarState.keyVy -= 13.5 * dt;
+      liveCarState.keyX += liveCarState.keyVx * dt;
+      liveCarState.keyY += liveCarState.keyVy * dt;
+      liveCarState.keyZ += liveCarState.keyVz * dt;
+      liveCarState.keySpinY += 9.5 * dt;
+
+      if (liveCarState.keyY <= 0.042) {
+        liveCarState.keyY = 0.042;
+        if (Math.abs(liveCarState.keyVy) > 1.1) {
+          liveCarState.keyVy = -liveCarState.keyVy * 0.42;
+          liveCarState.keyVx *= 0.62;
+          liveCarState.keyVz *= 0.62;
+          soundManager.playKeyDrop();
+        } else {
+          liveCarState.keyVy = 0;
+          liveCarState.keyVx = 0;
+          liveCarState.keyVz = 0;
+          liveCarState.keyLanded = true;
+        }
+      }
+    } else {
+      liveCarState.keySpinY += 1.45 * dt;
+    }
+
+    const hoverY = liveCarState.keyLanded ? 0.052 + Math.sin(t * 3.4) * 0.012 : liveCarState.keyY;
+    grp.position.set(liveCarState.keyX, 0, liveCarState.keyZ);
+    if (fobRef.current) {
+      fobRef.current.position.set(0, hoverY, 0);
+      fobRef.current.rotation.set(liveCarState.keyLanded ? 0.22 : t * 8, liveCarState.keySpinY, 0.14);
+    }
+  });
+
+  return (
+    <group ref={keyGroupRef} visible={false} name="droppedHyundaiCarKey">
+      <mesh position={[0, 0.028, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+        <ringGeometry args={[0.14, 0.21, 32]} />
+        <meshStandardMaterial
+          color="#ffe38a"
+          emissive="#ffca45"
+          emissiveIntensity={1.45}
+          transparent
+          opacity={0.72}
+          toneMapped={false}
+          side={THREE.DoubleSide}
+        />
+      </mesh>
+
+      <group ref={fobRef} scale={[1.45, 1.45, 1.45]}>
+        <mesh castShadow>
+          <boxGeometry args={[0.068, 0.022, 0.118]} />
+          <meshPhysicalMaterial
+            color="#101319"
+            roughness={0.14}
+            metalness={0.32}
+            clearcoat={1.0}
+            envMap={env}
+          />
+        </mesh>
+        <mesh position={[0, 0, 0]}>
+          <boxGeometry args={[0.074, 0.014, 0.124]} />
+          <meshStandardMaterial color="#dce4ee" roughness={0.18} metalness={0.94} envMap={env} />
+        </mesh>
+        {([-0.028, 0.002, 0.032] as const).map((bz, bi) => (
+          <mesh key={`kbtn-${bi}`} position={[0, 0.013, bz]}>
+            <boxGeometry args={[0.042, 0.005, 0.020]} />
+            <meshStandardMaterial color="#cfd7e2" roughness={0.24} metalness={0.86} />
+          </mesh>
+        ))}
+        <mesh position={[0, 0, -0.078]} rotation={[Math.PI / 2, 0, 0]}>
+          <torusGeometry args={[0.024, 0.0045, 10, 22]} />
+          <meshStandardMaterial color="#e5ecf4" roughness={0.16} metalness={0.96} envMap={env} />
+        </mesh>
+        <mesh position={[0.012, 0, -0.124]} rotation={[0, 0.22, 0]}>
+          <boxGeometry args={[0.016, 0.005, 0.068]} />
+          <meshStandardMaterial color="#eef3f8" roughness={0.15} metalness={0.96} envMap={env} />
+        </mesh>
+      </group>
+    </group>
+  );
+}
+
+/**
+ * Complete Hyundai Showroom Host Cast + Interactive Dropped Smart Key Fob.
+ */
+export function TucsonShowroomNpcs({ env }: { env: THREE.Texture }) {
+  return (
+    <group name="tucsonShowroomNpcsGroup">
+      <TucsonPgGirlNpc env={env} />
+      <TucsonSuitSalesmanNpc env={env} />
+      <DroppedCarKeyMesh env={env} />
+    </group>
+  );
+}

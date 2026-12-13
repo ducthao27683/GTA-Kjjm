@@ -1,0 +1,104 @@
+{
+  "generatorSeed": 2026,
+  "npcs": [
+    {
+      "id": "staff_clothing_01",
+      "name": "Minh Anh",
+      "role": "staff",
+      "shopId": "clothing",
+      "seed": 2026,
+      "height": 1.535,
+      "hairStyle": "long_straight",
+      "position": [
+        -22.85,
+        0.0,
+        -2.65
+      ],
+      "rotationY": 2.9,
+      "filePath": "/models/npcs/staff_clothing_01.glb",
+      "greeting": "Xin chào quý khách đến với UNIQLO! Hôm nay cửa hàng mới về BST Áo Polo cổ kem, Áo Thun xanh da trời pastel và Chân váy Midi / Quần Jeans ống suông đủ size S, M, L, chị xem hình chi tiết & thử set này nhé!",
+      "outfitSuggestion": {
+        "title": "Set Thanh Lịch UNIQLO LifeWear",
+        "description": "Áo Polo Xanh Rừng Cổ Kem UNIQLO phối cùng Chân Váy Midi Kaki Đai Thắt tôn dáng chuẩn Nhật.",
+        "itemIds": [
+          "cloth-blazer-cream",
+          "cloth-skirt-beige"
+        ]
+      }
+    },
+    {
+      "id": "staff_sports_01",
+      "name": "Khánh Linh",
+      "role": "staff",
+      "shopId": "sports",
+      "seed": 2300,
+      "height": 1.56,
+      "hairStyle": "ponytail_neat",
+      "position": [
+        -26.85,
+        0.0,
+        4.15
+      ],
+      "rotationY": 0.45,
+      "filePath": "/models/npcs/staff_sports_01.glb",
+      "greeting": "Kính chào quý khách đến với Boutique Trang sức & Đồng hồ Kim Tuấn Minh! Mời chị chiêm ngưỡng và đeo thử BST Dây Chuyền Vàng Hồng 18K đính kim cương, Đồng Hồ Thụy Sĩ mặt Sapphire cùng Kính Mát Luxury mới nhất ạ!",
+      "outfitSuggestion": {
+        "title": "Tuyệt Tác Vàng Hồng Kim Cương 18K",
+        "description": "Dây Chuyền Vàng Hồng 18K Kim Cương tôn trọn nét sang trọng, thanh tú trên gương mặt và bờ vai.",
+        "itemIds": [
+          "jewelry-necklace-rosegold-diamond"
+        ]
+      }
+    },
+    {
+      "id": "staff_accessories_01",
+      "name": "Phương Thảo",
+      "role": "staff",
+      "shopId": "accessories",
+      "seed": 2574,
+      "height": 1.66,
+      "hairStyle": "ponytail_neat",
+      "position": [
+        29.65,
+        0.0,
+        -11.85
+      ],
+      "rotationY": -1.35,
+      "filePath": "/models/npcs/staff_accessories_01.glb",
+      "greeting": "Highlands Coffee xin chào chị ạ! Không gian mới của quán đang phục vụ Phin Sữa Đá đậm đà, Freeze Trà Xanh mát lạnh, Trà Sen Vàng và Bánh Mì Que nóng giòn, mời chị ghé thưởng thức nhé!",
+      "outfitSuggestion": {
+        "title": "Dạo Phố Thưởng Thức Highlands",
+        "description": "Gợi ý set Áo Thun Xanh Da Trời In Hoa phối Chân Váy Midi thanh lịch ngồi nhâm nhi Phin Sữa Đá.",
+        "itemIds": [
+          "cloth-tee-skyblue-floral",
+          "cloth-skirt-beige"
+        ]
+      }
+    },
+    {
+      "id": "staff_shoes_01",
+      "name": "Ngọc Ánh",
+      "role": "staff",
+      "shopId": "shoes",
+      "seed": 2848,
+      "height": 1.56,
+      "hairStyle": "ponytail_neat",
+      "position": [
+        24.45,
+        0.0,
+        3.25
+      ],
+      "rotationY": -0.45,
+      "filePath": "/models/npcs/staff_shoes_01.glb",
+      "greeting": "Dạ Vascara xin chào chị! Cửa hàng vừa lên kệ BST Túi Xách Tay Đỏ Ruby khóa vàng, Túi Chần Bông Trắng Kem và Giày Cao Gót Stiletto tôn dáng, mời chị chạm thử trước gương nhé!",
+      "outfitSuggestion": {
+        "title": "Combo Quý Cô Thanh Lịch Vascara",
+        "description": "Túi Xách Tay Vascara Đỏ Ruby Khóa Vàng kết hợp Giày Cao Gót Kem Nude thời thượng.",
+        "itemIds": [
+          "vascara-bag-crimson-tote",
+          "shoe-vascara-pump-nude"
+        ]
+      }
+    }
+  ]
+}
