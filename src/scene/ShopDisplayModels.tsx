@@ -8,6 +8,8 @@ import { useGameStore } from '../store/useGameStore';
 import type { CatalogItem } from '../types/catalog';
 import type { ShopZoneConfig } from './mallLayout';
 import { KnockableShopFixture } from './KnockableShopFixture';
+import { getSubtleCabinetPatternTexture } from './mallTextures';
+import { markSharedGpuAsset } from './staticModelLocalCache';
 
 const detailTextureCache = new Map<string, THREE.Texture>();
 
@@ -34,6 +36,7 @@ function useLazyDetailTexture(url: string | undefined, enabled: boolean): THREE.
         }
         loaded.colorSpace = THREE.SRGBColorSpace;
         loaded.anisotropy = 4;
+        markSharedGpuAsset(loaded);
         detailTextureCache.set(url, loaded);
         setTex(loaded);
       },
@@ -148,6 +151,8 @@ let sharedUniqloGoldenWood: ReturnType<typeof createGoldenOakWoodMaps> | null = 
 function getUniqloGoldenWoodMaps() {
   if (!sharedUniqloGoldenWood) {
     sharedUniqloGoldenWood = createGoldenOakWoodMaps(1, 1);
+    markSharedGpuAsset(sharedUniqloGoldenWood.colorMap);
+    markSharedGpuAsset(sharedUniqloGoldenWood.bumpMap);
   }
   return sharedUniqloGoldenWood;
 }
@@ -890,7 +895,7 @@ export function DetailedDisplayProduct({
         <group>
           <mesh position={[0, 0.43, 0]} castShadow receiveShadow>
             <boxGeometry args={[1.0, 0.86, 1.0]} />
-            <meshStandardMaterial color="#fbf7f0" roughness={0.3} />
+            <meshStandardMaterial map={getSubtleCabinetPatternTexture(1, 1)} color="#fbf7f0" roughness={0.3} />
           </mesh>
           <mesh position={[0, 0.05, 0]}>
             <boxGeometry args={[1.05, 0.1, 1.05]} />
@@ -911,7 +916,7 @@ export function DetailedDisplayProduct({
         <group>
           <mesh position={[0, 0.44, 0]} castShadow receiveShadow>
             <boxGeometry args={[1.02, 0.88, 1.02]} />
-            <meshStandardMaterial color="#f3f6fa" roughness={0.34} />
+            <meshStandardMaterial map={getSubtleCabinetPatternTexture(1, 1)} color="#f3f6fa" roughness={0.34} />
           </mesh>
           <mesh position={[0, 0.05, 0]}>
             <boxGeometry args={[1.06, 0.1, 1.06]} />

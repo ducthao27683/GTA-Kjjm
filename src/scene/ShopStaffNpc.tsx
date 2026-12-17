@@ -1,11 +1,22 @@
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useFrame } from '@react-three/fiber';
 import { Billboard, Text } from '@react-three/drei';
 import * as THREE from 'three';
 import { useGameStore } from '../store/useGameStore';
 import { soundManager } from '../audio/soundManager';
-import { getShopConfig, LIVE_NPC_COLLIDERS, resolveObstacleCollision } from './mallLayout';
+import {
+  detectShopAtPosition,
+  getShopConfig,
+  LIVE_NPC_COLLIDERS,
+  resolveObstacleCollision
+} from './mallLayout';
 import { computeNpcAgileCarDodge, liveCarState, resolveNpcAgainstCar } from './carState';
+import {
+  liveCombatBus,
+  pickRandomGroundPose,
+  computeNpcGroundPose,
+  type NpcGroundPose
+} from './combatState';
 import type { NpcMetadata } from '../types/npc';
 import {
   ChibiAvatar,
@@ -15,7 +26,7 @@ import {
   type ChibiRigRefs
 } from './ChibiAvatar';
 
-export const STAFF_INTERACT_RADIUS = 2.6;
+export const STAFF_INTERACT_RADIUS = 2.4;
 const STAFF_INTERACT_RADIUS_SQ = STAFF_INTERACT_RADIUS * STAFF_INTERACT_RADIUS;
 const ACTIVE_ANIM_RADIUS_SQ = 11.0 * 11.0;
 
@@ -23,7 +34,8 @@ type StaffIdleActivity =
   | 'laptop_check'
   | 'boutique_poise_l'
   | 'boutique_poise_r'
-  | 'scan_shop';
+  | 'scan_shop'
+  | 'shop_patrol';
 
 function normalizeAngle(rad: number): number {
   let a = rad;
@@ -77,9 +89,21 @@ function StaffMemberInstance({ npc, index }: { npc: NpcMetadata; index: number }
     panicUntil: number;
     panicAngleOffset: number;
     lastScreamAt: number;
+    robberyHitCount: number;
+    robberyPhase: 'none' | 'stagger' | 'kneel_collapse' | 'stagger_fall_still';
+    robberyPhaseStart: number;
+    robberyPhaseEnd: number;
+    knockVx: number;
+    knockVz: number;
+    staggerDir: number;
+    fallSoundPlayed: boolean;
+    groundPose: NpcGroundPose;
+    patrolTargetX: number;
+    patrolTargetZ: number;
+    patrolStepIdx: number;
   }>({
-    activity: index % 2 === 0 ? 'boutique_poise_l' : 'laptop_check',
-    nextActivityAt: 2.5 + index * 1.1,
+    activity: index % 2 === 0 ? 'shop_patrol' : 'boutique_poise_l',
+    nextActivityAt: 3.0 + index * 0.9,
     wasInRadius: false,
     greetStartAt: -10,
     appliedExpr: 'neutral',
@@ -91,7 +115,19 @@ function StaffMemberInstance({ npc, index }: { npc: NpcMetadata; index: number }
     walkCycle: index * 1.5,
     panicUntil: -1,
     panicAngleOffset: (index % 2 === 0 ? 1 : -1) * 0.55,
-    lastScreamAt: -10
+    lastScreamAt: -10,
+    robberyHitCount: 0,
+    robberyPhase: 'none',
+    robberyPhaseStart: 0,
+    robberyPhaseEnd: 0,
+    knockVx: 0,
+    knockVz: 0,
+    staggerDir: 1,
+    fallSoundPlayed: false,
+    groundPose: 'hold_head',
+    patrolTargetX: npc.position[0],
+    patrolTargetZ: npc.position[2],
+    patrolStepIdx: index % 3
   });
 
   const activeDialogNpcId = useGameStore((s) => s.activeNpcDialog?.id ?? null);
@@ -114,6 +150,31 @@ function StaffMemberInstance({ npc, index }: { npc: NpcMetadata; index: number }
   const phaseOffset = index * 1.85;
 
   useEffect(() => {
+    // When this pooled staff slot migrates from a previously visited shop to a new shop,
+    // cleanly re-anchor its transform, collider, animation state & neutral facial texture.
+    const a = animRef.current;
+    a.x = npc.position[0];
+    a.z = npc.position[2];
+    a.rotY = npc.rotationY;
+    a.wasInRadius = false;
+    a.greetStartAt = -10;
+    a.appliedExpr = 'neutral';
+    a.panicUntil = -1;
+    a.robberyHitCount = 0;
+    a.robberyPhase = 'none';
+    a.knockVx = 0;
+    a.knockVz = 0;
+    a.fallSoundPlayed = false;
+
+    if (groupRef.current) {
+      groupRef.current.position.set(npc.position[0], npc.position[1], npc.position[2]);
+      groupRef.current.rotation.set(0, npc.rotationY, 0);
+    }
+    if (rigRefs.current.faceMat) {
+      rigRefs.current.faceMat.map = exprTextures.neutral;
+      rigRefs.current.faceMat.needsUpdate = true;
+    }
+
     LIVE_NPC_COLLIDERS.set(npc.id, {
       x: npc.position[0],
       z: npc.position[2],
@@ -121,9 +182,15 @@ function StaffMemberInstance({ npc, index }: { npc: NpcMetadata; index: number }
       isStaff: true
     });
     return () => {
-      LIVE_NPC_COLLIDERS.delete(npc.id);
+      // Restore home collider coordinates when slot migrates away so shop collision stays intact
+      LIVE_NPC_COLLIDERS.set(npc.id, {
+        x: npc.position[0],
+        z: npc.position[2],
+        radius: 0.31,
+        isStaff: true
+      });
     };
-  }, [npc.id, npc.position]);
+  }, [npc.id, npc.position, npc.rotationY, exprTextures]);
 
   useFrame((state, rawDelta) => {
     const grp = groupRef.current;
@@ -144,10 +211,20 @@ function StaffMemberInstance({ npc, index }: { npc: NpcMetadata; index: number }
     const carDist = Math.hypot(liveCarState.x - anim.x, liveCarState.z - anim.z);
     const absCarSpeed = Math.abs(liveCarState.speed);
     const carDanger =
-      carDist < 6.8 ||
-      (carDist < 9.2 && (absCarSpeed > 0.45 || liveCarState.hornActive || t - liveCarState.lastCrowdPanicAt < 3.6));
+      carDist < 8.4 ||
+      (carDist < 12.2 && (absCarSpeed > 0.30 || liveCarState.hornActive || t - liveCarState.lastCrowdPanicAt < 3.8));
 
-    if (distSq > ACTIVE_ANIM_RADIUS_SQ && !carDanger && t >= anim.panicUntil) {
+    const isShopliftShop = store.shopliftAlarmShopId === npc.shopId && store.shopliftPhase !== 'none';
+    const isThisRobberyDowned =
+      anim.robberyPhase === 'kneel_collapse' || anim.robberyPhase === 'stagger_fall_still';
+
+    if (
+      distSq > ACTIVE_ANIM_RADIUS_SQ &&
+      !carDanger &&
+      t >= anim.panicUntil &&
+      !isShopliftShop &&
+      !isThisRobberyDowned
+    ) {
       if (t - lastFarUpdateRef.current < 0.16) return;
       lastFarUpdateRef.current = t;
     }
@@ -169,18 +246,165 @@ function StaffMemberInstance({ npc, index }: { npc: NpcMetadata; index: number }
       anim.x = staffDodge.x;
       anim.z = staffDodge.z;
       anim.rotY += normalizeAngle(staffDodge.yaw - anim.rotY) * Math.min(1, dt * 14.0);
-      anim.panicUntil = Math.max(anim.panicUntil, t + 2.4);
+      anim.panicUntil = Math.max(anim.panicUntil, t + 2.8);
     }
 
     // Panic & flee away whenever the Hyundai Tucson enters/approaches their shop or crashes nearby!
-    if (carDanger && (absCarSpeed > 0.25 || liveCarState.hornActive || carDist < 4.5 || t - liveCarState.lastCrowdPanicAt < 3.6)) {
-      anim.panicUntil = Math.max(anim.panicUntil, t + 3.4);
+    if (carDanger && (absCarSpeed > 0.20 || liveCarState.hornActive || carDist < 5.5 || t - liveCarState.lastCrowdPanicAt < 3.8)) {
+      anim.panicUntil = Math.max(anim.panicUntil, t + 3.6);
     }
 
-    const isPanicking = staffDodge.dodging || (t < anim.panicUntil && carDist < 11.5);
+    const isPanicking = staffDodge.dodging || (t < anim.panicUntil && carDist < 13.5);
     let isReturningHome = false;
+    const nowMs = performance.now();
+    const distToPlayer = Math.sqrt(distSq);
 
-    if (isPanicking && !staffDodge.dodging) {
+    // =========================================================================
+    // SHOPLIFTING ALARM CHASE, TWO-HAND BAG GRAB & ROBBERY FIGHT ("Trả" / "Cướp")
+    // =========================================================================
+    const isStillFallingRobbery =
+      (anim.robberyPhase === 'kneel_collapse' && t - anim.robberyPhaseStart < 3.05) ||
+      (anim.robberyPhase === 'stagger_fall_still' && t - anim.robberyPhaseStart < 1.15);
+
+    const activeShopliftChaser =
+      isShopliftShop &&
+      !isPanicking &&
+      (!isThisRobberyDowned || isStillFallingRobbery) &&
+      (store.shopliftStaffNpcId === null || store.shopliftStaffNpcId === npc.id);
+
+    if (activeShopliftChaser && store.shopliftPhase === 'robbery_fight') {
+      // Keep combat buttons visible until staff actually falls down onto the floor!
+      if (liveCombatBus.activeNpcId === null || liveCombatBus.activeNpcId === npc.id) {
+        liveCombatBus.activeNpcId = npc.id;
+        liveCombatBus.targetX = anim.x;
+        liveCombatBus.targetZ = anim.z;
+        if (store.activeAngryNpcId !== npc.id) {
+          store.setActiveAngryNpcId(npc.id);
+        }
+      }
+
+      if (
+        !isThisRobberyDowned &&
+        liveCombatBus.attackSeq > liveCombatBus.consumedImpactSeq &&
+        liveCombatBus.attackMove !== null &&
+        nowMs - liveCombatBus.attackStartedAtMs >= 135 &&
+        nowMs - liveCombatBus.attackStartedAtMs <= 460 &&
+        (liveCombatBus.attackTargetNpcId === npc.id || liveCombatBus.activeNpcId === npc.id) &&
+        distToPlayer < 3.45
+      ) {
+        liveCombatBus.consumedImpactSeq = liveCombatBus.attackSeq;
+        const move = liveCombatBus.attackMove;
+        anim.robberyHitCount += 1;
+        anim.staggerDir = anim.robberyHitCount % 2 === 0 ? 1 : -1;
+        const awayX = distToPlayer > 0.001 ? -dx / distToPlayer : 0;
+        const awayZ = distToPlayer > 0.001 ? -dz / distToPlayer : 1;
+
+        if (move === 'kick') soundManager.playKickHit();
+        else if (move === 'slap') soundManager.playSlapHit();
+        else if (move === 'knee') soundManager.playKneeStrike();
+        else soundManager.playPunchHit();
+
+        if (anim.robberyHitCount >= 2 || move === 'knee') {
+          anim.robberyHitCount = 0;
+          anim.fallSoundPlayed = false;
+          anim.groundPose = pickRandomGroundPose(anim.groundPose);
+          anim.knockVx = awayX * (move === 'knee' ? 1.5 : 3.5);
+          anim.knockVz = awayZ * (move === 'knee' ? 1.5 : 3.5);
+          anim.robberyPhase = move === 'knee' ? 'kneel_collapse' : 'stagger_fall_still';
+          anim.robberyPhaseStart = t;
+          anim.robberyPhaseEnd = t + 9.5;
+          soundManager.playStaffSmallScream(2);
+          soundManager.setShopAlarmSirenActive(false);
+        } else {
+          anim.knockVx = awayX * 2.8;
+          anim.knockVz = awayZ * 2.8;
+          anim.robberyPhase = 'stagger';
+          anim.robberyPhaseStart = t;
+          anim.robberyPhaseEnd = t + 1.15;
+          soundManager.playStaffSmallScream(1);
+        }
+      }
+
+      // Escaped far enough away from the shop (> 17.5m)
+      if (Math.hypot(px - homeX, pz - homeZ) > 17.5) {
+        soundManager.setShopAlarmSirenActive(false);
+        if (liveCombatBus.activeNpcId === npc.id) liveCombatBus.activeNpcId = null;
+        store.clearShopliftAlarm(true);
+      }
+    } else if (liveCombatBus.activeNpcId === npc.id) {
+      liveCombatBus.activeNpcId = null;
+      if (store.activeAngryNpcId === npc.id) {
+        store.setActiveAngryNpcId(null);
+      }
+    }
+
+    if (anim.robberyPhase === 'stagger' && t >= anim.robberyPhaseEnd) {
+      anim.robberyPhase = 'none';
+    } else if (isThisRobberyDowned) {
+      if (anim.robberyPhase === 'kneel_collapse' && !anim.fallSoundPlayed && t - anim.robberyPhaseStart >= 3.05) {
+        anim.fallSoundPlayed = true;
+        soundManager.playFloorFall();
+        if (liveCombatBus.activeNpcId === npc.id) liveCombatBus.activeNpcId = null;
+        if (store.shopliftPhase === 'robbery_fight') store.clearShopliftAlarm(true);
+      } else if (anim.robberyPhase === 'stagger_fall_still' && !anim.fallSoundPlayed && t - anim.robberyPhaseStart >= 1.15) {
+        anim.fallSoundPlayed = true;
+        soundManager.playFloorFall();
+        if (liveCombatBus.activeNpcId === npc.id) liveCombatBus.activeNpcId = null;
+        if (store.shopliftPhase === 'robbery_fight') store.clearShopliftAlarm(true);
+      }
+      if (t >= anim.robberyPhaseEnd) {
+        anim.robberyPhase = 'none';
+      }
+    }
+
+    if (Math.abs(anim.knockVx) > 0.02 || Math.abs(anim.knockVz) > 0.02) {
+      const [kx, kz] = resolveObstacleCollision(anim.x + anim.knockVx * dt, anim.z + anim.knockVz * dt, 0.31);
+      anim.x = kx;
+      anim.z = kz;
+      const damp = Math.exp(-5.0 * dt);
+      anim.knockVx *= damp;
+      anim.knockVz *= damp;
+    } else if (activeShopliftChaser && anim.robberyPhase === 'none') {
+      const toPlayerYaw = Math.atan2(dx, dz);
+      anim.rotY += normalizeAngle(toPlayerYaw - anim.rotY) * Math.min(1, dt * 12.0);
+      if (store.shopliftPhase === 'chasing') {
+        if (distToPlayer <= 1.12) {
+          store.setShopliftGrabbed(npc.id);
+          soundManager.playShopStaffStopShout();
+        } else {
+          const chaseSpd = 3.85;
+          const step = Math.min(distToPlayer - 0.85, chaseSpd * dt);
+          const [cx, cz] = resolveObstacleCollision(
+            anim.x + (dx / (distToPlayer || 1)) * step,
+            anim.z + (dz / (distToPlayer || 1)) * step,
+            0.29
+          );
+          anim.x = cx;
+          anim.z = cz;
+        }
+      } else if (store.shopliftPhase === 'grabbed') {
+        liveCombatBus.shopliftStaffX = anim.x;
+        liveCombatBus.shopliftStaffZ = anim.z;
+        // Stay right in front of the player's bags gripping with both hands!
+        if (distToPlayer > 0.96) {
+          const step = Math.min(distToPlayer - 0.86, 2.8 * dt);
+          anim.x += (dx / (distToPlayer || 1)) * step;
+          anim.z += (dz / (distToPlayer || 1)) * step;
+        }
+      } else if (store.shopliftPhase === 'robbery_fight') {
+        if (distToPlayer > 1.05) {
+          const fightSpd = 2.65;
+          const step = Math.min(distToPlayer - 0.95, fightSpd * dt);
+          const [fx, fz] = resolveObstacleCollision(
+            anim.x + (dx / (distToPlayer || 1)) * step,
+            anim.z + (dz / (distToPlayer || 1)) * step,
+            0.29
+          );
+          anim.x = fx;
+          anim.z = fz;
+        }
+      }
+    } else if (isPanicking && !staffDodge.dodging) {
       if (t - anim.lastScreamAt > 2.8 && carDist < 9.5) {
         anim.lastScreamAt = t;
         soundManager.playCrowdPanicScream(false, index + Math.floor(t * 2));
@@ -195,26 +419,30 @@ function StaffMemberInstance({ npc, index }: { npc: NpcMetadata; index: number }
       anim.x = fx;
       anim.z = fz;
       anim.rotY += normalizeAngle(awayAngle - anim.rotY) * Math.min(1, dt * 11.0);
-    } else if (!isPanicking) {
-      const homeDx = homeX - anim.x;
-      const homeDz = homeZ - anim.z;
-      const homeDist = Math.hypot(homeDx, homeDz);
-      if (homeDist > 0.14 && carDist > 6.5) {
+    } else if (!isPanicking && !isThisRobberyDowned) {
+      const targetX = anim.activity === 'shop_patrol' ? anim.patrolTargetX : homeX;
+      const targetZ = anim.activity === 'shop_patrol' ? anim.patrolTargetZ : homeZ;
+      const goalDx = targetX - anim.x;
+      const goalDz = targetZ - anim.z;
+      const goalDist = Math.hypot(goalDx, goalDz);
+      const isPatrolWalking = anim.activity === 'shop_patrol' && goalDist > 0.14 && distSq > 2.2 * 2.2;
+      if (isPatrolWalking || (anim.activity !== 'shop_patrol' && goalDist > 0.14 && carDist > 6.5)) {
         isReturningHome = true;
-        const step = Math.min(homeDist, 1.15 * dt);
+        const walkSpd = isPatrolWalking ? 0.92 : 1.35;
+        const step = Math.min(goalDist, walkSpd * dt);
         const [rx, rz] = resolveObstacleCollision(
-          anim.x + (homeDx / homeDist) * step,
-          anim.z + (homeDz / homeDist) * step,
+          anim.x + (goalDx / (goalDist || 1)) * step,
+          anim.z + (goalDz / (goalDist || 1)) * step,
           0.31
         );
         anim.x = rx;
         anim.z = rz;
-        const retYaw = Math.atan2(homeDx, homeDz);
-        anim.rotY += normalizeAngle(retYaw - anim.rotY) * Math.min(1, dt * 6.0);
+        const walkYaw = Math.atan2(goalDx, goalDz);
+        anim.rotY += normalizeAngle(walkYaw - anim.rotY) * Math.min(1, dt * 6.5);
       }
     }
 
-    // Strict Solid Car Separation: staff can NEVER stand or walk inside the Hyundai Tucson!
+    // Strict Solid Car Separation
     const [carSafeX, carSafeZ] = resolveNpcAgainstCar(anim.x, anim.z, 0.31);
     if (carSafeX !== anim.x || carSafeZ !== anim.z) {
       const [wallSafeX, wallSafeZ] = resolveObstacleCollision(carSafeX, carSafeZ, 0.31);
@@ -233,29 +461,61 @@ function StaffMemberInstance({ npc, index }: { npc: NpcMetadata; index: number }
       anim.walkCycle += dt * (4.8 + moveSpeed * 3.4);
     }
 
-    // Staff NEVER greet or interact when player is inside the car or while panicking!
-    const inRadius = !isCarSeated && !isPanicking && !isReturningHome && distSq <= STAFF_INTERACT_RADIUS_SQ;
+    const inRadius =
+      !isCarSeated &&
+      !isPanicking &&
+      !isReturningHome &&
+      !activeShopliftChaser &&
+      !isThisRobberyDowned &&
+      distSq <= STAFF_INTERACT_RADIUS_SQ;
 
     if (inRadius && !anim.wasInRadius) {
       anim.greetStartAt = t;
     }
     anim.wasInRadius = inRadius;
 
-    if (!inRadius && !isPanicking && !isReturningHome && t >= anim.nextActivityAt) {
+    if (!inRadius && !isPanicking && !isReturningHome && !activeShopliftChaser && t >= anim.nextActivityAt) {
       const pool: StaffIdleActivity[] = [
-        'laptop_check',
+        'shop_patrol',
         'boutique_poise_l',
-        'boutique_poise_r',
-        'scan_shop'
+        'shop_patrol',
+        'laptop_check',
+        'scan_shop',
+        'boutique_poise_r'
       ];
-      const nextAct =
-        pool[(pool.indexOf(anim.activity) + 1 + Math.floor(Math.random() * 2)) % pool.length];
+      const nextAct = pool[(anim.patrolStepIdx + 1) % pool.length];
+      anim.patrolStepIdx = (anim.patrolStepIdx + 1) % 12;
       anim.activity = nextAct;
-      anim.nextActivityAt = t + 4.0 + Math.random() * 2.4;
+      if (nextAct === 'shop_patrol') {
+        // Pick a smooth local aisle waypoint strictly inside the shop's walkable bounds around her station
+        const fwdX = Math.sin(npc.rotationY);
+        const fwdZ = Math.cos(npc.rotationY);
+        const sideX = Math.cos(npc.rotationY);
+        const sideZ = -Math.sin(npc.rotationY);
+        const sideSign = anim.patrolStepIdx % 2 === 0 ? 1 : -1;
+        const sideSpan = 0.85 + (anim.patrolStepIdx % 3) * 0.42;
+        const fwdSpan = anim.patrolStepIdx % 3 === 1 ? 0.65 : 0.22;
+        const rawTx = homeX + sideX * sideSign * sideSpan + fwdX * fwdSpan;
+        const rawTz = homeZ + sideZ * sideSign * sideSpan + fwdZ * fwdSpan;
+        const margin = 1.15;
+        const clampedX = Math.max(
+          shopConfig.bounds.minX + margin,
+          Math.min(shopConfig.bounds.maxX - margin, rawTx)
+        );
+        const clampedZ = Math.max(
+          shopConfig.bounds.minZ + margin,
+          Math.min(shopConfig.bounds.maxZ - margin, rawTz)
+        );
+        const [safeTx, safeTz] = resolveObstacleCollision(clampedX, clampedZ, 0.34);
+        anim.patrolTargetX = safeTx;
+        anim.patrolTargetZ = safeTz;
+        anim.nextActivityAt = t + 4.8 + Math.random() * 2.2;
+      } else {
+        anim.nextActivityAt = t + 3.4 + Math.random() * 2.2;
+      }
     }
 
-    // 1. Turn toward player when nearby (on foot), or toward Cashier Bar Laptop
-    if (!isPanicking && !isReturningHome) {
+    if (!isPanicking && !isReturningHome && !activeShopliftChaser && !isThisRobberyDowned) {
       let targetRotY = npc.rotationY;
       if (inRadius) {
         const angleToPlayer = Math.atan2(dx, dz);
@@ -267,11 +527,48 @@ function StaffMemberInstance({ npc, index }: { npc: NpcMetadata; index: number }
       } else if (anim.activity === 'laptop_check') {
         const laptopTurn = Math.max(-0.65, Math.min(0.65, laptopDirectionInfo.relYaw * 0.42));
         targetRotY = npc.rotationY + laptopTurn;
+      } else if (anim.activity === 'scan_shop') {
+        targetRotY = npc.rotationY + Math.sin(t * 0.7 + phaseOffset) * 0.48;
       }
       anim.rotY += normalizeAngle(targetRotY - anim.rotY) * Math.min(1, dt * 5.0);
     }
-    grp.position.set(anim.x, isPanicking ? Math.abs(Math.sin(anim.walkCycle * 1.4)) * 0.036 : 0, anim.z);
-    grp.rotation.y = anim.rotY;
+
+    let rootY =
+      isPanicking || (activeShopliftChaser && moveSpeed > 0.25)
+        ? Math.abs(Math.sin(anim.walkCycle * 1.4)) * 0.036
+        : moveSpeed > 0.14
+          ? Math.abs(Math.sin(anim.walkCycle)) * 0.018
+          : 0;
+    let rootPitch = 0;
+    let rootRoll = 0;
+    if (anim.robberyPhase === 'kneel_collapse') {
+      const el = t - anim.robberyPhaseStart;
+      if (el < 3.0) {
+        const ease = 1 - Math.pow(1 - THREE.MathUtils.clamp(el / 0.36, 0, 1), 3);
+        rootY = THREE.MathUtils.lerp(0, -0.34, ease);
+      } else {
+        const fallEase = THREE.MathUtils.clamp((el - 3.0) / 0.44, 0, 1);
+        const gp = computeNpcGroundPose(anim.groundPose, Math.max(0, el - 3.0), anim.staggerDir, 0);
+        rootY = THREE.MathUtils.lerp(-0.34, gp.rootY, fallEase);
+        rootPitch = THREE.MathUtils.lerp(0.06, gp.rootPitch, fallEase);
+        rootRoll = THREE.MathUtils.lerp(0, gp.rootRoll, fallEase);
+      }
+    } else if (anim.robberyPhase === 'stagger_fall_still') {
+      const el = t - anim.robberyPhaseStart;
+      if (el < 1.15) {
+        rootPitch = -0.18 - (el / 1.15) * 0.24;
+        rootRoll = Math.sin(el * 11) * 0.22;
+      } else {
+        const fallEase = THREE.MathUtils.clamp((el - 1.15) / 0.38, 0, 1);
+        const gp = computeNpcGroundPose(anim.groundPose, Math.max(0, el - 1.15), anim.staggerDir, 0);
+        rootY = THREE.MathUtils.lerp(0.02, gp.rootY, fallEase);
+        rootPitch = THREE.MathUtils.lerp(-0.42, gp.rootPitch, fallEase);
+        rootRoll = THREE.MathUtils.lerp(anim.staggerDir * 0.12, gp.rootRoll, fallEase);
+      }
+    }
+
+    grp.position.set(anim.x, rootY, anim.z);
+    grp.rotation.set(rootPitch, anim.rotY, rootRoll);
 
     // 2. Bouncy Chibi Cartoon Kinematics
     const breathe = Math.sin(t * 2.4 + phaseOffset);
@@ -297,7 +594,96 @@ function StaffMemberInstance({ npc, index }: { npc: NpcMetadata; index: number }
     let calfPitchL = 0;
     let calfPitchR = 0;
 
-    if (isPanicking) {
+    if (anim.robberyPhase === 'kneel_collapse') {
+      const el = t - anim.robberyPhaseStart;
+      if (el < 3.0) {
+        torsoPitch = 0.62;
+        headPitch = 0.44;
+        armPitchL = -0.78;
+        elbowPitchL = -1.52;
+        armPitchR = -0.80;
+        elbowPitchR = -1.52;
+        calfPitchL = 1.66;
+        calfPitchR = 1.66;
+      } else {
+        const fallEase = THREE.MathUtils.clamp((el - 3.0) / 0.44, 0, 1);
+        const gp = computeNpcGroundPose(anim.groundPose, Math.max(0, el - 3.0), anim.staggerDir, 0);
+        torsoPitch = THREE.MathUtils.lerp(0.62, gp.torsoPitch, fallEase);
+        torsoYaw = THREE.MathUtils.lerp(0, gp.torsoYaw, fallEase);
+        torsoRoll = THREE.MathUtils.lerp(0, gp.torsoRoll, fallEase);
+        headPitch = THREE.MathUtils.lerp(0.44, gp.headPitch, fallEase);
+        headYaw = THREE.MathUtils.lerp(0, gp.headYaw, fallEase);
+        headRoll = THREE.MathUtils.lerp(0, gp.headRoll, fallEase);
+        armPitchL = THREE.MathUtils.lerp(-0.78, gp.armPitchL, fallEase);
+        armRollL = THREE.MathUtils.lerp(0, gp.armRollL, fallEase);
+        elbowPitchL = THREE.MathUtils.lerp(-1.52, gp.elbowPitchL, fallEase);
+        armPitchR = THREE.MathUtils.lerp(-0.80, gp.armPitchR, fallEase);
+        armRollR = THREE.MathUtils.lerp(0, gp.armRollR, fallEase);
+        elbowPitchR = THREE.MathUtils.lerp(-1.52, gp.elbowPitchR, fallEase);
+        legPitchL = THREE.MathUtils.lerp(0, gp.legPitchL, fallEase);
+        calfPitchL = THREE.MathUtils.lerp(1.66, gp.calfPitchL, fallEase);
+        legPitchR = THREE.MathUtils.lerp(0, gp.legPitchR, fallEase);
+        calfPitchR = THREE.MathUtils.lerp(1.66, gp.calfPitchR, fallEase);
+      }
+    } else if (anim.robberyPhase === 'stagger_fall_still') {
+      const el = t - anim.robberyPhaseStart;
+      if (el >= 1.15) {
+        const fallEase = THREE.MathUtils.clamp((el - 1.15) / 0.38, 0, 1);
+        const gp = computeNpcGroundPose(anim.groundPose, Math.max(0, el - 1.15), anim.staggerDir, 0);
+        torsoPitch = gp.torsoPitch * fallEase;
+        torsoYaw = gp.torsoYaw * fallEase;
+        torsoRoll = gp.torsoRoll * fallEase;
+        headPitch = gp.headPitch * fallEase;
+        headYaw = gp.headYaw * fallEase;
+        headRoll = gp.headRoll * fallEase;
+        armPitchL = THREE.MathUtils.lerp(-0.8, gp.armPitchL, fallEase);
+        armRollL = THREE.MathUtils.lerp(0.4, gp.armRollL, fallEase);
+        elbowPitchL = THREE.MathUtils.lerp(-0.4, gp.elbowPitchL, fallEase);
+        armPitchR = THREE.MathUtils.lerp(-0.8, gp.armPitchR, fallEase);
+        armRollR = THREE.MathUtils.lerp(-0.4, gp.armRollR, fallEase);
+        elbowPitchR = THREE.MathUtils.lerp(-0.4, gp.elbowPitchR, fallEase);
+        legPitchL = gp.legPitchL * fallEase;
+        calfPitchL = gp.calfPitchL * fallEase;
+        legPitchR = gp.legPitchR * fallEase;
+        calfPitchR = gp.calfPitchR * fallEase;
+      } else {
+        armRollL = 0.68;
+        armRollR = -0.68;
+      }
+    } else if (anim.robberyPhase === 'stagger') {
+      torsoPitch = -0.24;
+      torsoRoll = anim.staggerDir * 0.25;
+      armPitchR = -1.65;
+      elbowPitchR = -1.70;
+    } else if (activeShopliftChaser && store.shopliftPhase === 'grabbed') {
+      // BOTH HANDS REACHING FORWARD GRABBING THE PLAYER'S SHOPPING BAGS!
+      const tug = Math.sin(t * 7.5) * 0.08;
+      torsoPitch = 0.18;
+      headPitch = -0.06;
+      armPitchL = -1.32 + tug;
+      armRollL = -0.22;
+      elbowPitchL = -0.45;
+      armPitchR = -1.32 - tug;
+      armRollR = 0.22;
+      elbowPitchR = -0.45;
+    } else if (activeShopliftChaser) {
+      // Sprinting out after shoplifter OR confronting in robbery fight
+      const s = Math.sin(anim.walkCycle * 1.4);
+      const c = Math.cos(anim.walkCycle * 1.4);
+      torsoPitch = 0.20;
+      armPitchL = -1.25 + s * 0.45;
+      armRollL = 0.16;
+      elbowPitchL = -0.85;
+      armPitchR = -1.25 - s * 0.45;
+      armRollR = -0.16;
+      elbowPitchR = -0.85;
+      if (moveSpeed > 0.15) {
+        legPitchL = s * 0.64;
+        legPitchR = -s * 0.64;
+        calfPitchL = Math.max(0, -c) * 0.85 + 0.12;
+        calfPitchR = Math.max(0, c) * 0.85 + 0.12;
+      }
+    } else if (isPanicking) {
       const s = Math.sin(anim.walkCycle * 1.4);
       const c = Math.cos(anim.walkCycle * 1.4);
       torsoPitch = 0.24;
@@ -395,11 +781,16 @@ function StaffMemberInstance({ npc, index }: { npc: NpcMetadata; index: number }
           calfPitchL = 0.20;
           break;
         }
-        case 'scan_shop': {
+        case 'scan_shop':
+        case 'shop_patrol': {
           const bounce = Math.sin(t * 1.9 + phaseOffset);
-          torsoYaw = Math.sin(t * 0.9 + phaseOffset) * 0.10;
-          headYaw = Math.sin(t * 0.9 + phaseOffset) * 0.22;
+          torsoYaw = Math.sin(t * 0.9 + phaseOffset) * 0.14;
+          headYaw = Math.sin(t * 0.9 + phaseOffset) * 0.26;
           headRoll = Math.cos(t * 0.9 + phaseOffset) * 0.07;
+          armPitchL = -0.14 + Math.sin(t * 1.4 + phaseOffset) * 0.10;
+          elbowPitchL = -0.36;
+          armPitchR = -0.10 + Math.cos(t * 1.3 + phaseOffset) * 0.10;
+          elbowPitchR = -0.32;
           legPitchL = -0.06 * Math.max(0, bounce);
           calfPitchL = 0.12 * Math.max(0, bounce);
           legPitchR = -0.06 * Math.max(0, -bounce);
@@ -449,7 +840,11 @@ function StaffMemberInstance({ npc, index }: { npc: NpcMetadata; index: number }
       }
 
       let desiredExpr: ChibiExpression = 'neutral';
-      if (isPanicking) {
+      if (isThisRobberyDowned || anim.robberyPhase === 'stagger') {
+        desiredExpr = 'pain';
+      } else if (activeShopliftChaser) {
+        desiredExpr = 'angry';
+      } else if (isPanicking) {
         desiredExpr = 'surprised';
       } else if (t < anim.blinkUntil) {
         desiredExpr = 'blink';
@@ -483,6 +878,8 @@ function StaffMemberInstance({ npc, index }: { npc: NpcMetadata; index: number }
         e.stopPropagation();
         const store = useGameStore.getState();
         if (store.carBoardingState !== 'outside') return;
+        const [px, , pz] = store.playerPosition;
+        if (detectShopAtPosition(px, pz) !== npc.shopId) return;
         soundManager.speakFemaleStaffGreeting(npc.name, npc.greeting);
         store.setNearbyNpc(npc);
         store.setActiveNpcDialog(npc);
@@ -508,7 +905,10 @@ function StaffMemberInstance({ npc, index }: { npc: NpcMetadata; index: number }
             anchorY="middle"
             onClick={(e) => {
               e.stopPropagation();
-              if (useGameStore.getState().carBoardingState !== 'outside') return;
+              const store = useGameStore.getState();
+              if (store.carBoardingState !== 'outside') return;
+              const [px, , pz] = store.playerPosition;
+              if (detectShopAtPosition(px, pz) !== npc.shopId) return;
               soundManager.speakFemaleStaffGreeting(npc.name, npc.greeting);
               setActiveNpcDialog(npc);
             }}
@@ -521,10 +921,49 @@ function StaffMemberInstance({ npc, index }: { npc: NpcMetadata; index: number }
   );
 }
 
+const STAFF_POOL_SIZE = 8;
+const STAFF_MIGRATION_RADIUS_SQ = 48 * 48;
+
 export function ShopStaffNpc() {
   const npcs = useGameStore((s) => s.npcs);
   const staffNpcs = useMemo(() => npcs.filter((n) => n.role === 'staff'), [npcs]);
+  const staffById = useMemo(() => {
+    const m = new Map<string, NpcMetadata>();
+    for (const n of staffNpcs) m.set(n.id, n);
+    return m;
+  }, [staffNpcs]);
+
+  const [poolSlotIds, setPoolSlotIds] = useState<Array<string | null>>(() =>
+    Array.from({ length: STAFF_POOL_SIZE }, (_, i) => staffNpcs[i]?.id ?? null)
+  );
+  const poolSlotIdsRef = useRef<Array<string | null>>(poolSlotIds);
   const lastCheckRef = useRef(0);
+  const lastPoolRefreshRef = useRef(-10);
+
+  // Immediately populate all staff slots as soon as npcs.json finishes loading
+  useEffect(() => {
+    if (!staffNpcs.length) return;
+    const initial = Array.from({ length: STAFF_POOL_SIZE }, (_, i) => staffNpcs[i]?.id ?? null);
+    poolSlotIdsRef.current = initial;
+    setPoolSlotIds(initial);
+  }, [staffNpcs]);
+
+  // Keep baseline colliders registered for all staff positions across the mall
+  useEffect(() => {
+    for (const npc of staffNpcs) {
+      LIVE_NPC_COLLIDERS.set(npc.id, {
+        x: npc.position[0],
+        z: npc.position[2],
+        radius: 0.31,
+        isStaff: true
+      });
+    }
+    return () => {
+      for (const npc of staffNpcs) {
+        LIVE_NPC_COLLIDERS.delete(npc.id);
+      }
+    };
+  }, [staffNpcs]);
 
   useFrame((state) => {
     const t = state.clock.elapsedTime;
@@ -532,21 +971,86 @@ export function ShopStaffNpc() {
     lastCheckRef.current = t;
 
     const store = useGameStore.getState();
-    if (!store.npcs.length) return;
+    if (!staffNpcs.length) return;
 
-    // While seated/boarding/exiting the car, staff NEVER talk to the car or trigger nearbyNpc!
+    const [px, , pz] = store.playerPosition;
+    const playerShopId = detectShopAtPosition(px, pz);
+
+    // 1. Dynamically migrate the fixed pool of 3 loaded staff rigs from previously visited distant shops
+    //    to the shops the player is currently inside or approaching (~4 Hz check, sticky slots!).
+    if (t - lastPoolRefreshRef.current >= 0.25) {
+      lastPoolRefreshRef.current = t;
+
+      const scored = staffNpcs
+        .map((npc) => {
+          const liveCol = LIVE_NPC_COLLIDERS.get(npc.id);
+          const nx = liveCol ? liveCol.x : npc.position[0];
+          const nz = liveCol ? liveCol.z : npc.position[2];
+          const d2 = (px - nx) * (px - nx) + (pz - nz) * (pz - nz);
+          const isShopliftActive =
+            store.shopliftPhase !== 'none' &&
+            (store.shopliftAlarmShopId === npc.shopId || store.shopliftStaffNpcId === npc.id);
+          const isDialogActive = store.activeNpcDialog?.id === npc.id;
+          const isCurrentShop = playerShopId !== null && playerShopId === npc.shopId;
+          // Negative priority bias puts active/current-shop staff strictly first
+          const priorityScore =
+            (isShopliftActive ? -1e7 : 0) +
+            (isDialogActive ? -5e6 : 0) +
+            (isCurrentShop ? -1e6 : 0) +
+            d2;
+          return { npc, d2, priorityScore, mustKeep: isShopliftActive || isDialogActive || isCurrentShop };
+        })
+        .filter((item) => item.mustKeep || item.d2 <= STAFF_MIGRATION_RADIUS_SQ)
+        .sort((a, b) => a.priorityScore - b.priorityScore);
+
+      const desiredIds = scored.slice(0, STAFF_POOL_SIZE).map((s) => s.npc.id);
+      const desiredSet = new Set(desiredIds);
+
+      // Sticky slot assignment: preserve existing slot index for any staff still in desiredSet
+      // so mounted ChibiAvatar rigs never flicker, and only migrate freed distant slots!
+      const nextSlots: Array<string | null> = [...poolSlotIdsRef.current];
+      for (let i = 0; i < STAFF_POOL_SIZE; i++) {
+        const cur = nextSlots[i];
+        if (cur !== null && !desiredSet.has(cur)) {
+          nextSlots[i] = null;
+        }
+      }
+      const alreadyAssigned = new Set(nextSlots.filter((id): id is string => id !== null));
+      for (const wantId of desiredIds) {
+        if (alreadyAssigned.has(wantId)) continue;
+        const emptyIdx = nextSlots.findIndex((id) => id === null);
+        if (emptyIdx !== -1) {
+          nextSlots[emptyIdx] = wantId;
+          alreadyAssigned.add(wantId);
+        }
+      }
+
+      let changed = false;
+      for (let i = 0; i < STAFF_POOL_SIZE; i++) {
+        if (nextSlots[i] !== poolSlotIdsRef.current[i]) {
+          changed = true;
+          break;
+        }
+      }
+      if (changed) {
+        poolSlotIdsRef.current = nextSlots;
+        setPoolSlotIds(nextSlots);
+      }
+    }
+
+    // 2. While seated/boarding/exiting the car, staff NEVER talk to the car or trigger nearbyNpc!
     if (store.carBoardingState !== 'outside') {
       if (store.nearbyNpc !== null) store.setNearbyNpc(null);
       if (store.activeNpcDialog !== null) store.setActiveNpcDialog(null);
       return;
     }
 
-    const [px, , pz] = store.playerPosition;
     let closestStaff: NpcMetadata | null = null;
     let bestDistSq = STAFF_INTERACT_RADIUS_SQ;
 
-    for (const npc of store.npcs) {
-      if (npc.role !== 'staff') continue;
+    for (const npc of staffNpcs) {
+      // Only expose shop staff / menu buttons when the player stands strictly INSIDE that shop's area!
+      if (playerShopId !== npc.shopId) continue;
       const liveCollider = LIVE_NPC_COLLIDERS.get(npc.id);
       const nx = liveCollider ? liveCollider.x : npc.position[0];
       const nz = liveCollider ? liveCollider.z : npc.position[2];
@@ -568,9 +1072,13 @@ export function ShopStaffNpc() {
 
   return (
     <group name="aeonShopStaffNpcs">
-      {staffNpcs.map((npc, idx) => (
-        <StaffMemberInstance key={npc.id} npc={npc} index={idx} />
-      ))}
+      {poolSlotIds.map((npcId, slotIdx) => {
+        if (!npcId) return null;
+        const npc = staffById.get(npcId);
+        if (!npc) return null;
+        // Stable slot key reuses the exact same mounted ChibiAvatar rig as it migrates between shops!
+        return <StaffMemberInstance key={slotIdx} npc={npc} index={slotIdx} />;
+      })}
     </group>
   );
 }

@@ -775,6 +775,11 @@ export function OutdoorPlazaHighwayAndSquare(_props: { env?: THREE.Texture } = {
       {/* Real 3D boulevard trees & modern double-arm street lamps standing upright along far sidewalk */}
       {([-20, -13, -6, 6, 13, 20] as const).map((tx) => (
         <group key={`blvd-tree-${tx}`} position={[tx, 0.12, -40.2]}>
+          {/* Dark black organic tree-pit soil bed under trunk */}
+          <mesh position={[0, 0.02, 0]}>
+            <cylinderGeometry args={[0.52, 0.56, 0.04, 12]} />
+            <meshStandardMaterial color="#17110c" roughness={0.96} fog={false} />
+          </mesh>
           <mesh position={[0, 1.35, 0]}>
             <cylinderGeometry args={[0.14, 0.20, 2.7, 8]} />
             <meshStandardMaterial color="#5b4534" roughness={0.92} fog={false} />
@@ -810,14 +815,24 @@ export function OutdoorPlazaHighwayAndSquare(_props: { env?: THREE.Texture } = {
         </group>
       ))}
 
-      {/* Low sunlit planter beds flanking outer courtyard edges */}
+      {/* Low sunlit planter beds flanking outer courtyard edges with rich dark black organic soil */}
       {([-7.2, 7.2] as const).map((px) => (
         <group key={`cy-planter-${px}`} position={[px, 0, -13.8]}>
           <mesh position={[0, 0.22, 0]}>
             <boxGeometry args={[1.5, 0.44, 2.2]} />
             <meshStandardMaterial color="#b4aa9d" roughness={0.82} fog={false} />
           </mesh>
-          <mesh position={[0, 0.58, 0]} scale={[0.74, 0.44, 1.05]}>
+          <mesh position={[0, 0.442, 0]}>
+            <boxGeometry args={[1.36, 0.036, 2.06]} />
+            <meshStandardMaterial color="#17110c" roughness={0.96} fog={false} />
+          </mesh>
+          {([-0.55, 0, 0.55] as const).map((sz, si) => (
+            <mesh key={si} position={[0, 0.50, sz]}>
+              <cylinderGeometry args={[0.035, 0.055, 0.14, 6]} />
+              <meshStandardMaterial color="#4a3525" roughness={0.9} fog={false} />
+            </mesh>
+          ))}
+          <mesh position={[0, 0.66, 0]} scale={[0.74, 0.42, 1.05]}>
             <sphereGeometry args={[0.76, 10, 8]} />
             <meshStandardMaterial color="#467c42" roughness={0.78} fog={false} />
           </mesh>

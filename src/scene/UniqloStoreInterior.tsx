@@ -5,6 +5,13 @@ import { ATRIUM_SHIFT_X, type ShopZoneConfig } from './mallLayout';
 import { upgradeCanvasTextureFromUrl } from './safeTextureLoader';
 import { useGameStore } from '../store/useGameStore';
 import { KnockableShopFixture } from './KnockableShopFixture';
+import {
+  getBlueGreyTealCarpetTexture,
+  getSharedPhotoTexture,
+  getSubtleCabinetPatternTexture,
+  PHOTO_ASSETS
+} from './mallTextures';
+import { ShopSignboardBackPanel } from './ShopSignboardBackPanel';
 
 function drawUniqloRedSquare(
   ctx: CanvasRenderingContext2D,
@@ -450,7 +457,7 @@ function HalfBodyBustMannequin({
       {/* Weighted Matte-Black & Gold Circular Pedestal Base */}
       <mesh position={[0, 0.01, 0]}>
         <cylinderGeometry args={[0.082, 0.092, 0.02, 12]} />
-        <meshStandardMaterial color="#191b20" roughness={0.35} metalness={0.62} />
+        <meshStandardMaterial color="#8f99a6" roughness={0.28} metalness={0.78} />
       </mesh>
       <mesh position={[0, 0.022, 0]}>
         <cylinderGeometry args={[0.070, 0.074, 0.008, 12]} />
@@ -531,7 +538,7 @@ function WarmGoldWallLamp({
     <group position={position}>
       <mesh position={[0, 0, 0.02]}>
         <boxGeometry args={[0.14, 0.075, 0.035]} />
-        <meshStandardMaterial color="#181a20" roughness={0.32} metalness={0.78} />
+        <meshStandardMaterial color="#8f99a6" roughness={0.26} metalness={0.8} />
       </mesh>
       <mesh position={[0, 0.01, 0.15]} rotation={[Math.PI / 2, 0, 0]}>
         <cylinderGeometry args={[0.009, 0.009, 0.26, 6]} />
@@ -615,10 +622,11 @@ function FullHeightThreeTierWallShelving({
     }> = [];
     const leds: Array<{ x: number; y: number; w: number }> = [];
 
-    const shelfDepth = 0.42;
-    const totalH = 4.56;
-    const shelfYsAll = [0.12, 1.68, 2.74, 3.34, 3.94, 4.52];
-    const upperOnlyShelfYs = [2.92, 3.46, 4.00, 4.52];
+    const shelfDepth = 0.44;
+    const totalH = 3.48;
+    // Strictly 3 clean tiers ("chỉ còn 3 tầng để đồ"): bottom hanging, middle bust/folded, top folded
+    const shelfYsAll = [0.12, 1.48, 2.48, 3.44];
+    const upperOnlyShelfYs = [2.48, 3.44];
 
     const hangingPalette = [
       '#f5f2eb',
@@ -656,9 +664,10 @@ function FullHeightThreeTierWallShelving({
       { top: '#dbe5f0', jacket: '#5c202c' }
     ];
 
-    const cabinetWoodMain = '#fff7e6';
-    const cabinetWoodTrim = '#fffaf0';
-    const cabinetWoodPlinth = '#e6cd98';
+    // White laminated plywood ("gỗ ép màu trắng") for clean minimalist UNIQLO shelving
+    const cabinetWoodMain = '#f5f4f0';
+    const cabinetWoodTrim = '#ffffff';
+    const cabinetWoodPlinth = '#e6e4de';
 
     bays.forEach((bay, bIdx) => {
       const w = bay.width;
@@ -666,133 +675,115 @@ function FullHeightThreeTierWallShelving({
       const halfW = w * 0.5;
       const ys = bay.upperOnly ? upperOnlyShelfYs : shelfYsAll;
 
-      // Vertical left & right mahogany dividers framing each bay from floor (or above mirror) right up to ceiling
-      const startY = bay.upperOnly ? 2.92 : 0.0;
+      // Vertical left & right white laminated plywood dividers
+      const startY = bay.upperOnly ? 2.48 : 0.0;
       const divH = totalH - startY;
       const divMidY = startY + divH * 0.5;
 
-      // Left divider on first bay or after mirror gap; right divider on every bay
       if (bIdx === 0 || bays[bIdx - 1].upperOnly !== bay.upperOnly) {
         wood.push({
-          pos: [cx - halfW + 0.02, divMidY, shelfDepth * 0.5],
-          scale: [0.04, divH, shelfDepth],
+          pos: [cx - halfW + 0.025, divMidY, shelfDepth * 0.5],
+          scale: [0.05, divH, shelfDepth],
           color: cabinetWoodMain
-        });
-        metal.push({
-          pos: [cx - halfW + 0.02, divMidY, shelfDepth + 0.004],
-          scale: [0.014, divH, 0.012],
-          color: '#c9a458'
         });
       }
       wood.push({
-        pos: [cx + halfW - 0.02, divMidY, shelfDepth * 0.5],
-        scale: [0.04, divH, shelfDepth],
+        pos: [cx + halfW - 0.025, divMidY, shelfDepth * 0.5],
+        scale: [0.05, divH, shelfDepth],
         color: cabinetWoodMain
       });
-      metal.push({
-        pos: [cx + halfW - 0.02, divMidY, shelfDepth + 0.004],
-        scale: [0.014, divH, 0.012],
-        color: '#c9a458'
+
+      // White laminated plywood back panel for crisp finished cubby look
+      wood.push({
+        pos: [cx, divMidY, 0.02],
+        scale: [w - 0.02, divH, 0.03],
+        color: '#faf9f6'
       });
 
-      // Horizontal mahogany shelves + subtle gold front edging
+      // Horizontal 3-tier white plywood shelves
       ys.forEach((sy, sIdx) => {
         const isBottomPlinth = !bay.upperOnly && sIdx === 0;
         wood.push({
           pos: [cx, isBottomPlinth ? 0.06 : sy, shelfDepth * 0.5],
-          scale: [w - 0.02, isBottomPlinth ? 0.12 : 0.038, shelfDepth],
+          scale: [w - 0.02, isBottomPlinth ? 0.12 : 0.044, shelfDepth],
           color: isBottomPlinth ? cabinetWoodPlinth : cabinetWoodTrim
         });
-        if (!isBottomPlinth && sy < 4.4) {
-          metal.push({
-            pos: [cx, sy, shelfDepth + 0.003],
-            scale: [w - 0.05, 0.012, 0.01],
-            color: '#d4af60'
-          });
-        }
       });
 
-      // Architectural crown fascia trim flush against ceiling
+      // Clean white plywood top cap
       wood.push({
-        pos: [cx, 4.58, shelfDepth * 0.5 + 0.01],
-        scale: [w + 0.01, 0.10, shelfDepth + 0.04],
-        color: cabinetWoodPlinth
+        pos: [cx, totalH + 0.02, shelfDepth * 0.5 + 0.008],
+        scale: [w + 0.02, 0.06, shelfDepth + 0.02],
+        color: cabinetWoodTrim
       });
 
       if (!bay.upperOnly) {
         // =====================================================================
-        // TIER 1 (NGĂN DƯỚI CÙNG, Y = 0.12..1.66m): QUẦN ÁO TREO TRÊN MÓC
+        // TIER 1 (TẦNG 1, Y = 0.12..1.46m): QUẦN ÁO TREO TRÊN MÓC
         // =====================================================================
-        // Sleek brushed-gold hanging rod spanning the lower compartment
         metal.push({
-          pos: [cx, 1.54, 0.24],
-          scale: [w - 0.08, 0.022, 0.022],
-          color: '#dfb864'
+          pos: [cx, 1.36, 0.25],
+          scale: [w - 0.10, 0.022, 0.022],
+          color: '#d8dde5'
         });
-        // Subtle warm LED bar under the Y=1.68 deck illuminating hanging clothes
-        leds.push({ x: cx, y: 1.655, w: w - 0.14 });
+        leds.push({ x: cx, y: 1.455, w: w - 0.16 });
 
-        const hangCount = Math.max(3, Math.floor((w - 0.16) / 0.24));
-        const usableW = w - 0.22;
+        const hangCount = Math.max(4, Math.floor((w - 0.24) / 0.34));
+        const usableW = w - 0.28;
         for (let h = 0; h < hangCount; h++) {
           const frac = hangCount === 1 ? 0.5 : h / (hangCount - 1);
           const hx = cx - usableW * 0.5 + frac * usableW;
           const col = hangingPalette[(bIdx * 5 + h * 3 + seedOffset) % hangingPalette.length];
-          const garmentH = 0.68 + ((h + bIdx) % 3) * 0.08;
-          const topY = 1.44;
+          const garmentH = 0.64 + ((h + bIdx) % 3) * 0.07;
+          const topY = 1.26;
           const centerY = topY - garmentH * 0.5;
 
-          // Brushed-gold hanger hook stem
           metal.push({
-            pos: [hx, 1.505, 0.24],
-            scale: [0.012, 0.075, 0.012],
-            color: '#e6c270'
+            pos: [hx, 1.325, 0.25],
+            scale: [0.012, 0.07, 0.012],
+            color: '#d2d7df'
           });
-          // Angled warm wooden hanger shoulder bar
           wood.push({
-            pos: [hx, 1.458, 0.24],
-            scale: [0.19, 0.018, 0.024],
-            color: '#f7e0a8'
+            pos: [hx, 1.28, 0.25],
+            scale: [0.22, 0.018, 0.024],
+            color: '#f2ece0'
           });
-          // Hanging garment torso body (facing front neatly along the rail)
           garments.push({
-            pos: [hx, centerY, 0.24],
-            scale: [0.175, garmentH, 0.078],
+            pos: [hx, centerY, 0.25],
+            scale: [0.20, garmentH, 0.082],
             color: col
           });
-          // Draped garment left & right shoulder sleeves
           garments.push({
-            pos: [hx - 0.095, topY - 0.15, 0.24],
-            scale: [0.036, 0.28, 0.062],
+            pos: [hx - 0.105, topY - 0.14, 0.25],
+            scale: [0.038, 0.26, 0.064],
             rot: [0, 0, -0.09],
             color: col
           });
           garments.push({
-            pos: [hx + 0.095, topY - 0.15, 0.24],
-            scale: [0.036, 0.28, 0.062],
+            pos: [hx + 0.105, topY - 0.14, 0.25],
+            scale: [0.038, 0.26, 0.064],
             rot: [0, 0, 0.09],
             color: col
           });
         }
 
         // =====================================================================
-        // TIER 2 (NGĂN GIỮA, Y = 1.68..2.72m): MA NƠ CANH BÁN THÂN
+        // TIER 2 (TẦNG 2, Y = 1.48..2.46m): MA NƠ CANH BÁN THÂN & GẤP ĐỒ RỘNG
         // =====================================================================
-        leds.push({ x: cx, y: 2.715, w: w - 0.14 });
+        leds.push({ x: cx, y: 2.455, w: w - 0.16 });
         const bStyle = bustStyles[(bIdx + seedOffset) % bustStyles.length];
-        if (w >= 1.32) {
-          // Wider bays showcase a coordinated duo of half-body bust mannequins
-          const bStyle2 = bustStyles[(bIdx + seedOffset + 3) % bustStyles.length];
+        const bStyle2 = bustStyles[(bIdx + seedOffset + 3) % bustStyles.length];
+        if (w >= 2.0) {
           busts.push({
-            x: cx - w * 0.22,
-            y: 1.70,
+            x: cx - w * 0.24,
+            y: 1.50,
             rotY: 0.14,
             top: bStyle.top,
             jacket: bStyle.jacket
           });
           busts.push({
-            x: cx + w * 0.22,
-            y: 1.70,
+            x: cx + w * 0.24,
+            y: 1.50,
             rotY: -0.14,
             top: bStyle2.top,
             jacket: bStyle2.jacket
@@ -800,7 +791,7 @@ function FullHeightThreeTierWallShelving({
         } else {
           busts.push({
             x: cx,
-            y: 1.70,
+            y: 1.50,
             rotY: bIdx % 2 === 0 ? 0.10 : -0.10,
             top: bStyle.top,
             jacket: bStyle.jacket
@@ -809,12 +800,12 @@ function FullHeightThreeTierWallShelving({
       }
 
       // =====================================================================
-      // TIER 3 (NGĂN TRÊN CÙNG, Y = 2.74..4.52m): CÁC CHỒNG QUẦN ÁO XẾP GẤP
+      // TIER 3 (TẦNG 3, Y = 2.48..3.44m): 1 TẦNG CHỒNG QUẦN ÁO XẾP GẤP RỘNG
       // =====================================================================
-      const foldedRowYs = bay.upperOnly ? [2.94, 3.48, 4.02] : [2.76, 3.36, 3.96];
-      const stacksPerBay = Math.max(2, Math.floor((w - 0.10) / 0.36));
-      const stackSpan = w - 0.24;
-      const stackW = Math.min(0.29, (w - 0.16) / stacksPerBay - 0.05);
+      const foldedRowYs = [2.51];
+      const stacksPerBay = Math.max(3, Math.floor((w - 0.16) / 0.48));
+      const stackSpan = w - 0.34;
+      const stackW = Math.min(0.38, (w - 0.22) / stacksPerBay - 0.06);
 
       foldedRowYs.forEach((rowY, rIdx) => {
         for (let s = 0; s < stacksPerBay; s++) {
@@ -822,11 +813,11 @@ function FullHeightThreeTierWallShelving({
           const sx = cx - stackSpan * 0.5 + frac * stackSpan;
           const stackColor =
             foldedPalette[(bIdx * 7 + rIdx * 5 + s * 3 + seedOffset) % foldedPalette.length];
-          const layers = 5 + ((bIdx + rIdx + s) % 2);
+          const layers = 6 + ((bIdx + s) % 2);
           for (let l = 0; l < layers; l++) {
             garments.push({
-              pos: [sx, rowY + 0.02 + l * 0.044, 0.23],
-              scale: [stackW, 0.036, 0.28],
+              pos: [sx, rowY + 0.025 + l * 0.055, 0.24],
+              scale: [stackW, 0.044, 0.30],
               color: stackColor
             });
           }
@@ -843,19 +834,19 @@ function FullHeightThreeTierWallShelving({
     };
   }, [bays, seedOffset]);
 
+  const cabinetPatternTex = useMemo(() => getSubtleCabinetPatternTexture(1, 1), []);
+
   return (
     <group position={position} rotation={[0, rotationY, 0]}>
-      {/* GPU-instanced mahogany wood cabinetry (shelves, vertical dividers, plinths, hangers) */}
+      {/* GPU-instanced white laminated plywood cabinetry ("gỗ ép màu trắng") with subtle motif */}
       <InstancedColoredBoxes
         items={woodCabinetBoxes}
-        roughness={0.50}
-        metalness={0.04}
-        map={woodColorMap}
-        bumpMap={woodBumpMap}
-        bumpScale={0.008}
+        map={cabinetPatternTex}
+        roughness={0.42}
+        metalness={0.02}
       />
-      {/* GPU-instanced brushed-gold rods, hooks & architectural trim */}
-      <InstancedColoredBoxes items={metalHardwareBoxes} roughness={0.24} metalness={0.88} />
+      {/* GPU-instanced satin-chrome rods & hooks */}
+      <InstancedColoredBoxes items={metalHardwareBoxes} roughness={0.22} metalness={0.84} />
       {/* GPU-instanced hanging garments & upper folded garment stacks */}
       <InstancedColoredBoxes items={garmentBoxes} roughness={0.68} metalness={0.0} />
 
@@ -1080,7 +1071,7 @@ function LuxuryFemaleComboMannequin({
     <group position={position} rotation={[0, rotationY, 0]}>
       <mesh position={[0, 0.008, 0]}>
         <cylinderGeometry args={[0.19, 0.20, 0.016, 18]} />
-        <meshStandardMaterial color="#252830" roughness={0.28} metalness={0.82} />
+        <meshStandardMaterial color="#8f99a6" roughness={0.26} metalness={0.82} />
       </mesh>
       <mesh position={[0.04, 0.29, -0.07]}>
         <cylinderGeometry args={[0.008, 0.008, 0.56, 6]} />
@@ -1464,8 +1455,7 @@ function FrontGlassMannequinShowcase({
           ))}
         </group>
       ))}
-      {/* Single consolidated foot-level warm uplight inside the front glass showcase */}
-      <pointLight position={[0, plinthH + 0.22, 0.34]} color="#ffe5b0" intensity={6.6} distance={4.8} decay={1.55} />
+      {/* Emissive LED strips illuminate the showcase without extra pointLight overhead */}
 
       {[-caseW / 2 + 0.022, caseW / 2 - 0.022].map((fx) =>
         [-caseD / 2 + 0.022, caseD / 2 - 0.022].map((fz) => (
@@ -1558,6 +1548,7 @@ export function UniqloStoreInterior({ shop, env }: { shop: ShopZoneConfig; env: 
   const uvBoardTex = useMemo(() => createUniqloUvBoardTexture(), []);
 
   const goldenWoodMaps = useMemo(() => createGoldenOakWoodMaps(2, 2), []);
+  const uniqloCarpetTex = useMemo(() => getBlueGreyTealCarpetTexture(2.4, 3.0), []);
   const downConeAlpha = useMemo(() => createLightConeAlphaTexture(true), []);
   const upConeAlpha = useMemo(() => createLightConeAlphaTexture(false), []);
 
@@ -1623,47 +1614,34 @@ export function UniqloStoreInterior({ shop, env }: { shop: ShopZoneConfig; env: 
     []
   );
 
-  // Full-width, floor-to-ceiling modular shelving bay layouts covering ALL 3 expanded walls!
-  // 1. West Back Wall (centered at Z = -10.35, 19.2m full wall span -> 13 modular bays)
-  const westWallBays: WallBaySpec[] = useMemo(() => {
-    const count = 13;
-    const span = 19.1;
-    const bayW = span / count;
-    return Array.from({ length: count }, (_, i) => ({
-      centerX: -span * 0.5 + bayW * (i + 0.5),
-      width: bayW
-    }));
-  }, []);
-
-  // 2. North Side Wall (Z = -20.16, local origin at centerX = -11.96; mirror at local X = -9.2 => +2.76)
-  const northWallBays: WallBaySpec[] = useMemo(
+  // Simplified, airy 2x-wider 3-tier white plywood bay layouts ("bỏ bớt tủ kệ tường, các ô tủ còn lại to gấp đôi")
+  // 1. Local West Wall (World South Wall, split around the open South 2nd Entrance at Z = -10.35!)
+  const westWallBays: WallBaySpec[] = useMemo(
     () => [
-      { centerX: -5.65, width: 1.32 },
-      { centerX: -4.33, width: 1.32 },
-      { centerX: -3.01, width: 1.32 },
-      { centerX: -1.69, width: 1.32 },
-      { centerX: -0.37, width: 1.32 },
-      { centerX: 0.95, width: 1.32 },
-      // Seamless upper folded-garment cubbies spanning cleanly directly above the fitting mirror
-      { centerX: 2.25, width: 1.04, upperOnly: true },
-      { centerX: 3.29, width: 1.04, upperOnly: true },
-      // Right of fitting mirror up to storefront
-      { centerX: 4.55, width: 1.32 },
-      { centerX: 5.87, width: 1.32 }
+      { centerX: -7.95, width: 2.85 },
+      { centerX: -5.10, width: 2.85 },
+      // Center open doorway (centerX ∈ [-3.2, +3.2]) stays 100% unobstructed!
+      { centerX: 5.10, width: 2.85 },
+      { centerX: 7.95, width: 2.85 }
     ],
     []
   );
 
-  // 3. South Dividing Wall (Z = -0.52, rotated PI around Y, 12.8m full span -> 9 bays)
-  const southWallBays: WallBaySpec[] = useMemo(() => {
-    const count = 9;
-    const span = 12.8;
-    const bayW = span / count;
-    return Array.from({ length: count }, (_, i) => ({
-      centerX: -span * 0.5 + bayW * (i + 0.5),
-      width: bayW
-    }));
-  }, []);
+  // 2. Local North Side Wall (World West Wall, Z = -20.16; mirror at local X = -9.2 => +2.76)
+  const northWallBays: WallBaySpec[] = useMemo(
+    () => [
+      { centerX: -4.85, width: 2.70 },
+      { centerX: -2.15, width: 2.70 },
+      { centerX: 0.45, width: 2.50 },
+      // Upper folded cubby spanning above fitting mirror
+      { centerX: 2.76, width: 2.12, upperOnly: true },
+      { centerX: 5.18, width: 2.70 }
+    ],
+    []
+  );
+
+  const uniqloFeaturePhotoA = useMemo(() => getSharedPhotoTexture(PHOTO_ASSETS.uniqloLightbox), []);
+  const uniqloFeaturePhotoB = useMemo(() => getSharedPhotoTexture(PHOTO_ASSETS.uniqloTotem), []);
 
   // GPU-instanced folded garment layers for the display island tables
   const islandFoldedItems = useMemo(() => {
@@ -1710,31 +1688,48 @@ export function UniqloStoreInterior({ shop, env }: { shop: ShopZoneConfig; env: 
 
   return (
     <group name="uniqloFlagshipInterior">
-      {/* 2. WARM BEIGE INTERIOR WALLS ("Tường màu be") */}
-      <mesh position={[-18.70, 2.34, centerZ]} receiveShadow>
-        <boxGeometry args={[0.08, 4.68, depth]} />
-        <meshStandardMaterial color="#e6dcc9" roughness={0.72} metalness={0.02} envMap={env} envMapIntensity={0.22} />
-      </mesh>
-      <mesh position={[centerX, 2.34, -20.20]} receiveShadow>
-        <boxGeometry args={[width, 4.68, 0.08]} />
-        <meshStandardMaterial color="#e6dcc9" roughness={0.72} metalness={0.02} envMap={env} envMapIntensity={0.22} />
-      </mesh>
-      <mesh position={[centerX, 2.34, -0.49]} receiveShadow>
-        <boxGeometry args={[width, 4.68, 0.08]} />
-        <meshStandardMaterial color="#e6dcc9" roughness={0.72} metalness={0.02} envMap={env} envMapIntensity={0.22} />
+      {/* 1. LIGHT BLUE-GREY FELT CARPET WITH LARGE TEAL ("XANH CỔ VỊT") MOTIFS */}
+      <mesh position={[centerX, 0.011, centerZ]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
+        <planeGeometry args={[width, depth]} />
+        <meshStandardMaterial color="#ffffff" map={uniqloCarpetTex} roughness={0.86} metalness={0.02} />
       </mesh>
 
-      {/* 3. BLACK CEILING + ROWS OF CIRCULAR WHITE DOWNLIGHTS + 2 CRYSTAL CHANDELIERS */}
-      <group position={[centerX, 4.64, centerZ]}>
-        <mesh rotation={[Math.PI / 2, 0, 0]}>
-          <planeGeometry args={[width, depth]} />
-          <meshStandardMaterial color="#0e1014" roughness={0.85} metalness={0.08} />
-        </mesh>
+      {/* 2. EXACT-FIT CABINET BACKINGS ONLY (NO CONTINUOUS WALLS!) + REAL REAR PHOTO POSTERS */}
+      {/* Backing behind local West (World South) left tall WallBay cluster (width 5.8m, height 3.36m) */}
+      <mesh position={[-18.70, 1.68, -16.87]} receiveShadow>
+        <boxGeometry args={[0.10, 3.36, 5.80]} />
+        <meshStandardMaterial color="#f5f3ef" roughness={0.62} metalness={0.02} />
+      </mesh>
+      <mesh position={[-18.765, 1.68, -16.87]} rotation={[0, -Math.PI / 2, 0]} receiveShadow>
+        <planeGeometry args={[5.72, 3.26]} />
+        <meshStandardMaterial map={uniqloFeaturePhotoA} color="#fffdf9" roughness={0.44} metalness={0.04} />
+      </mesh>
+      {/* Backing behind local West (World South) right tall WallBay cluster (width 5.8m, height 3.36m) */}
+      <mesh position={[-18.70, 1.68, -3.82]} receiveShadow>
+        <boxGeometry args={[0.10, 3.36, 5.80]} />
+        <meshStandardMaterial color="#f5f3ef" roughness={0.62} metalness={0.02} />
+      </mesh>
+      <mesh position={[-18.765, 1.68, -3.82]} rotation={[0, -Math.PI / 2, 0]} receiveShadow>
+        <planeGeometry args={[5.72, 3.26]} />
+        <meshStandardMaterial map={uniqloFeaturePhotoB} color="#fffdf9" roughness={0.44} metalness={0.04} />
+      </mesh>
+      {/* Exact-fit backing behind local North (World West) tall WallBay cluster (width 12.7m, height 3.36m) */}
+      <mesh position={[-11.80, 1.68, -20.20]} receiveShadow>
+        <boxGeometry args={[12.7, 3.36, 0.10]} />
+        <meshStandardMaterial color="#f5f3ef" roughness={0.62} metalness={0.02} />
+      </mesh>
+      <mesh position={[-11.80, 1.68, -20.265]} rotation={[0, Math.PI, 0]} receiveShadow>
+        <planeGeometry args={[12.56, 3.26]} />
+        <meshStandardMaterial map={uniqloFeaturePhotoA} color="#fffdf9" roughness={0.44} metalness={0.04} />
+      </mesh>
+      {/* Local East (World East) side left completely open (no continuous partition wall!) */}
 
+      {/* 3. OPEN-TOP INNER-RING PERIMETER LIGHT COVE + 2 CRYSTAL CHANDELIERS ("CÁC SHOP VÒNG TRONG - KHÔNG CÓ TRẦN") */}
+      <group position={[centerX, 4.36, centerZ]}>
         {[
-          [0, -0.025, -depth / 2 + 0.18, width - 0.36, 0.022, 0.035],
-          [0, -0.025, depth / 2 - 0.18, width - 0.36, 0.022, 0.035],
-          [-width / 2 + 0.18, -0.025, 0, 0.035, 0.022, depth - 0.36]
+          [0, -0.025, -depth / 2 + 0.18, width - 0.36, 0.024, 0.04],
+          [0, -0.025, depth / 2 - 0.18, width - 0.36, 0.024, 0.04],
+          [-width / 2 + 0.18, -0.025, 0, 0.04, 0.024, depth - 0.36]
         ].map(([cx, cy, cz, cw, ch, cd], i) => (
           <mesh key={`cove-${i}`} position={[cx, cy, cz]}>
             <boxGeometry args={[cw, ch, cd]} />
@@ -1746,7 +1741,7 @@ export function UniqloStoreInterior({ shop, env }: { shop: ShopZoneConfig; env: 
           <group key={`cdown-${idx}`} position={[lx, -0.015, lz]}>
             <mesh>
               <cylinderGeometry args={[0.175, 0.19, 0.032, 16]} />
-              <meshStandardMaterial color="#1a1d24" roughness={0.3} metalness={0.78} />
+              <meshStandardMaterial color="#949eab" roughness={0.28} metalness={0.78} />
             </mesh>
             <mesh position={[0, -0.018, 0]} rotation={[Math.PI / 2, 0, 0]}>
               <circleGeometry args={[0.142, 16]} />
@@ -1776,34 +1771,45 @@ export function UniqloStoreInterior({ shop, env }: { shop: ShopZoneConfig; env: 
         <CrystalChandelier3D position={[0, 0, 4.6]} />
       </group>
 
-      {/* 4. FULL-LENGTH STOREFRONT OVERHEAD SIGNBOARD SPANNING ENTIRE 19.7m WIDE SHOP ENTRANCE */}
-      <group position={[-5.2, 4.22, centerZ]} rotation={[0, shop.signRotationY, 0]}>
-        {[0.24, -0.24].map((zMount, faceIdx) => (
-          <group key={faceIdx} position={[0, 0, zMount]} rotation={[0, faceIdx === 1 ? Math.PI : 0, 0]}>
-            <mesh>
-              <boxGeometry args={[19.4, 0.88, 0.07]} />
-              <meshStandardMaterial color="#e41c29" roughness={0.32} emissive="#a51524" emissiveIntensity={0.42} />
-            </mesh>
-            <mesh position={[0, 0, 0.01]}>
-              <boxGeometry args={[19.22, 0.76, 0.07]} />
-              <meshStandardMaterial color="#ffffff" roughness={0.24} />
-            </mesh>
-            <mesh position={[-7.6, 0, 0.05]}>
-              <planeGeometry args={[1.18, 0.68]} />
-              <meshBasicMaterial map={fullLogoTex} />
-            </mesh>
-            <mesh position={[7.8, 0, 0.05]}>
-              <planeGeometry args={[0.66, 0.66]} />
-              <meshBasicMaterial map={enSquareTex} />
-            </mesh>
-            <Text position={[0, 0.11, 0.052]} fontSize={0.38} fontWeight={700} color="#ED1D24" anchorX="center" anchorY="middle">
-              UNIQLO · LIFEWEAR FLAGSHIP
-            </Text>
-            <Text position={[0, -0.19, 0.052]} fontSize={0.14} fontWeight={600} color="#1c1e24" anchorX="center" anchorY="middle">
-              TOKYO FLAGSHIP BOUTIQUE · WOMEN · MEN · ESSENTIALS COLLECTION
-            </Text>
-          </group>
-        ))}
+      {/* 4. FULL-LENGTH STOREFRONT OVERHEAD SIGNBOARD FLUSH ALONG ENTIRE 19.7m WIDE SHOP ENTRANCE (local X = -5.12, aligned with local Z -> World North frontage!) */}
+      <group position={[-5.12, 4.18, centerZ]} rotation={[0, Math.PI / 2, 0]}>
+        {/* Outer concourse-facing face */}
+        <group position={[0, 0, -0.24]} rotation={[0, Math.PI, 0]}>
+          <mesh>
+            <boxGeometry args={[19.4, 0.88, 0.07]} />
+            <meshStandardMaterial color="#e41c29" roughness={0.32} emissive="#a51524" emissiveIntensity={0.42} />
+          </mesh>
+          <mesh position={[0, 0, 0.01]}>
+            <boxGeometry args={[19.22, 0.76, 0.07]} />
+            <meshStandardMaterial color="#ffffff" roughness={0.24} />
+          </mesh>
+          <mesh position={[-7.6, 0, 0.05]}>
+            <planeGeometry args={[1.18, 0.68]} />
+            <meshBasicMaterial map={fullLogoTex} />
+          </mesh>
+          <mesh position={[7.8, 0, 0.05]}>
+            <planeGeometry args={[0.66, 0.66]} />
+            <meshBasicMaterial map={enSquareTex} />
+          </mesh>
+          <Text position={[0, 0.11, 0.052]} fontSize={0.38} fontWeight={700} color="#ED1D24" anchorX="center" anchorY="middle">
+            UNIQLO · LIFEWEAR FLAGSHIP
+          </Text>
+          <Text position={[0, -0.19, 0.052]} fontSize={0.14} fontWeight={600} color="#1c1e24" anchorX="center" anchorY="middle">
+            TOKYO FLAGSHIP BOUTIQUE · WOMEN · MEN · ESSENTIALS COLLECTION
+          </Text>
+        </group>
+        {/* Inner/Back face: Blended photographic illustration + shop name */}
+        <ShopSignboardBackPanel
+          photoUrl={PHOTO_ASSETS.uniqloLightbox}
+          shopName="UNIQLO · LIFEWEAR"
+          subtitle="TOKYO FLAGSHIP BOUTIQUE · WOMEN · MEN · ESSENTIALS"
+          width={19.2}
+          height={0.84}
+          position={[0, 0, 0.24]}
+          rotation={[0, 0, 0]}
+          accentColor="#f87171"
+          tintColor="#18181b"
+        />
       </group>
 
       <group position={[-4.82, 3.22, -0.62]}>
@@ -1869,31 +1875,30 @@ export function UniqloStoreInterior({ shop, env }: { shop: ShopZoneConfig; env: 
             [-0.48, 0.48].map((lz) => (
               <mesh key={`leg-${lx}-${lz}`} position={[lx, 0.41, lz]}>
                 <boxGeometry args={[0.036, 0.82, 0.036]} />
-                <meshStandardMaterial color="#181b21" roughness={0.34} metalness={0.76} />
+                <meshStandardMaterial color="#b8c2ce" roughness={0.24} metalness={0.84} />
               </mesh>
             ))
           )}
           {[0.12, 0.44, 0.78].map((sy) => (
-            <mesh key={`tier-${sy}`} position={[0, sy, 0]} receiveShadow>
-              <boxGeometry args={[1.64, 0.04, 1.04]} />
-              <meshStandardMaterial
-                color="#fff8e8"
-                map={goldenWoodMaps.colorMap}
-                bumpMap={goldenWoodMaps.bumpMap}
-                bumpScale={0.008}
-                roughness={0.46}
-              />
-            </mesh>
+            <group key={`tier-${sy}`}>
+              <mesh position={[0, sy, 0]} receiveShadow>
+                <boxGeometry args={[1.64, 0.044, 1.04]} />
+                <meshStandardMaterial color="#f6f5f1" roughness={0.42} metalness={0.02} />
+              </mesh>
+              {/* Glowing warm-white perimeter LED strip illuminating folded merchandise inside island */}
+              <mesh position={[0, sy - 0.024, 0.50]}>
+                <boxGeometry args={[1.58, 0.012, 0.018]} />
+                <meshStandardMaterial color="#fff7db" emissive="#ffe5a0" emissiveIntensity={2.0} toneMapped={false} />
+              </mesh>
+              <mesh position={[0, sy - 0.024, -0.50]}>
+                <boxGeometry args={[1.58, 0.012, 0.018]} />
+                <meshStandardMaterial color="#fff7db" emissive="#ffe5a0" emissiveIntensity={2.0} toneMapped={false} />
+              </mesh>
+            </group>
           ))}
           <mesh position={[0, 0.45, 0]}>
             <boxGeometry args={[1.58, 0.64, 0.03]} />
-            <meshStandardMaterial
-              color="#f5e3be"
-              map={goldenWoodMaps.colorMap}
-              bumpMap={goldenWoodMaps.bumpMap}
-              bumpScale={0.008}
-              roughness={0.5}
-            />
+            <meshStandardMaterial color="#edece6" roughness={0.44} />
           </mesh>
 
           <InstancedColoredBoxes items={islandFoldedItems} roughness={0.68} metalness={0.0} />
@@ -1934,44 +1939,34 @@ export function UniqloStoreInterior({ shop, env }: { shop: ShopZoneConfig; env: 
         </KnockableShopFixture>
       ))}
 
-      {/* 7. FLOOR-TO-CEILING 3-TIER WALL SHELVING COVERING ALL 3 EXPANDED WALLS */}
+      {/* 7. STREAMLINED 3-TIER WHITE PLYWOOD WALL SHELVING (2x WIDER BAYS) + HUGE REAL PHOTO WALL MURALS */}
       <FullHeightThreeTierWallShelving
-        position={[-18.65, 0, centerZ]}
+        position={[-18.62, 0, centerZ]}
         rotationY={Math.PI / 2}
         bays={westWallBays}
         woodColorMap={goldenWoodMaps.colorMap}
         woodBumpMap={goldenWoodMaps.bumpMap}
         coneAlpha={downConeAlpha}
         seedOffset={0}
-        lampBayIndices={[0, 3, 6, 9, 12]}
+        lampBayIndices={[0, 3]}
       />
       <FullHeightThreeTierWallShelving
-        position={[centerX, 0, -20.15]}
+        position={[centerX, 0, -20.12]}
         rotationY={0}
         bays={northWallBays}
         woodColorMap={goldenWoodMaps.colorMap}
         woodBumpMap={goldenWoodMaps.bumpMap}
         coneAlpha={downConeAlpha}
         seedOffset={3}
-        lampBayIndices={[0, 3, 8]}
-      />
-      <FullHeightThreeTierWallShelving
-        position={[centerX, 0, -0.54]}
-        rotationY={Math.PI}
-        bays={southWallBays}
-        woodColorMap={goldenWoodMaps.colorMap}
-        woodBumpMap={goldenWoodMaps.bumpMap}
-        coneAlpha={downConeAlpha}
-        seedOffset={5}
-        lampBayIndices={[1, 4, 7]}
+        lampBayIndices={[0, 2]}
       />
 
+      {/* World-East side kept completely open for walkthrough access (continuous wall & murals removed!) */}
+
       {/* 8. CLICKABLE 3D GROUP DISPLAY SIGNBOARDS */}
-      <UniqloGroupSignboard position={[-17.95, 2.74, -15.6]} rotationY={Math.PI / 2} groupId="ao-polo" label="ÁO POLO" subtitle="POLO PIQUÉ & OVERSIZE" />
-      <UniqloGroupSignboard position={[-17.95, 2.74, -10.3]} rotationY={Math.PI / 2} groupId="vay-cong-so" label="VÁY CÔNG SỞ" subtitle="CHÂN VÁY MIDI · XẾP LY · SET" />
-      <UniqloGroupSignboard position={[-17.95, 2.74, -5.0]} rotationY={Math.PI / 2} groupId="quan-jeans" label="QUẦN JEANS & ÂU" subtitle="JEANS SUÔNG · QUẦN TÂY" />
-      <UniqloGroupSignboard position={[-13.45, 2.74, -19.45]} rotationY={0} groupId="quan-jeans" label="QUẦN JEANS & ÂU" subtitle="SMART PANTS & DENIM" />
-      <UniqloGroupSignboard position={[-13.45, 2.74, -1.18]} rotationY={Math.PI} groupId="vay-cong-so" label="VÁY CÔNG SỞ" subtitle="BST THANH LỊCH CÔNG SỞ" />
+      <UniqloGroupSignboard position={[-17.95, 2.52, -16.8]} rotationY={Math.PI / 2} groupId="ao-polo" label="ÁO POLO" subtitle="POLO PIQUÉ & OVERSIZE" />
+      <UniqloGroupSignboard position={[-17.95, 2.52, -3.9]} rotationY={Math.PI / 2} groupId="quan-jeans" label="QUẦN JEANS & ÂU" subtitle="JEANS SUÔNG · QUẦN TÂY" />
+      <UniqloGroupSignboard position={[-13.45, 2.52, -19.45]} rotationY={0} groupId="vay-cong-so" label="VÁY CÔNG SỞ" subtitle="CHÂN VÁY MIDI · SET" />
     </group>
   );
 }
@@ -2058,7 +2053,7 @@ function UniqloGroupSignboard({
       {doubleSided && height <= 0.35 && (
         <mesh position={[0, -0.34, 0]}>
           <cylinderGeometry args={[0.014, 0.018, 0.42, 10]} />
-          <meshStandardMaterial color="#23262e" roughness={0.35} metalness={0.75} />
+          <meshStandardMaterial color="#949eab" roughness={0.28} metalness={0.8} />
         </mesh>
       )}
       {faces.map((dir) => (

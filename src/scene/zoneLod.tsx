@@ -2,40 +2,35 @@ import { useMemo } from 'react';
 import * as THREE from 'three';
 import type { ShopZoneConfig } from './mallLayout';
 import type { ShopId } from '../types/catalog';
-
-import { ATRIUM_SHIFT_X, ATRIUM_SHIFT_Z, SHOPS_LAYOUT } from './mallLayout';
+import { detectShopAtPosition, SHOPS_LAYOUT } from './mallLayout';
+import { StreamedLodAsset } from './StreamedLodAsset';
+import type { LodModelAssetId } from './lodModelVramManager';
 
 export type MallZoneId = 'atrium' | 'winmart' | ShopId;
-
-const SHOP_EDGE_X = 5.05 + ATRIUM_SHIFT_X; // 20.25
-const WINMART_EDGE_Z = 9.95 + ATRIUM_SHIFT_Z; // 20.15
 
 const ALL_MALL_ZONES: MallZoneId[] = [
   'atrium',
   'winmart',
   'clothing',
+  'canifa',
   'accessories',
   'shoes',
   'sports'
 ];
 
 /**
- * Determines which major mall zone the player/car is currently inside.
+ * Determines which major interactive mall zone the player/car is currently inside.
  */
 export function detectActiveZone(x: number, z: number): MallZoneId {
-  if (z > WINMART_EDGE_Z) return 'winmart';
-  if (x <= -SHOP_EDGE_X) {
-    return z < 0 ? 'clothing' : 'sports';
-  }
-  if (x >= SHOP_EDGE_X) {
-    return z < 0 ? 'accessories' : 'shoes';
-  }
+  if (x >= 13.0 && x <= 48.5 && z >= 13.0 && z <= 48.5) return 'winmart';
+  const shop = detectShopAtPosition(x, z);
+  if (shop) return shop;
   return 'atrium';
 }
 
 /**
- * Always returns all mall zones so every shop and WinMart loads immediately in full detail
- * without proximity lazy-loading ("Bỏ chế độ đi đến gần shop mới load shop đi, load luôn").
+ * Always returns all mall zones mounted (with zero-unmount 3-tier LOD controlling detail layers)
+ * so there is zero mount stutter when crossing shop thresholds.
  */
 export function detectVisibleZones(_x: number, _z: number, _isDriving: boolean): Set<MallZoneId> {
   void SHOPS_LAYOUT;
@@ -66,9 +61,76 @@ function createSoftHazyShopTint(accentHex: string): {
   };
 }
 
+type ProxyPropPlacement = {
+  assetId: LodModelAssetId;
+  dx: number;
+  dz: number;
+  rotY: number;
+  scale?: number;
+};
+
+function getShopPrebakedProxyLayout(shopId: ShopId, dir: number): ProxyPropPlacement[] {
+  const faceCorridor = dir < 0 ? Math.PI / 2 : -Math.PI / 2;
+  if (shopId === 'clothing') {
+    return [
+      { assetId: 'uniqlo/uniqlo_rack', dx: dir * 2.4, dz: -2.4, rotY: faceCorridor, scale: 1.15 },
+      { assetId: 'uniqlo/uniqlo_rack', dx: dir * 2.4, dz: 2.4, rotY: faceCorridor, scale: 1.15 },
+      { assetId: 'uniqlo/uniqlo_display_table', dx: -dir * 0.5, dz: -0.9, rotY: faceCorridor, scale: 1.1 },
+      { assetId: 'uniqlo/uniqlo_display_table', dx: -dir * 0.5, dz: 1.8, rotY: faceCorridor, scale: 1.1 },
+      { assetId: 'shared/npc_sales', dx: -dir * 1.8, dz: 0.3, rotY: faceCorridor }
+    ];
+  }
+  if (shopId === 'canifa') {
+    return [
+      { assetId: 'canifa/canifa_wall_shelf', dx: dir * 2.6, dz: -2.2, rotY: faceCorridor, scale: 1.15 },
+      { assetId: 'canifa/canifa_wall_shelf', dx: dir * 2.6, dz: 2.2, rotY: faceCorridor, scale: 1.15 },
+      { assetId: 'canifa/canifa_island_table', dx: -dir * 0.4, dz: 0, rotY: faceCorridor, scale: 1.15 },
+      { assetId: 'shared/npc_sales', dx: -dir * 1.8, dz: -1.4, rotY: faceCorridor }
+    ];
+  }
+  if (shopId === 'accessories') {
+    return [
+      { assetId: 'highlands/cafe_bar_counter', dx: dir * 2.3, dz: 0, rotY: faceCorridor, scale: 1.15 },
+      { assetId: 'highlands/cafe_espresso_machine', dx: dir * 2.3, dz: -0.6, rotY: faceCorridor },
+      { assetId: 'highlands/cafe_round_table', dx: -dir * 0.8, dz: -2.1, rotY: 0 },
+      { assetId: 'highlands/cafe_round_table', dx: -dir * 0.8, dz: 2.1, rotY: 0 },
+      { assetId: 'shared/chair', dx: -dir * 1.45, dz: -2.1, rotY: -faceCorridor },
+      { assetId: 'shared/npc_sales', dx: dir * 1.1, dz: 0.4, rotY: faceCorridor }
+    ];
+  }
+  if (shopId === 'shoes') {
+    return [
+      { assetId: 'vascara/vascara_wall_display', dx: dir * 2.5, dz: -2.1, rotY: faceCorridor, scale: 1.1 },
+      { assetId: 'vascara/vascara_wall_display', dx: dir * 2.5, dz: 2.1, rotY: faceCorridor, scale: 1.1 },
+      { assetId: 'vascara/vascara_pedestal', dx: -dir * 0.6, dz: -1.4, rotY: 0, scale: 1.15 },
+      { assetId: 'vascara/vascara_pedestal', dx: -dir * 0.6, dz: 1.4, rotY: 0, scale: 1.15 },
+      { assetId: 'shared/npc_pg', dx: -dir * 1.9, dz: 0, rotY: faceCorridor }
+    ];
+  }
+  if (shopId === 'beauty') {
+    return [
+      { assetId: 'salon/salon_mirror_vanity', dx: dir * 2.5, dz: -2.0, rotY: faceCorridor },
+      { assetId: 'salon/salon_styling_chair', dx: dir * 1.2, dz: -2.0, rotY: -faceCorridor },
+      { assetId: 'salon/salon_mirror_vanity', dx: dir * 2.5, dz: 2.0, rotY: faceCorridor },
+      { assetId: 'salon/salon_styling_chair', dx: dir * 1.2, dz: 2.0, rotY: -faceCorridor },
+      { assetId: 'salon/salon_shampoo_bed', dx: -dir * 0.9, dz: 2.2, rotY: faceCorridor },
+      { assetId: 'shared/npc_sales', dx: -dir * 1.6, dz: -1.4, rotY: faceCorridor }
+    ];
+  }
+  // Kim Dung Jewelry & Watch boutique ('sports' slot id)
+  return [
+    { assetId: 'kimdung/jewelry_glass_vitrine', dx: -dir * 0.5, dz: -2.0, rotY: faceCorridor, scale: 1.1 },
+    { assetId: 'kimdung/watch_showcase_cabinet', dx: -dir * 0.5, dz: 2.0, rotY: faceCorridor, scale: 1.1 },
+    { assetId: 'shared/cabinet', dx: dir * 2.5, dz: 0, rotY: faceCorridor, scale: 1.15 },
+    { assetId: 'shared/npc_sales', dx: dir * 1.0, dz: 0.4, rotY: faceCorridor }
+  ];
+}
+
 /**
- * Lightweight basic hazy silhouette for an inactive boutique shop when viewed from outside.
- * Preserves recognizable warm architectural depth & soft brand hues without turning whitewashed.
+ * Distance-driven pre-baked 3D .glb proxy shell for an inactive boutique shop (> 20m away):
+ * - Very Far (> 28m): renders ultra-light LOD 0 rough geometric blockout .glb models
+ * - Approaching (20m..28m): automatically streams beveled, colored LOD 1 .glb models from local IndexedDB
+ * - <= 20m: hands off seamlessly to ShopZoneStreamGroup's full 100% interactive interior!
  */
 export function DistantBasicShopShell({
   shop,
@@ -90,48 +152,57 @@ export function DistantBasicShopShell({
   const palette = useMemo(() => {
     const base = createSoftHazyShopTint(resolvedAccent);
     if (shop.id === 'clothing') {
-      // UNIQLO: muted charcoal/navy floor, warm wood racks, soft crimson brand wall
       return {
         floor: '#485060',
-        fixtureA: '#b8946e',
-        fixtureB: '#5c6270',
         wall: '#50535d',
         accentBar: '#b53a3e',
         veil: '#9a9795'
       };
     }
+    if (shop.id === 'canifa') {
+      return {
+        floor: '#dad6cf',
+        wall: '#e6e3de',
+        accentBar: '#d61c26',
+        veil: '#d6d2cc'
+      };
+    }
     if (shop.id === 'accessories') {
-      // Highlands Coffee: warm wood floor, espresso bar & crimson-terracotta accent
       return {
         floor: '#9e7d5e',
-        fixtureA: '#6c4936',
-        fixtureB: '#8d3e3f',
         wall: '#c6b4a0',
         accentBar: '#9e383d',
         veil: '#b8aa9c'
       };
     }
     if (shop.id === 'shoes') {
-      // Vascara: soft warm greige stone, rose-crimson display island & wall shelves
       return {
         floor: '#cac3b8',
-        fixtureA: '#b58d7f',
-        fixtureB: '#9e4b51',
         wall: '#d4ccc2',
         accentBar: '#b64348',
         veil: '#bfb7ae'
       };
     }
-    // Luxury Jewelry & Watch boutique: warm cream marble + champagne gold & obsidian showcases
+    if (shop.id === 'beauty') {
+      return {
+        floor: '#e6dadf',
+        wall: '#f2e6ea',
+        accentBar: '#c85a7c',
+        veil: '#dccfd4'
+      };
+    }
     return {
       floor: base.floor,
-      fixtureA: '#4a484f',
-      fixtureB: '#b99c62',
       wall: base.wall,
       accentBar: '#b9954c',
       veil: base.veil
     };
   }, [shop.id, resolvedAccent]);
+
+  const proxyProps = useMemo(
+    () => getShopPrebakedProxyLayout(shop.id, dir),
+    [shop.id, dir]
+  );
 
   return (
     <group name={`distant-basic-shop-${shop.id}`}>
@@ -151,31 +222,29 @@ export function DistantBasicShopShell({
         <meshBasicMaterial color={palette.accentBar} />
       </mesh>
 
-      {/* Soft distant interior silhouette blocks (racks, tables, showcase islands) */}
-      <mesh position={[centerX + dir * 2.2, 1.35, centerZ - 2.3]}>
-        <boxGeometry args={[1.15, 2.55, 2.6]} />
-        <meshBasicMaterial color={palette.fixtureA} />
-      </mesh>
-      <mesh position={[centerX + dir * 2.2, 1.35, centerZ + 2.3]}>
-        <boxGeometry args={[1.15, 2.55, 2.6]} />
-        <meshBasicMaterial color={palette.fixtureA} />
-      </mesh>
-      <mesh position={[centerX - dir * 0.65, 0.72, centerZ - 1.1]}>
-        <boxGeometry args={[1.7, 1.32, 2.2]} />
-        <meshBasicMaterial color={palette.fixtureB} />
-      </mesh>
-      <mesh position={[centerX - dir * 0.55, 0.62, centerZ + 2.0]}>
-        <boxGeometry args={[1.45, 1.12, 1.8]} />
-        <meshBasicMaterial color={palette.fixtureA} />
-      </mesh>
+      {/* Real pre-baked 3D .glb proxy models (LOD 0 far -> LOD 1 approaching) streamed from local IndexedDB */}
+      {proxyProps.map((prop, idx) => (
+        <StreamedLodAsset
+          key={`${shop.id}-proxy-${idx}`}
+          assetId={prop.assetId}
+          position={[centerX + prop.dx, 0.02, centerZ + prop.dz]}
+          rotation={[0, prop.rotY, 0]}
+          scale={prop.scale ?? 1}
+          floor={1}
+          nearDist={18.0}
+          midDist={30.0}
+          evictDist={68.0}
+          castShadowAtLod2={false}
+        />
+      ))}
 
-      {/* Subtle neutral-warm soft-focus haze veil across shop doorway (mờ mờ, NOT solid white!) */}
+      {/* Subtle neutral-warm soft-focus haze veil across shop doorway */}
       <mesh position={[portalX, 2.15, centerZ]} rotation={[0, isWest ? Math.PI / 2 : -Math.PI / 2, 0]}>
         <planeGeometry args={[depth - 0.5, 4.25]} />
         <meshBasicMaterial
           color={palette.veil}
           transparent
-          opacity={0.18}
+          opacity={0.14}
           depthWrite={false}
           side={THREE.DoubleSide}
         />
@@ -185,8 +254,9 @@ export function DistantBasicShopShell({
 }
 
 /**
- * Lightweight basic hazy silhouette for WinMart when the player is outside WinMart.
- * Shows softly blurred supermarket aisles, red-yellow signage, and warm depth (no whitewash!).
+ * Distance-driven pre-baked 3D .glb proxy shell for WinMart Supermarket (> 20m away).
+ * Streams real WinMart checkout counters, gondola shelves, chiller cabinets, produce islands & shoppers
+ * from local IndexedDB cache across LOD 0 (far) -> LOD 1 (approaching) before full WinMart mounts!
  */
 export function DistantBasicWinMartShell() {
   return (
@@ -225,35 +295,90 @@ export function DistantBasicWinMartShell() {
         <meshBasicMaterial color="#d8b648" />
       </mesh>
 
-      {/* Front checkout counters silhouette */}
+      {/* Pre-baked WinMart Checkout Counters (LOD 0 far -> LOD 1 approaching) */}
       {([-3.45, 0, 3.45] as const).map((cx) => (
-        <mesh key={`wm-ck-${cx}`} position={[cx, 0.56, 13.0]}>
-          <boxGeometry args={[1.12, 1.04, 1.95]} />
-          <meshBasicMaterial color="#9e5a60" />
-        </mesh>
+        <StreamedLodAsset
+          key={`wm-ck-${cx}`}
+          assetId="winmart/winmart_checkout_counter"
+          position={[cx, 0.02, 13.0]}
+          rotation={[0, Math.PI / 2, 0]}
+          nearDist={18.0}
+          midDist={30.0}
+          evictDist={72.0}
+          castShadowAtLod2={false}
+        />
       ))}
 
-      {/* Soft colored produce & supermarket gondola aisle silhouettes */}
-      {([-8.5, -3.4, 0.6, 4.6, 8.8] as const).map((gx, gi) => (
+      {/* Pre-baked WinMart Produce Islands & Gondola Aisles */}
+      <StreamedLodAsset
+        assetId="winmart/winmart_produce_island"
+        position={[-8.2, 0.02, 22.0]}
+        scale={1.25}
+        nearDist={18.0}
+        midDist={30.0}
+        evictDist={72.0}
+        castShadowAtLod2={false}
+      />
+      <StreamedLodAsset
+        assetId="winmart/winmart_produce_island"
+        position={[-8.2, 0.02, 27.2]}
+        scale={1.25}
+        nearDist={18.0}
+        midDist={30.0}
+        evictDist={72.0}
+        castShadowAtLod2={false}
+      />
+      {([-3.4, 0.6, 4.6] as const).map((gx) => (
         <group key={`wm-aisle-${gx}`}>
-          <mesh position={[gx, 1.15, 24.4]}>
-            <boxGeometry args={[1.15, 2.15, 9.4]} />
-            <meshBasicMaterial color={gi === 0 ? '#6e8c68' : gi % 2 === 0 ? '#68707c' : '#a88c74'} />
-          </mesh>
-          <mesh position={[gx, 2.26, 24.4]}>
-            <boxGeometry args={[1.22, 0.16, 9.4]} />
-            <meshBasicMaterial color={gi % 2 === 0 ? '#b6434b' : '#caa852'} />
-          </mesh>
+          <StreamedLodAsset
+            assetId="winmart/winmart_gondola_shelf"
+            position={[gx, 0.02, 21.8]}
+            rotation={[0, Math.PI / 2, 0]}
+            scale={[1.45, 1.05, 1.15]}
+            nearDist={18.0}
+            midDist={30.0}
+            evictDist={72.0}
+            castShadowAtLod2={false}
+          />
+          <StreamedLodAsset
+            assetId="winmart/winmart_gondola_shelf"
+            position={[gx, 0.02, 27.0]}
+            rotation={[0, Math.PI / 2, 0]}
+            scale={[1.45, 1.05, 1.15]}
+            nearDist={18.0}
+            midDist={30.0}
+            evictDist={72.0}
+            castShadowAtLod2={false}
+          />
         </group>
       ))}
+      <StreamedLodAsset
+        assetId="winmart/winmart_chiller_cabinet"
+        position={[9.2, 0.02, 24.4]}
+        rotation={[0, -Math.PI / 2, 0]}
+        scale={[1.65, 1.05, 1.1]}
+        nearDist={18.0}
+        midDist={30.0}
+        evictDist={72.0}
+        castShadowAtLod2={false}
+      />
+      <StreamedLodAsset
+        assetId="shared/npc_customer"
+        position={[-1.5, 0.02, 16.4]}
+        rotation={[0, 0.4, 0]}
+        nearDist={18.0}
+        midDist={30.0}
+        evictDist={72.0}
+        castShadowAtLod2={false}
+      />
 
-      {/* Gentle soft-focus mist across WinMart archway (subtle haze, NEVER solid white!) */}
+      {/* Gentle soft-focus mist across WinMart archway */}
       <mesh position={[0, 2.0, 10.35]}>
         <planeGeometry args={[9.5, 4.1]} />
         <meshBasicMaterial
           color="#cbc3b9"
           transparent
-          opacity={0.18}
+          opacity={0.14}
           depthWrite={false}
           side={THREE.DoubleSide}
         />

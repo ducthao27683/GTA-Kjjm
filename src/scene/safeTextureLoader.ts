@@ -2,16 +2,56 @@ import { useMemo } from 'react';
 import * as THREE from 'three';
 import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import type { FacialExpression } from '../store/useGameStore';
+import {
+  fetchBinaryWithLocalCache,
+  getCachedImageBlob,
+  storeImageBlobInLocalCache
+} from './staticModelLocalCache';
+
+async function decodeImageBlob(blob: Blob, url: string): Promise<ImageBitmap | HTMLImageElement> {
+  if (typeof createImageBitmap === 'function') {
+    try {
+      // imageOrientation: 'none' matches HTMLImageElement top-down pixel layout (flipY = false/true controlled on THREE.Texture)
+      return await createImageBitmap(blob, {
+        premultiplyAlpha: 'none',
+        colorSpaceConversion: 'default'
+      });
+    } catch {
+      // Fall through to Blob ObjectURL HTMLImageElement decode
+    }
+  }
+
+  const objectUrl = URL.createObjectURL(blob);
+  try {
+    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const el = new Image();
+      el.onload = () => resolve(el);
+      el.onerror = () => reject(new Error(`Blob decode failed for ${url}`));
+      el.src = objectUrl;
+    });
+    return img;
+  } finally {
+    URL.revokeObjectURL(objectUrl);
+  }
+}
 
 /**
- * Fetches an image via same-origin `fetch()` (preserving Cloud Run / proxy session cookies
- * without `HTMLImageElement.crossOrigin = 'anonymous'` cookie stripping) with automatic
- * exponential-backoff retries, then decodes it into an `ImageBitmap` or `HTMLImageElement`.
+ * Fetches an image via local IndexedDB cache first, falling back to same-origin `fetch()`
+ * with automatic exponential-backoff retries, then decodes it into an `ImageBitmap` or `HTMLImageElement`.
  */
 export async function fetchDecodedImageWithRetry(
   url: string,
   maxRetries = 3
 ): Promise<ImageBitmap | HTMLImageElement> {
+  const cachedBlob = await getCachedImageBlob(url);
+  if (cachedBlob && cachedBlob.size > 0) {
+    try {
+      return await decodeImageBlob(cachedBlob, url);
+    } catch {
+      // Fall through to fresh network fetch
+    }
+  }
+
   let lastErr: unknown;
   for (let attempt = 0; attempt < maxRetries; attempt++) {
     try {
@@ -26,31 +66,8 @@ export async function fetchDecodedImageWithRetry(
       if (!blob || blob.size === 0) {
         throw new Error(`Empty image blob for ${url}`);
       }
-
-      if (typeof createImageBitmap === 'function') {
-        try {
-          // imageOrientation: 'none' matches HTMLImageElement top-down pixel layout (flipY = false/true controlled on THREE.Texture)
-          return await createImageBitmap(blob, {
-            premultiplyAlpha: 'none',
-            colorSpaceConversion: 'default'
-          });
-        } catch {
-          // Fall through to Blob ObjectURL HTMLImageElement decode
-        }
-      }
-
-      const objectUrl = URL.createObjectURL(blob);
-      try {
-        const img = await new Promise<HTMLImageElement>((resolve, reject) => {
-          const el = new Image();
-          el.onload = () => resolve(el);
-          el.onerror = () => reject(new Error(`Blob decode failed for ${url}`));
-          el.src = objectUrl;
-        });
-        return img;
-      } finally {
-        URL.revokeObjectURL(objectUrl);
-      }
+      storeImageBlobInLocalCache(url, blob);
+      return await decodeImageBlob(blob, url);
     } catch (err) {
       lastErr = err;
       if (attempt < maxRetries - 1) {
@@ -247,16 +264,10 @@ type SuspenseEntry<T> = {
 
 const expressionCache = new Map<string, SuspenseEntry<Record<FacialExpression, THREE.Texture>>>();
 
-/**
- * Crash-proof Suspense replacement for `useTexture(EXPRESSION_URLS)`.
- * Loads all 9 expression PNGs via same-origin `fetch` with 3x retry, and guarantees
- * the Suspense promise ALWAYS resolves (never rejects into React's ErrorBoundary!).
- */
-export function useSafeExpressionTextures(
+function getOrCreateExpressionEntry(
   urls: Record<FacialExpression, string>
-): Record<FacialExpression, THREE.Texture> {
-  const cacheKey = useMemo(() => JSON.stringify(urls), [urls]);
-
+): SuspenseEntry<Record<FacialExpression, THREE.Texture>> {
+  const cacheKey = JSON.stringify(urls);
   let entry = expressionCache.get(cacheKey);
   if (!entry) {
     const record = {} as Record<FacialExpression, THREE.Texture>;
@@ -333,6 +344,29 @@ export function useSafeExpressionTextures(
     expressionCache.set(cacheKey, newEntry);
     entry = newEntry;
   }
+  return entry;
+}
+
+/**
+ * Preloads & caches all 9 character facial expression textures into IndexedDB + RAM
+ * during the startup loading screen so `useSafeExpressionTextures` resolves synchronously!
+ */
+export async function preloadExpressionTextures(
+  urls: Record<FacialExpression, string>
+): Promise<void> {
+  const entry = getOrCreateExpressionEntry(urls);
+  await entry.promise;
+}
+
+/**
+ * Crash-proof Suspense replacement for `useTexture(EXPRESSION_URLS)`.
+ * Loads all 9 expression PNGs via local IndexedDB cache + same-origin `fetch` with 3x retry,
+ * and guarantees the Suspense promise ALWAYS resolves (never rejects into React's ErrorBoundary!).
+ */
+export function useSafeExpressionTextures(
+  urls: Record<FacialExpression, string>
+): Record<FacialExpression, THREE.Texture> {
+  const entry = useMemo(() => getOrCreateExpressionEntry(urls), [urls]);
 
   if (entry.status === 'pending') {
     throw entry.promise;
@@ -347,29 +381,8 @@ export type SafeGLTFResult = GLTF & {
 };
 
 async function fetchArrayBufferWithRetry(url: string, maxRetries = 5): Promise<ArrayBuffer> {
-  let lastErr: unknown;
-  for (let attempt = 0; attempt < maxRetries; attempt++) {
-    try {
-      const response = await fetch(url, {
-        credentials: 'same-origin',
-        cache: attempt === 0 ? 'default' : 'reload'
-      });
-      if (!response.ok) {
-        throw new Error(`HTTP ${response.status} for ${url}`);
-      }
-      const buffer = await response.arrayBuffer();
-      if (!buffer || buffer.byteLength === 0) {
-        throw new Error(`Empty GLB response for ${url}`);
-      }
-      return buffer;
-    } catch (err) {
-      lastErr = err;
-      if (attempt < maxRetries - 1) {
-        await new Promise((r) => setTimeout(r, 300 * (attempt + 1)));
-      }
-    }
-  }
-  throw lastErr ?? new Error(`Failed to fetch GLB: ${url}`);
+  const { buffer } = await fetchBinaryWithLocalCache(url, maxRetries);
+  return buffer;
 }
 
 function parseGlbArrayBuffer(buffer: ArrayBuffer, url: string): Promise<SafeGLTFResult> {
@@ -406,13 +419,10 @@ function parseGlbArrayBuffer(buffer: ArrayBuffer, url: string): Promise<SafeGLTF
 
 const gltfCache = new Map<string, SuspenseEntry<SafeGLTFResult | null>>();
 
-/**
- * Crash-proof Suspense replacement for `@react-three/drei`'s `useGLTF`.
- * Uses same-origin `fetch()` (preserving Cloud Run preview session cookies) with
- * automatic exponential-backoff retries, optional fallback URL, and `GLTFLoader.parse`
- * so transient network/proxy hiccups never throw an uncaught fatal React error.
- */
-export function useSafeGLTF(url: string, fallbackUrl?: string): SafeGLTFResult | null {
+function getOrCreateGltfEntry(
+  url: string,
+  fallbackUrl?: string
+): SuspenseEntry<SafeGLTFResult | null> {
   const cacheKey = fallbackUrl ? `${url}|${fallbackUrl}` : url;
   let entry = gltfCache.get(cacheKey);
   if (!entry) {
@@ -455,6 +465,29 @@ export function useSafeGLTF(url: string, fallbackUrl?: string): SafeGLTFResult |
     gltfCache.set(cacheKey, newEntry);
     entry = newEntry;
   }
+  return entry;
+}
+
+/**
+ * Preloads a 3D GLB model from local IndexedDB cache or server and parses it into `gltfCache`
+ * ahead of `<Canvas>` mount so `useSafeGLTF` resolves synchronously with zero stutter.
+ */
+export async function preloadSafeGLTF(
+  url: string,
+  fallbackUrl?: string
+): Promise<SafeGLTFResult | null> {
+  const entry = getOrCreateGltfEntry(url, fallbackUrl);
+  await entry.promise;
+  return entry.value ?? null;
+}
+
+/**
+ * Crash-proof Suspense replacement for `@react-three/drei`'s `useGLTF`.
+ * Uses local IndexedDB cache + same-origin `fetch()` with automatic exponential-backoff retries,
+ * optional fallback URL, and `GLTFLoader.parse` so transient hiccups never throw fatal errors.
+ */
+export function useSafeGLTF(url: string, fallbackUrl?: string): SafeGLTFResult | null {
+  const entry = getOrCreateGltfEntry(url, fallbackUrl);
 
   if (entry.status === 'pending') {
     throw entry.promise;

@@ -154,34 +154,35 @@ function createTucsonAlloyWheelTexture(): THREE.CanvasTexture {
   const cx = size / 2;
   const cy = size / 2;
 
-  ctx.fillStyle = '#0e1116';
+  // Bright silver-white alloy rim base
+  ctx.fillStyle = '#dde4ee';
   ctx.fillRect(0, 0, size, size);
 
-  // Crisp machined outer alloy rim lip
-  ctx.strokeStyle = '#e4eaf2';
-  ctx.lineWidth = 18;
+  // Crisp bright silver-white machined outer alloy rim lip
+  ctx.strokeStyle = '#ffffff';
+  ctx.lineWidth = 22;
   ctx.beginPath();
   ctx.arc(cx, cy, 240, 0, Math.PI * 2);
   ctx.stroke();
 
   const innerGrad = ctx.createRadialGradient(cx, cy, 42, cx, cy, 228);
-  innerGrad.addColorStop(0, '#1e222b');
-  innerGrad.addColorStop(0.55, '#0b0d12');
-  innerGrad.addColorStop(1, '#171b23');
+  innerGrad.addColorStop(0, '#cfd8e4');
+  innerGrad.addColorStop(0.55, '#aeb8c6');
+  innerGrad.addColorStop(1, '#d8e0eb');
   ctx.fillStyle = innerGrad;
   ctx.beginPath();
   ctx.arc(cx, cy, 228, 0, Math.PI * 2);
   ctx.fill();
 
-  // 5-Spoke Split-Y Twisted Turbine Diamond-Cut Blades
+  // 5-Spoke Split-Y Twisted Turbine Bright Silver-White Alloy Blades
   for (let i = 0; i < 5; i++) {
     const a = (i / 5) * Math.PI * 2;
     ctx.save();
     ctx.translate(cx, cy);
     ctx.rotate(a);
 
-    // Gloss-black sculpted backing arm
-    ctx.fillStyle = '#1b1f28';
+    // Satin silver-grey sculpted backing arm
+    ctx.fillStyle = '#bcc6d4';
     ctx.beginPath();
     ctx.moveTo(-22, -44);
     ctx.lineTo(28, -44);
@@ -190,11 +191,11 @@ function createTucsonAlloyWheelTexture(): THREE.CanvasTexture {
     ctx.closePath();
     ctx.fill();
 
-    // Primary twisted turbine machined-silver blade (sweeping right then kicking back at rim)
+    // Primary twisted turbine bright silver-white machined blade
     const spokeGrad = ctx.createLinearGradient(-30, -48, 66, -226);
-    spokeGrad.addColorStop(0, '#cfd6e0');
+    spokeGrad.addColorStop(0, '#f0f4fa');
     spokeGrad.addColorStop(0.45, '#ffffff');
-    spokeGrad.addColorStop(1, '#b8c2cf');
+    spokeGrad.addColorStop(1, '#e6edf6');
     ctx.fillStyle = spokeGrad;
     ctx.beginPath();
     ctx.moveTo(-6, -46);
@@ -213,8 +214,8 @@ function createTucsonAlloyWheelTexture(): THREE.CanvasTexture {
     ctx.closePath();
     ctx.fill();
 
-    // Crisp inner triangular cutout accent
-    ctx.fillStyle = '#0c0e13';
+    // Subtle metallic silver-grey inner recess cutout for 3D spoke depth
+    ctx.fillStyle = '#9aa4b2';
     ctx.beginPath();
     ctx.moveTo(14, -158);
     ctx.lineTo(40, -172);
@@ -225,25 +226,28 @@ function createTucsonAlloyWheelTexture(): THREE.CanvasTexture {
     ctx.restore();
   }
 
-  // Central sculpted dark-gunmetal hub cap + 5 recessed lug nuts
-  ctx.fillStyle = '#141820';
+  // Central bright silver-white sculpted hub cap + 5 chrome lug nuts
+  ctx.fillStyle = '#dde5f0';
   ctx.beginPath();
   ctx.arc(cx, cy, 48, 0, Math.PI * 2);
   ctx.fill();
-  ctx.strokeStyle = '#d9e1eb';
+  ctx.strokeStyle = '#ffffff';
   ctx.lineWidth = 4;
   ctx.stroke();
 
   for (let i = 0; i < 5; i++) {
     const a = (i / 5) * Math.PI * 2 + 0.32;
-    ctx.fillStyle = '#e5ebf4';
+    ctx.fillStyle = '#ffffff';
     ctx.beginPath();
     ctx.arc(cx + Math.cos(a) * 32, cy + Math.sin(a) * 32, 6, 0, Math.PI * 2);
     ctx.fill();
+    ctx.strokeStyle = '#9aa6b5';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
   }
 
-  // Centered silver Hyundai oval 'H' badge
-  ctx.strokeStyle = '#f2f6fb';
+  // Centered metallic silver Hyundai oval 'H' badge
+  ctx.strokeStyle = '#6f7b8b';
   ctx.lineWidth = 3.5;
   ctx.beginPath();
   ctx.ellipse(cx, cy, 16, 10, 0, 0, Math.PI * 2);
@@ -575,68 +579,52 @@ function sculptTucsonSurface(
     const signX = wx === 0 ? 0 : Math.sign(wx);
     const xWeight = Math.min(absX / 0.86, 1.0);
 
-    // 1. Plan-view curved nose & rear corner wraparound taper
-    const noseT = THREE.MathUtils.clamp((wz - 1.24) / 1.06, 0, 1);
-    const tailT = THREE.MathUtils.clamp((-1.32 - wz) / 0.96, 0, 1);
-    const planTaper = -(0.135 * noseT * noseT + 0.105 * tailT * tailT);
+    // 1. Silky continuous plan-view aerodynamic nose & rear corner wraparound curvature
+    const noseT = THREE.MathUtils.clamp((wz - 1.15) / 1.15, 0, 1);
+    const tailT = THREE.MathUtils.clamp((-1.22 - wz) / 1.04, 0, 1);
+    const planTaper = -(0.165 * noseT * noseT * (1.15 - 0.15 * noseT) + 0.135 * tailT * tailT);
 
-    // 2. Sculpted convex door belly + subtle flared wheel-arch haunch fullness
-    const bellyH = THREE.MathUtils.clamp((vy - 0.34) / 0.74, 0, 1);
-    const doorBelly = 0.036 * Math.sin(bellyH * Math.PI);
-    const rearHaunch =
-      THREE.MathUtils.clamp(1 - Math.abs(wz + 1.36) / 0.58, 0, 1) *
-      THREE.MathUtils.clamp((vy - 0.50) / 0.52, 0, 1) *
-      0.024;
-    const frontHaunch =
-      THREE.MathUtils.clamp(1 - Math.abs(wz - 1.36) / 0.56, 0, 1) *
-      THREE.MathUtils.clamp((vy - 0.50) / 0.52, 0, 1) *
-      0.018;
+    // 2. Smooth continuous stamped-steel body belly curvature (zero bumpy lumps or sharp ridges!)
+    const bellyH = THREE.MathUtils.clamp((vy - 0.30) / 0.80, 0, 1);
+    const doorBelly = 0.044 * Math.sin(bellyH * Math.PI);
+    const subtleHaunch =
+      sideCrease && absX > 0.65 && vy > 0.42 && vy < 1.06
+        ? 0.008 * Math.sin(bellyH * Math.PI) * Math.cos(THREE.MathUtils.clamp(wz / 2.2, -1, 1) * Math.PI * 0.5)
+        : 0;
 
-    // 2b. Subtle integrated Parametric Z-Crease facet baked smoothly into door surface (zero detached bars!)
-    let zFacet = 0;
-    if (sideCrease && absX > 0.74 && vy > 0.44 && vy < 1.04 && wz > -1.25 && wz < 0.85) {
-      const diag1 = (vy - 0.72) - (wz + 0.18) * 0.28;
-      const diag2 = (vy - 0.74) + (wz + 0.32) * 0.24;
-      const ridge1 = Math.exp(-Math.pow(diag1 / 0.11, 2));
-      const ridge2 = Math.exp(-Math.pow(diag2 / 0.12, 2));
-      const envZ = THREE.MathUtils.clamp(1 - Math.abs(wz + 0.16) / 1.08, 0, 1);
-      zFacet = (ridge1 * 0.011 - ridge2 * 0.008) * envZ;
-    }
-
-    // 3. Sleek SUV greenhouse tumblehome above mid-shoulder
+    // 3. Fluid continuous SUV greenhouse tumblehome curving smoothly from mid-door up to roof
     let tumble = 0;
-    if (applyTumblehome && vy > 0.82) {
-      const th = THREE.MathUtils.clamp((vy - 0.82) / 0.86, 0, 1);
-      tumble = -0.145 * th * th * tumblehomeScale;
+    if (applyTumblehome && vy > 0.76) {
+      const th = THREE.MathUtils.clamp((vy - 0.76) / 0.92, 0, 1);
+      tumble = -0.175 * (th * th * (1.25 - 0.25 * th)) * tumblehomeScale;
     }
 
-    const deltaX = signX * xWeight * (planTaper + doorBelly + rearHaunch + frontHaunch + zFacet + tumble);
+    const deltaX = signX * xWeight * (planTaper + doorBelly + subtleHaunch + tumble);
 
-    // 4. Cross-sectional dome crown on hood & roof surfaces + smooth twin hood power-dome character lines
+    // 4. Smooth continuous cross-sectional sheet-metal crown across hood & roof (zero blocky ridges)
     let deltaY = 0;
     if (applyCrown && vy > crownMinY) {
-      const xNorm = THREE.MathUtils.clamp(absX / 0.88, 0, 1);
-      const yFade = THREE.MathUtils.clamp((vy - crownMinY) / 0.22, 0, 1);
-      deltaY = crownStrength * (1 - xNorm * xNorm) * yFade;
+      const xNorm = THREE.MathUtils.clamp(absX / 0.90, 0, 1);
+      const yFade = THREE.MathUtils.clamp((vy - crownMinY) / 0.24, 0, 1);
+      const smoothDome = Math.cos(xNorm * Math.PI * 0.5);
+      deltaY = crownStrength * smoothDome * smoothDome * yFade;
 
-      if (hoodCreases && wz > 1.02 && wz < 2.16) {
-        const zFade = Math.sin(THREE.MathUtils.clamp((wz - 1.02) / 1.14, 0, 1) * Math.PI);
-        const ridgePos = 0.43 - (wz - 1.02) * 0.075;
-        const hoodLine = Math.exp(-Math.pow((absX - ridgePos) / 0.085, 2));
-        deltaY += 0.013 * hoodLine * zFade * yFade;
+      if (hoodCreases && wz > 1.02 && wz < 2.14) {
+        const zFade = Math.sin(THREE.MathUtils.clamp((wz - 1.02) / 1.12, 0, 1) * Math.PI);
+        deltaY += 0.008 * smoothDome * zFade * yFade;
       }
     }
 
-    // 5. Subtle forward/rearward bow on front & back faces for organic curved bumpers
+    // 5. Graceful curved wraparound bow on front bumper, hood nose & rear tailgate
     let deltaZ = 0;
-    if (wz > 1.85) {
+    if (wz > 1.75) {
       const xNorm = THREE.MathUtils.clamp(absX / 0.90, 0, 1);
-      const frontFade = THREE.MathUtils.clamp((wz - 1.85) / 0.42, 0, 1);
-      deltaZ = -0.075 * xNorm * xNorm * frontFade;
-    } else if (wz < -1.85) {
+      const frontFade = THREE.MathUtils.clamp((wz - 1.75) / 0.50, 0, 1);
+      deltaZ = -0.095 * xNorm * xNorm * frontFade;
+    } else if (wz < -1.75) {
       const xNorm = THREE.MathUtils.clamp(absX / 0.90, 0, 1);
-      const rearFade = THREE.MathUtils.clamp((-1.85 - wz) / 0.40, 0, 1);
-      deltaZ = 0.068 * xNorm * xNorm * rearFade;
+      const rearFade = THREE.MathUtils.clamp((-1.75 - wz) / 0.48, 0, 1);
+      deltaZ = 0.088 * xNorm * xNorm * rearFade;
     }
 
     pos.setXYZ(i, vx + deltaX, vy + deltaY, vz + deltaZ);
@@ -648,311 +636,446 @@ function sculptTucsonSurface(
 }
 
 /**
- * Builds Blender-grade sculpted 3D geometries for the Pure-White 2024/2025 Hyundai Tucson SUV.
+ * Builds sleek, thin stamped-sheet-metal 3D geometries for the Pure-White 2024/2025 Hyundai Tucson SUV
+ * with smooth curved continuous body contours (no thick stacked boxy blocks!).
  */
 function buildTucsonGeometries() {
-  // 1. Sculpted front nose + sleeker lower-sloping hood + lower chassis + curved tailgate
-  //    Front & rear white plastic surfaces are recessed slightly inward so the front diamond grille,
-  //    Parametric DRL wings, Bi-LED projector pods, rear LED bar & twin smoked fangs stand out proudly!
+  // 1. Sleek curved unibody lower chassis & nose/tail inner skin (rounded continuous flow)
   const hoodAndChassisShape = new THREE.Shape();
-  hoodAndChassisShape.moveTo(-2.00, 0.29);
-  hoodAndChassisShape.lineTo(1.94, 0.29);
-  // Recessed curved front white nose backing (sits cleanly behind the 3D grille & headlight layers)
-  hoodAndChassisShape.bezierCurveTo(2.10, 0.34, 2.13, 0.62, 2.10, 0.895);
-  // Sleeker downward-sloping Hyundai Tucson hood rising cleanly to windshield cowl (blueprint side profile)
-  hoodAndChassisShape.bezierCurveTo(1.98, 1.005, 1.50, 1.055, 0.90, 1.070);
-  // Cabin firewall drop
-  hoodAndChassisShape.lineTo(0.84, 0.44);
+  hoodAndChassisShape.moveTo(-1.98, 0.30);
+  hoodAndChassisShape.lineTo(1.92, 0.30);
+  hoodAndChassisShape.bezierCurveTo(2.09, 0.36, 2.13, 0.64, 2.09, 0.89);
+  hoodAndChassisShape.bezierCurveTo(1.94, 1.00, 1.48, 1.045, 0.88, 1.062);
+  hoodAndChassisShape.lineTo(0.82, 0.44);
   hoodAndChassisShape.lineTo(-1.32, 0.44);
-  // Rear cargo lip & recessed curved tailgate backing (so rear LED bar, twin fangs & diffuser pop out!)
-  hoodAndChassisShape.lineTo(-1.44, 1.12);
-  hoodAndChassisShape.bezierCurveTo(-1.80, 1.15, -2.00, 1.11, -2.07, 1.03);
-  hoodAndChassisShape.bezierCurveTo(-2.14, 0.92, -2.14, 0.58, -2.07, 0.35);
+  hoodAndChassisShape.lineTo(-1.46, 1.11);
+  hoodAndChassisShape.bezierCurveTo(-1.78, 1.14, -1.98, 1.09, -2.06, 1.01);
+  hoodAndChassisShape.bezierCurveTo(-2.13, 0.89, -2.13, 0.56, -2.05, 0.35);
   hoodAndChassisShape.closePath();
 
   const lowerBodyGeo = new THREE.ExtrudeGeometry(hoodAndChassisShape, {
-    steps: 8,
-    depth: 1.66,
+    steps: 12,
+    depth: 1.50,
     bevelEnabled: true,
-    bevelThickness: 0.092,
-    bevelSize: 0.044,
-    bevelSegments: 5,
-    curveSegments: 26
+    bevelThickness: 0.145,
+    bevelSize: 0.082,
+    bevelSegments: 10,
+    curveSegments: 36
   });
-  lowerBodyGeo.translate(0, 0, -0.83);
+  lowerBodyGeo.translate(0, 0, -0.75);
   lowerBodyGeo.rotateY(-Math.PI / 2);
-  sculptTucsonSurface(lowerBodyGeo, 0, 0, { applyCrown: true, crownStrength: 0.044, crownMinY: 0.88 });
+  sculptTucsonSurface(lowerBodyGeo, 0, 0, { applyCrown: true, crownStrength: 0.052, crownMinY: 0.82 });
 
-  // 2. Sculpted Sleek Thin Pearl-White Hood Skin Overlay (clean clamshell shutline sitting neatly above DRLs)
+  // 2. Razor-thin smoothly curved sheet-metal Hood Skin (flush continuous automotive sheet metal)
   const hoodClamshellShape = new THREE.Shape();
-  hoodClamshellShape.moveTo(0.92, 1.064);
-  hoodClamshellShape.bezierCurveTo(1.52, 1.050, 2.00, 1.002, 2.15, 0.916);
-  hoodClamshellShape.lineTo(2.13, 0.896);
-  hoodClamshellShape.bezierCurveTo(1.96, 0.980, 1.49, 1.028, 0.92, 1.042);
+  hoodClamshellShape.moveTo(0.90, 1.062);
+  hoodClamshellShape.bezierCurveTo(1.50, 1.048, 1.98, 0.998, 2.14, 0.908);
+  hoodClamshellShape.lineTo(2.125, 0.894);
+  hoodClamshellShape.bezierCurveTo(1.96, 0.984, 1.49, 1.032, 0.90, 1.046);
   hoodClamshellShape.closePath();
 
   const hoodDomeGeo = new THREE.ExtrudeGeometry(hoodClamshellShape, {
-    steps: 10,
-    depth: 1.38,
+    steps: 12,
+    depth: 1.48,
     bevelEnabled: true,
     bevelThickness: 0.036,
-    bevelSize: 0.013,
-    bevelSegments: 4,
-    curveSegments: 24
+    bevelSize: 0.014,
+    bevelSegments: 8,
+    curveSegments: 32
   });
-  hoodDomeGeo.translate(0, 0, -0.69);
+  hoodDomeGeo.translate(0, 0, -0.74);
   hoodDomeGeo.rotateY(-Math.PI / 2);
   sculptTucsonSurface(hoodDomeGeo, 0, 0, {
     applyCrown: true,
-    crownStrength: 0.038,
-    crownMinY: 0.86,
+    crownStrength: 0.044,
+    crownMinY: 0.84,
     hoodCreases: true
   });
 
-  // 3. Sculpted Continuous Right-Side Body Panel (passenger side -X) with recessed front/rear bumper tips
+  // 3. Thin Stamped-Steel Continuous Right-Side Body Skin (passenger side -X) — smooth curved sheet metal
   const rightSideBodyShape = new THREE.Shape();
-  rightSideBodyShape.moveTo(-2.04, 0.34);
-  rightSideBodyShape.lineTo(2.00, 0.34);
-  rightSideBodyShape.bezierCurveTo(2.10, 0.48, 2.11, 0.72, 2.07, 0.895);
-  rightSideBodyShape.bezierCurveTo(1.72, 1.03, 1.16, 1.06, 0.68, 1.075);
-  rightSideBodyShape.bezierCurveTo(-0.20, 1.105, -1.20, 1.145, -1.78, 1.245);
-  rightSideBodyShape.bezierCurveTo(-1.95, 1.20, -2.06, 1.09, -2.10, 0.97);
-  rightSideBodyShape.bezierCurveTo(-2.12, 0.72, -2.10, 0.46, -2.04, 0.34);
+  rightSideBodyShape.moveTo(-2.02, 0.34);
+  rightSideBodyShape.lineTo(1.98, 0.34);
+  rightSideBodyShape.bezierCurveTo(2.09, 0.48, 2.10, 0.72, 2.06, 0.895);
+  rightSideBodyShape.bezierCurveTo(1.72, 1.025, 1.16, 1.058, 0.68, 1.072);
+  rightSideBodyShape.bezierCurveTo(-0.20, 1.102, -1.20, 1.142, -1.78, 1.238);
+  rightSideBodyShape.bezierCurveTo(-1.94, 1.192, -2.05, 1.08, -2.09, 0.96);
+  rightSideBodyShape.bezierCurveTo(-2.11, 0.71, -2.08, 0.46, -2.02, 0.34);
   rightSideBodyShape.closePath();
 
   const rightSideGeo = new THREE.ExtrudeGeometry(rightSideBodyShape, {
-    steps: 2,
-    depth: 0.085,
+    steps: 4,
+    depth: 0.028,
     bevelEnabled: true,
-    bevelThickness: 0.042,
-    bevelSize: 0.026,
-    bevelSegments: 4,
-    curveSegments: 22
+    bevelThickness: 0.024,
+    bevelSize: 0.018,
+    bevelSegments: 8,
+    curveSegments: 32
   });
-  rightSideGeo.translate(0, 0, -0.0425);
+  rightSideGeo.translate(0, 0, -0.014);
   rightSideGeo.rotateY(-Math.PI / 2);
-  sculptTucsonSurface(rightSideGeo, -0.84, 0, { sideCrease: true });
+  sculptTucsonSurface(rightSideGeo, -0.865, 0, { sideCrease: true });
 
-  // 4. Left-front fender (driver side +X, z = +0.62..+2.10)
+  // 4. Thin Stamped-Steel Left-Front Fender (driver side +X, z = +0.62..+2.09)
   const leftFrontFenderShape = new THREE.Shape();
   leftFrontFenderShape.moveTo(0.62, 0.34);
-  leftFrontFenderShape.lineTo(2.00, 0.34);
-  leftFrontFenderShape.bezierCurveTo(2.10, 0.48, 2.11, 0.72, 2.07, 0.895);
-  leftFrontFenderShape.bezierCurveTo(1.72, 1.03, 1.16, 1.06, 0.62, 1.078);
+  leftFrontFenderShape.lineTo(1.98, 0.34);
+  leftFrontFenderShape.bezierCurveTo(2.09, 0.48, 2.10, 0.72, 2.06, 0.895);
+  leftFrontFenderShape.bezierCurveTo(1.72, 1.025, 1.16, 1.058, 0.62, 1.074);
   leftFrontFenderShape.closePath();
 
   const leftFrontFenderGeo = new THREE.ExtrudeGeometry(leftFrontFenderShape, {
-    steps: 2,
-    depth: 0.085,
+    steps: 4,
+    depth: 0.028,
     bevelEnabled: true,
-    bevelThickness: 0.042,
-    bevelSize: 0.026,
-    bevelSegments: 4,
-    curveSegments: 20
+    bevelThickness: 0.024,
+    bevelSize: 0.018,
+    bevelSegments: 8,
+    curveSegments: 30
   });
-  leftFrontFenderGeo.translate(0, 0, -0.0425);
+  leftFrontFenderGeo.translate(0, 0, -0.014);
   leftFrontFenderGeo.rotateY(-Math.PI / 2);
-  sculptTucsonSurface(leftFrontFenderGeo, 0.84, 0, { sideCrease: true });
+  sculptTucsonSurface(leftFrontFenderGeo, 0.865, 0, { sideCrease: true });
 
-  // 5. Left-rear door & rising rear quarter haunch (driver side +X, z = -2.10..-0.40)
+  // 5. Thin Stamped-Steel Left-Rear Door & Quarter Skin (driver side +X, z = -2.09..-0.40)
   const leftRearSideShape = new THREE.Shape();
-  leftRearSideShape.moveTo(-2.04, 0.34);
+  leftRearSideShape.moveTo(-2.02, 0.34);
   leftRearSideShape.lineTo(-0.40, 0.34);
-  leftRearSideShape.lineTo(-0.40, 1.105);
-  leftRearSideShape.bezierCurveTo(-1.05, 1.135, -1.48, 1.185, -1.78, 1.245);
-  leftRearSideShape.bezierCurveTo(-1.95, 1.20, -2.06, 1.09, -2.10, 0.97);
-  leftRearSideShape.bezierCurveTo(-2.12, 0.72, -2.10, 0.46, -2.04, 0.34);
+  leftRearSideShape.lineTo(-0.40, 1.102);
+  leftRearSideShape.bezierCurveTo(-1.05, 1.132, -1.48, 1.18, -1.78, 1.238);
+  leftRearSideShape.bezierCurveTo(-1.94, 1.192, -2.05, 1.08, -2.09, 0.96);
+  leftRearSideShape.bezierCurveTo(-2.11, 0.71, -2.08, 0.46, -2.02, 0.34);
   leftRearSideShape.closePath();
 
   const leftRearSideGeo = new THREE.ExtrudeGeometry(leftRearSideShape, {
-    steps: 2,
-    depth: 0.085,
+    steps: 4,
+    depth: 0.028,
     bevelEnabled: true,
-    bevelThickness: 0.042,
-    bevelSize: 0.028,
-    bevelSegments: 4,
-    curveSegments: 20
+    bevelThickness: 0.024,
+    bevelSize: 0.018,
+    bevelSegments: 8,
+    curveSegments: 30
   });
-  leftRearSideGeo.translate(0, 0, -0.0425);
+  leftRearSideGeo.translate(0, 0, -0.014);
   leftRearSideGeo.rotateY(-Math.PI / 2);
-  sculptTucsonSurface(leftRearSideGeo, 0.84, 0, { sideCrease: true });
+  sculptTucsonSurface(leftRearSideGeo, 0.865, 0, { sideCrease: true });
 
-  // 6. Articulated Sculpted Driver Door Panel (conforms identically to rising beltline!)
+  // 6. Thin Curved Articulated Driver Door Skin (flush with fender & rear quarter!)
   const driverDoorShape = new THREE.Shape();
   driverDoorShape.moveTo(-1.01, 0.34);
   driverDoorShape.lineTo(0.0, 0.34);
-  driverDoorShape.lineTo(0.0, 1.078);
-  driverDoorShape.lineTo(-1.01, 1.105);
+  driverDoorShape.lineTo(0.0, 1.074);
+  driverDoorShape.lineTo(-1.01, 1.102);
   driverDoorShape.closePath();
 
   const driverDoorGeo = new THREE.ExtrudeGeometry(driverDoorShape, {
-    steps: 2,
-    depth: 0.078,
+    steps: 4,
+    depth: 0.026,
     bevelEnabled: true,
-    bevelThickness: 0.036,
-    bevelSize: 0.024,
-    bevelSegments: 4,
-    curveSegments: 16
+    bevelThickness: 0.020,
+    bevelSize: 0.014,
+    bevelSegments: 8,
+    curveSegments: 24
   });
-  driverDoorGeo.translate(0, 0, -0.039);
+  driverDoorGeo.translate(0, 0, -0.013);
   driverDoorGeo.rotateY(-Math.PI / 2);
-  sculptTucsonSurface(driverDoorGeo, 0.84, 0.62, { sideCrease: true });
+  sculptTucsonSurface(driverDoorGeo, 0.865, 0.62, { sideCrease: true });
 
-  // 7. Sleek Thin Pearl-White SUV Roof Canopy ("Nắp xe cho mỏng hơn chút nữa")
-  const roofShape = new THREE.Shape();
-  roofShape.moveTo(-1.84, 1.545);
-  roofShape.bezierCurveTo(-1.36, 1.662, -0.18, 1.692, 0.38, 1.608);
-  roofShape.bezierCurveTo(0.41, 1.598, 0.36, 1.572, 0.25, 1.570);
-  roofShape.bezierCurveTo(-0.20, 1.646, -1.32, 1.618, -1.75, 1.512);
-  roofShape.closePath();
+  // 7. Sleek Curved Pearl-White SUV Roof Canopy WITH 4-Rounded-Corner Panoramic Sunroof Aperture
+  const roofUpperCurve = new THREE.CubicBezierCurve(
+    new THREE.Vector2(-1.80, 1.535),
+    new THREE.Vector2(-1.32, 1.652),
+    new THREE.Vector2(-0.22, 1.678),
+    new THREE.Vector2(0.28, 1.594)
+  );
+  const evalRoofArchY = (zVal: number): number => {
+    const zClamped = THREE.MathUtils.clamp(zVal, -1.80, 0.28);
+    let lo = 0;
+    let hi = 1;
+    for (let iter = 0; iter < 14; iter++) {
+      const mid = (lo + hi) * 0.5;
+      const pt = roofUpperCurve.getPoint(mid);
+      if (pt.x < zClamped) lo = mid;
+      else hi = mid;
+    }
+    return roofUpperCurve.getPoint((lo + hi) * 0.5).y;
+  };
+  const evalRoofCrownY = (xVal: number): number => {
+    const xNorm = THREE.MathUtils.clamp(Math.abs(xVal) / 0.90, 0, 1);
+    const smoothDome = Math.cos(xNorm * Math.PI * 0.5);
+    return 0.042 * smoothDome * smoothDome;
+  };
+  const buildRoundedRectContour = (
+    minX: number,
+    maxX: number,
+    minY: number,
+    maxY: number,
+    radius: number,
+    segStraight = 14,
+    segCorner = 10
+  ): THREE.Vector2[] => {
+    const r = Math.min(radius, (maxX - minX) * 0.45, (maxY - minY) * 0.45);
+    const pts: THREE.Vector2[] = [];
+    const pushLine = (x0: number, y0: number, x1: number, y1: number, steps: number) => {
+      for (let i = 1; i <= steps; i++) {
+        const u = i / steps;
+        pts.push(new THREE.Vector2(x0 + (x1 - x0) * u, y0 + (y1 - y0) * u));
+      }
+    };
+    const pushArc = (cx: number, cy: number, a0: number, a1: number, steps: number) => {
+      for (let i = 1; i <= steps; i++) {
+        const a = a0 + ((a1 - a0) * i) / steps;
+        pts.push(new THREE.Vector2(cx + Math.cos(a) * r, cy + Math.sin(a) * r));
+      }
+    };
+    // Start CCW from bottom-left tangent
+    pts.push(new THREE.Vector2(minX + r, minY));
+    pushLine(minX + r, minY, maxX - r, minY, Math.max(6, Math.round(segStraight * 0.7)));
+    pushArc(maxX - r, minY + r, -Math.PI / 2, 0, segCorner);
+    pushLine(maxX, minY + r, maxX, maxY - r, segStraight);
+    pushArc(maxX - r, maxY - r, 0, Math.PI / 2, segCorner);
+    pushLine(maxX - r, maxY, minX + r, maxY, Math.max(6, Math.round(segStraight * 0.7)));
+    pushArc(minX + r, maxY - r, Math.PI / 2, Math.PI, segCorner);
+    pushLine(minX, maxY - r, minX, minY + r, segStraight);
+    pushArc(minX + r, minY + r, Math.PI, Math.PI * 1.5, segCorner);
+    return pts;
+  };
+  const bendPlanGeoToTucsonRoof = (geo: THREE.BufferGeometry, yOffset = 0) => {
+    // Rotate XY extrusion (+Z depth) into XZ plan (+Y thickness) where shapeY = -z maps to +vz
+    geo.rotateX(-Math.PI / 2);
+    const pos = geo.attributes.position;
+    for (let i = 0; i < pos.count; i++) {
+      const vx = pos.getX(i);
+      const vy = pos.getY(i);
+      const vz = pos.getZ(i);
+      const roofY = evalRoofArchY(vz) + evalRoofCrownY(vx);
+      pos.setXYZ(i, vx, roofY + vy + yOffset, vz);
+    }
+    pos.needsUpdate = true;
+    geo.computeVertexNormals();
+    return geo;
+  };
 
-  const roofGeo = new THREE.ExtrudeGeometry(roofShape, {
-    steps: 6,
-    depth: 1.24,
+  // 7a. Pearl-white outer roof sheet metal frame with 4-rounded-corner panoramic sunroof cutout
+  // Note: shapeY = -z, so z ∈ [-1.79, +0.28] => shapeY ∈ [-0.28, +1.79]
+  const roofPlanOuter = new THREE.Shape(buildRoundedRectContour(-0.635, 0.635, -0.28, 1.79, 0.06, 16, 8));
+  const sunroofCutoutPts = buildRoundedRectContour(-0.526, 0.526, -0.215, 1.18, 0.148, 14, 12).reverse();
+  roofPlanOuter.holes.push(new THREE.Path(sunroofCutoutPts));
+  const roofGeo = new THREE.ExtrudeGeometry(roofPlanOuter, {
+    depth: 0.022,
     bevelEnabled: true,
-    bevelThickness: 0.036,
-    bevelSize: 0.016,
-    bevelSegments: 4,
-    curveSegments: 26
+    bevelThickness: 0.004,
+    bevelSize: 0.004,
+    bevelSegments: 2,
+    curveSegments: 12
   });
-  roofGeo.translate(0, 0, -0.62);
-  roofGeo.rotateY(-Math.PI / 2);
-  sculptTucsonSurface(roofGeo, 0, 0, {
-    applyCrown: true,
-    crownStrength: 0.026,
-    crownMinY: 1.48,
-    applyTumblehome: false
-  });
+  roofGeo.translate(0, 0, -0.011);
+  bendPlanGeoToTucsonRoof(roofGeo, -0.002);
 
-  // 8. Thin Crisp Pearl-White Upper Window Frame Cant-Rail + A-Pillar + Swept Rear Surround (NO black border!)
+  // 7b. Gloss-black 4-rounded-corner panoramic sunroof outer & inner bezel trim
+  const sunroofFrameShape = new THREE.Shape(
+    buildRoundedRectContour(-0.540, 0.540, -0.228, 1.194, 0.156, 14, 12)
+  );
+  const sunroofInnerHolePts = buildRoundedRectContour(-0.492, 0.492, -0.184, 1.148, 0.124, 14, 12).reverse();
+  sunroofFrameShape.holes.push(new THREE.Path(sunroofInnerHolePts));
+  const sunroofFrameGeo = new THREE.ExtrudeGeometry(sunroofFrameShape, {
+    depth: 0.036,
+    bevelEnabled: true,
+    bevelThickness: 0.004,
+    bevelSize: 0.004,
+    bevelSegments: 2,
+    curveSegments: 12
+  });
+  sunroofFrameGeo.translate(0, 0, -0.018);
+  bendPlanGeoToTucsonRoof(sunroofFrameGeo, -0.008);
+
+  // 7c. Slim curved gloss-black panoramic sunroof crossbar separating front & rear glass behind driver
+  const sunroofMullionGeo = new THREE.BoxGeometry(1.00, 0.018, 0.038, 16, 1, 2);
+  {
+    const mp = sunroofMullionGeo.attributes.position;
+    for (let i = 0; i < mp.count; i++) {
+      const mx = mp.getX(i);
+      const my = mp.getY(i);
+      const mz = mp.getZ(i) - 0.56;
+      const ry = evalRoofArchY(mz) + evalRoofCrownY(mx) - 0.006;
+      mp.setXYZ(i, mx, ry + my, mz);
+    }
+    mp.needsUpdate = true;
+    sunroofMullionGeo.computeVertexNormals();
+  }
+
+  // 7d. Charcoal-grey interior headliner WITH matching 4-rounded-corner sunroof opening (never blocks view!)
+  const headlinerOuter = new THREE.Shape(buildRoundedRectContour(-0.620, 0.620, -0.265, 1.73, 0.06, 14, 8));
+  const headlinerHolePts = buildRoundedRectContour(-0.498, 0.498, -0.190, 1.154, 0.128, 14, 12).reverse();
+  headlinerOuter.holes.push(new THREE.Path(headlinerHolePts));
+  const roofHeadlinerGeo = new THREE.ExtrudeGeometry(headlinerOuter, {
+    depth: 0.022,
+    bevelEnabled: false,
+    curveSegments: 10
+  });
+  roofHeadlinerGeo.translate(0, 0, -0.011);
+  bendPlanGeoToTucsonRoof(roofHeadlinerGeo, -0.028);
+
+  // 7e. Smoothly curved 4-rounded-corner panoramic sunroof glass panel (exact circular-corner grid!)
+  const sunroofGlassGeo = new THREE.PlaneGeometry(1, 1, 22, 28);
+  {
+    const gp = sunroofGlassGeo.attributes.position;
+    const halfW = 0.504;
+    const halfL = 0.676; // spans z ∈ [-1.158, +0.194] centered at -0.482
+    const centerZ = -0.482;
+    const cornerR = 0.130;
+    const innerX = halfW - cornerR;
+    const innerZ = halfL - cornerR;
+    for (let i = 0; i < gp.count; i++) {
+      const u = gp.getX(i) * 2; // [-1, 1]
+      const v = gp.getY(i) * 2; // [-1, 1]
+      let gx = u * halfW;
+      let gzLocal = v * halfL;
+      const ax = Math.abs(gx);
+      const az = Math.abs(gzLocal);
+      if (ax > innerX && az > innerZ) {
+        let dx = ax - innerX;
+        let dz = az - innerZ;
+        const m = Math.max(dx, dz);
+        const d = Math.hypot(dx, dz);
+        if (d > 1e-5) {
+          dx *= m / d;
+          dz *= m / d;
+        }
+        gx = Math.sign(gx) * (innerX + dx);
+        gzLocal = Math.sign(gzLocal) * (innerZ + dz);
+      }
+      const gz = centerZ + gzLocal;
+      const gy = evalRoofArchY(gz) + evalRoofCrownY(gx) + 0.002;
+      gp.setXYZ(i, gx, gy, gz);
+    }
+    gp.needsUpdate = true;
+    sunroofGlassGeo.computeVertexNormals();
+  }
+
+  // 8. Slim Flowing Curved Pearl-White Window Arch & Pillars (seamless curved frame!)
   const whiteDloArchShape = new THREE.Shape();
-  whiteDloArchShape.moveTo(0.845, 1.065);
-  whiteDloArchShape.bezierCurveTo(0.665, 1.315, 0.475, 1.525, 0.285, 1.592);
-  whiteDloArchShape.bezierCurveTo(-0.22, 1.665, -1.14, 1.652, -1.75, 1.522);
-  whiteDloArchShape.bezierCurveTo(-1.89, 1.432, -1.99, 1.298, -2.03, 1.168);
-  whiteDloArchShape.lineTo(-1.80, 1.24);
-  whiteDloArchShape.bezierCurveTo(-1.68, 1.33, -1.56, 1.43, -1.46, 1.48);
-  whiteDloArchShape.bezierCurveTo(-1.04, 1.585, -0.24, 1.605, 0.25, 1.535);
-  whiteDloArchShape.bezierCurveTo(0.44, 1.465, 0.615, 1.265, 0.775, 1.065);
+  whiteDloArchShape.moveTo(0.84, 1.062);
+  whiteDloArchShape.bezierCurveTo(0.66, 1.312, 0.47, 1.522, 0.28, 1.590);
+  whiteDloArchShape.bezierCurveTo(-0.22, 1.662, -1.14, 1.648, -1.75, 1.520);
+  whiteDloArchShape.bezierCurveTo(-1.89, 1.430, -1.99, 1.295, -2.025, 1.168);
+  whiteDloArchShape.lineTo(-1.80, 1.236);
+  whiteDloArchShape.bezierCurveTo(-1.68, 1.328, -1.56, 1.428, -1.46, 1.478);
+  whiteDloArchShape.bezierCurveTo(-1.04, 1.585, -0.24, 1.608, 0.25, 1.538);
+  whiteDloArchShape.bezierCurveTo(0.44, 1.468, 0.615, 1.265, 0.775, 1.062);
   whiteDloArchShape.closePath();
 
   const whiteDloArchLeftGeo = new THREE.ExtrudeGeometry(whiteDloArchShape, {
-    depth: 0.044,
+    depth: 0.022,
     bevelEnabled: true,
     bevelThickness: 0.010,
-    bevelSize: 0.008,
-    bevelSegments: 3,
-    curveSegments: 24
+    bevelSize: 0.007,
+    bevelSegments: 6,
+    curveSegments: 30
   });
-  whiteDloArchLeftGeo.translate(0, 0, -0.022);
+  whiteDloArchLeftGeo.translate(0, 0, -0.011);
   whiteDloArchLeftGeo.rotateY(-Math.PI / 2);
-  sculptTucsonSurface(whiteDloArchLeftGeo, 0.80, 0, { tumblehomeScale: 0.92 });
+  sculptTucsonSurface(whiteDloArchLeftGeo, 0.818, 0, { tumblehomeScale: 0.94 });
 
   const whiteDloArchRightGeo = new THREE.ExtrudeGeometry(whiteDloArchShape, {
-    depth: 0.044,
+    depth: 0.022,
     bevelEnabled: true,
     bevelThickness: 0.010,
-    bevelSize: 0.008,
-    bevelSegments: 3,
-    curveSegments: 24
+    bevelSize: 0.007,
+    bevelSegments: 6,
+    curveSegments: 30
   });
-  whiteDloArchRightGeo.translate(0, 0, -0.022);
+  whiteDloArchRightGeo.translate(0, 0, -0.011);
   whiteDloArchRightGeo.rotateY(-Math.PI / 2);
-  sculptTucsonSurface(whiteDloArchRightGeo, -0.80, 0, { tumblehomeScale: 0.92 });
+  sculptTucsonSurface(whiteDloArchRightGeo, -0.818, 0, { tumblehomeScale: 0.94 });
 
-  // 9. Brushed Metallic Silver Rear-End D-Pillar & Rear Quarter Window Garnish ("phía cuối xe là màu bạc")
+  // 9. Slim Brushed Metallic Silver Rear D-Pillar Garnish
   const chromeTrimShape = new THREE.Shape();
-  chromeTrimShape.moveTo(-1.08, 1.636);
-  chromeTrimShape.bezierCurveTo(-1.34, 1.615, -1.56, 1.572, -1.73, 1.522);
-  chromeTrimShape.lineTo(-1.98, 1.258);
-  chromeTrimShape.lineTo(-1.77, 1.238);
-  chromeTrimShape.lineTo(-1.54, 1.462);
-  chromeTrimShape.bezierCurveTo(-1.38, 1.522, -1.22, 1.565, -1.08, 1.592);
+  chromeTrimShape.moveTo(-1.08, 1.632);
+  chromeTrimShape.bezierCurveTo(-1.34, 1.612, -1.56, 1.568, -1.73, 1.518);
+  chromeTrimShape.lineTo(-1.975, 1.255);
+  chromeTrimShape.lineTo(-1.77, 1.236);
+  chromeTrimShape.lineTo(-1.54, 1.460);
+  chromeTrimShape.bezierCurveTo(-1.38, 1.520, -1.22, 1.562, -1.08, 1.590);
   chromeTrimShape.closePath();
 
   const chromeDloLeftGeo = new THREE.ExtrudeGeometry(chromeTrimShape, {
-    depth: 0.020,
+    depth: 0.012,
     bevelEnabled: true,
     bevelThickness: 0.004,
     bevelSize: 0.003,
-    bevelSegments: 2,
-    curveSegments: 20
+    bevelSegments: 4,
+    curveSegments: 24
   });
-  chromeDloLeftGeo.translate(0, 0, -0.010);
+  chromeDloLeftGeo.translate(0, 0, -0.006);
   chromeDloLeftGeo.rotateY(-Math.PI / 2);
-  sculptTucsonSurface(chromeDloLeftGeo, 0.832, 0, { tumblehomeScale: 0.92 });
+  sculptTucsonSurface(chromeDloLeftGeo, 0.835, 0, { tumblehomeScale: 0.94 });
 
   const chromeDloRightGeo = new THREE.ExtrudeGeometry(chromeTrimShape, {
-    depth: 0.020,
+    depth: 0.012,
     bevelEnabled: true,
     bevelThickness: 0.004,
     bevelSize: 0.003,
-    bevelSegments: 2,
-    curveSegments: 20
+    bevelSegments: 4,
+    curveSegments: 24
   });
-  chromeDloRightGeo.translate(0, 0, -0.010);
+  chromeDloRightGeo.translate(0, 0, -0.006);
   chromeDloRightGeo.rotateY(-Math.PI / 2);
-  sculptTucsonSurface(chromeDloRightGeo, -0.832, 0, { tumblehomeScale: 0.92 });
+  sculptTucsonSurface(chromeDloRightGeo, -0.835, 0, { tumblehomeScale: 0.94 });
 
-  // 10. Low-Profile Flush Roof Rails aligned cleanly with thinner roof canopy
+  // 10. Slim Flush Curved Roof Rails
   const roofRailShape = new THREE.Shape();
-  roofRailShape.moveTo(-1.62, 1.585);
-  roofRailShape.bezierCurveTo(-1.12, 1.682, -0.20, 1.708, 0.28, 1.630);
-  roofRailShape.lineTo(0.24, 1.602);
-  roofRailShape.bezierCurveTo(-0.20, 1.674, -1.10, 1.652, -1.58, 1.556);
+  roofRailShape.moveTo(-1.60, 1.584);
+  roofRailShape.bezierCurveTo(-1.12, 1.678, -0.20, 1.702, 0.27, 1.624);
+  roofRailShape.lineTo(0.23, 1.604);
+  roofRailShape.bezierCurveTo(-0.20, 1.676, -1.10, 1.654, -1.56, 1.562);
   roofRailShape.closePath();
 
   const roofRailGeo = new THREE.ExtrudeGeometry(roofRailShape, {
-    depth: 0.032,
+    depth: 0.024,
     bevelEnabled: true,
-    bevelThickness: 0.006,
-    bevelSize: 0.005,
-    bevelSegments: 2,
-    curveSegments: 20
+    bevelThickness: 0.005,
+    bevelSize: 0.004,
+    bevelSegments: 4,
+    curveSegments: 24
   });
-  roofRailGeo.translate(0, 0, -0.016);
+  roofRailGeo.translate(0, 0, -0.012);
   roofRailGeo.rotateY(-Math.PI / 2);
 
-  // 11. Curved Aerodynamic Pearl-White Rear Roof Spoiler
+  // 11. Sleek Aerodynamic Thin Curved Rear Spoiler
   const spoilerShape = new THREE.Shape();
-  spoilerShape.moveTo(-2.06, 1.50);
-  spoilerShape.bezierCurveTo(-1.94, 1.58, -1.78, 1.60, -1.66, 1.57);
-  spoilerShape.lineTo(-1.68, 1.49);
-  spoilerShape.bezierCurveTo(-1.82, 1.50, -1.96, 1.48, -2.06, 1.46);
+  spoilerShape.moveTo(-1.90, 1.520);
+  spoilerShape.bezierCurveTo(-1.83, 1.542, -1.75, 1.552, -1.67, 1.550);
+  spoilerShape.lineTo(-1.69, 1.526);
+  spoilerShape.bezierCurveTo(-1.77, 1.524, -1.84, 1.516, -1.90, 1.508);
   spoilerShape.closePath();
 
   const spoilerGeo = new THREE.ExtrudeGeometry(spoilerShape, {
-    steps: 4,
-    depth: 1.38,
+    steps: 6,
+    depth: 1.28,
     bevelEnabled: true,
-    bevelThickness: 0.04,
-    bevelSize: 0.024,
-    bevelSegments: 3,
-    curveSegments: 16
+    bevelThickness: 0.014,
+    bevelSize: 0.008,
+    bevelSegments: 4,
+    curveSegments: 22
   });
-  spoilerGeo.translate(0, 0, -0.69);
+  spoilerGeo.translate(0, 0, -0.64);
   spoilerGeo.rotateY(-Math.PI / 2);
   sculptTucsonSurface(spoilerGeo, 0, 0, {
     applyCrown: true,
-    crownStrength: 0.034,
-    crownMinY: 1.42,
+    crownStrength: 0.036,
+    crownMinY: 1.44,
     applyTumblehome: false
   });
 
-  // 12. Sculpted Angular-Octagonal Tucson Matte-Black Wheel-Arch Cladding
+  // 12. Smooth Rounded Curved Wheel-Arch Trim (softly contoured, zero blocky corners!)
   const archOuter = new THREE.Shape();
-  archOuter.moveTo(-0.48, 0.0);
-  archOuter.lineTo(-0.46, 0.24);
-  archOuter.lineTo(-0.26, 0.455);
-  archOuter.lineTo(0.26, 0.455);
-  archOuter.lineTo(0.46, 0.24);
-  archOuter.lineTo(0.48, 0.0);
-  archOuter.lineTo(0.385, 0.0);
-  archOuter.lineTo(0.365, 0.205);
-  archOuter.lineTo(0.205, 0.372);
-  archOuter.lineTo(-0.205, 0.372);
-  archOuter.lineTo(-0.365, 0.205);
-  archOuter.lineTo(-0.385, 0.0);
+  archOuter.moveTo(-0.46, 0.0);
+  archOuter.bezierCurveTo(-0.46, 0.30, -0.26, 0.455, 0.0, 0.455);
+  archOuter.bezierCurveTo(0.26, 0.455, 0.46, 0.30, 0.46, 0.0);
+  archOuter.lineTo(0.39, 0.0);
+  archOuter.bezierCurveTo(0.39, 0.25, 0.22, 0.388, 0.0, 0.388);
+  archOuter.bezierCurveTo(-0.22, 0.388, -0.39, 0.25, -0.39, 0.0);
   archOuter.closePath();
 
   const wheelArchGeo = new THREE.ExtrudeGeometry(archOuter, {
@@ -1167,66 +1290,112 @@ function buildTucsonGeometries() {
   });
   frontDiamondCellGeo.translate(0, 0, -0.0065);
 
-  // 14b. Curved Flush Black Front Grille Backing & Top/Bottom Moldings hugging the nose contour
-  const buildCurvedBarGeo = (
+  // 14b. Smooth Rounded Contour-Hugging Curved Bars (front bumper slats, intake, grille, rear bumper & taillights!)
+  const buildRoundedCurvedBarGeo = (
     w: number,
     h: number,
     d: number,
     zArcCoeff: number,
-    segsX = 28
+    bevelR = 0.008,
+    segsX = 32
   ) => {
-    const g = new THREE.BoxGeometry(w, h, d, segsX, 2, 1);
+    const r = Math.min(bevelR, h * 0.42, d * 0.42);
+    const hy = Math.max(0.002, h * 0.5 - r);
+    const hz = Math.max(0.002, d * 0.5 - r);
+    const cross = new THREE.Shape();
+    cross.moveTo(-hz + r, -hy);
+    cross.lineTo(hz - r, -hy);
+    cross.quadraticCurveTo(hz, -hy, hz, -hy + r);
+    cross.lineTo(hz, hy - r);
+    cross.quadraticCurveTo(hz, hy, hz - r, hy);
+    cross.lineTo(-hz + r, hy);
+    cross.quadraticCurveTo(-hz, hy, -hz, hy - r);
+    cross.lineTo(-hz, -hy + r);
+    cross.quadraticCurveTo(-hz, -hy, -hz + r, -hy);
+    cross.closePath();
+
+    const g = new THREE.ExtrudeGeometry(cross, {
+      steps: segsX,
+      depth: w,
+      bevelEnabled: true,
+      bevelThickness: Math.min(r * 1.15, w * 0.06),
+      bevelSize: Math.min(r * 0.65, h * 0.32),
+      bevelSegments: 3,
+      curveSegments: 8
+    });
+    // Extrude runs along +Z (0..w), cross section is in X (=original Z) and Y (=original Y).
+    // Center along Z then rotateY(+PI/2) so length maps to X (-w/2..+w/2) and depth maps to Z!
+    g.translate(0, 0, -w * 0.5);
+    g.rotateY(Math.PI / 2);
+
     const p = g.attributes.position;
+    const halfW = Math.max(0.05, w * 0.5);
     for (let i = 0; i < p.count; i++) {
       const x = p.getX(i);
+      const y = p.getY(i);
       const z = p.getZ(i);
-      p.setZ(i, z + zArcCoeff * x * x);
+      const u = Math.min(1, Math.abs(x) / halfW);
+      // Smoothly hug nose/tail parabolic contour + gently tuck outer tips inward so nothing sticks out square
+      const arcZ = zArcCoeff * x * x + (zArcCoeff < 0 ? -0.028 : 0.028) * Math.pow(u, 4);
+      const endSoftY = y * (1 - 0.08 * Math.pow(u, 4));
+      p.setXYZ(i, x, endSoftY, z + arcZ);
     }
     p.needsUpdate = true;
     g.computeVertexNormals();
     return g;
   };
 
-  const frontGrilleBackingGeo = buildCurvedBarGeo(1.42, 0.34, 0.028, -0.175, 28);
-  const frontGrilleTrimGeo = buildCurvedBarGeo(1.44, 0.018, 0.018, -0.175, 28);
+  const frontGrilleBackingGeo = buildRoundedCurvedBarGeo(1.48, 0.35, 0.068, -0.092, 0.018, 32);
+  const frontGrilleTrimGeo = buildRoundedCurvedBarGeo(1.50, 0.022, 0.034, -0.092, 0.008, 32);
+  const frontLowerIntakeGeo = buildRoundedCurvedBarGeo(1.44, 0.20, 0.096, -0.102, 0.022, 32);
+  const frontBumperSlatGeo = buildRoundedCurvedBarGeo(1.22, 0.018, 0.020, -0.104, 0.007, 32);
 
-  // 14c. Single Continuous Curved Full-Width Rear Taillight Bar (flush with curved tailgate shell!)
-  const rearLightBarHousingGeo = buildCurvedBarGeo(1.68, 0.044, 0.018, 0.115, 32);
-  const rearLightBarLensGeo = buildCurvedBarGeo(1.66, 0.022, 0.010, 0.115, 32);
+  // 14c. Single Continuous Curved Rounded Full-Width Rear Taillight Bar hugging rear tailgate curve
+  const rearLightBarHousingGeo = buildRoundedCurvedBarGeo(1.66, 0.050, 0.056, 0.092, 0.014, 34);
+  const rearLightBarLensGeo = buildRoundedCurvedBarGeo(1.62, 0.026, 0.022, 0.092, 0.008, 34);
 
-  // 15. Sculpted Slim Flush Rear Taillight Twin Symmetrically Inward-Leaning Triangular Fang Claws!
+  // 14d. Curved Rounded Rear Bumper, Rear Diffuser & Reverse Lamp Housings hugging rear contour
+  const rearBumperGeo = buildRoundedCurvedBarGeo(1.66, 0.27, 0.115, 0.096, 0.028, 34);
+  const rearDiffuserGeo = buildRoundedCurvedBarGeo(1.42, 0.132, 0.068, 0.098, 0.020, 32);
+  const rearDiffuserWingGeo = buildRoundedCurvedBarGeo(0.20, 0.102, 0.058, 0.085, 0.018, 12);
+  const rearReflectorGeo = buildRoundedCurvedBarGeo(0.21, 0.028, 0.018, 0.085, 0.007, 12);
+  const rearReverseLampGeo = buildRoundedCurvedBarGeo(0.19, 0.032, 0.018, 0.085, 0.007, 12);
+
+  // 15. Sculpted Rounded Rear Taillight Twin Symmetrically Inward-Leaning Fang Claws (hugging tailgate curve!)
   const outerFangShape = new THREE.Shape();
-  outerFangShape.moveTo(-0.052, 0.088);
-  outerFangShape.lineTo(0.118, 0.088);
-  outerFangShape.bezierCurveTo(0.095, -0.015, 0.045, -0.082, -0.046, -0.122);
-  outerFangShape.bezierCurveTo(-0.074, -0.085, -0.070, 0.005, -0.052, 0.088);
+  outerFangShape.moveTo(-0.048, 0.084);
+  outerFangShape.quadraticCurveTo(0.036, 0.090, 0.110, 0.080);
+  outerFangShape.bezierCurveTo(0.092, -0.012, 0.044, -0.080, -0.042, -0.116);
+  outerFangShape.bezierCurveTo(-0.070, -0.082, -0.066, 0.008, -0.048, 0.084);
   outerFangShape.closePath();
 
   const outerRearFangGeo = new THREE.ExtrudeGeometry(outerFangShape, {
-    depth: 0.014,
+    depth: 0.032,
     bevelEnabled: true,
-    bevelThickness: 0.0035,
-    bevelSize: 0.003,
-    bevelSegments: 2,
-    curveSegments: 14
+    bevelThickness: 0.010,
+    bevelSize: 0.008,
+    bevelSegments: 4,
+    curveSegments: 18
   });
-  outerRearFangGeo.translate(0, 0, -0.007);
+  outerRearFangGeo.translate(0, 0, -0.016);
 
   const innerFangShape = new THREE.Shape();
-  innerFangShape.moveTo(-0.035, 0.088);
-  innerFangShape.lineTo(0.088, 0.088);
-  innerFangShape.lineTo(-0.038, -0.116);
-  innerFangShape.lineTo(-0.072, -0.076);
+  innerFangShape.moveTo(-0.032, 0.084);
+  innerFangShape.quadraticCurveTo(0.028, 0.088, 0.082, 0.080);
+  innerFangShape.bezierCurveTo(0.055, 0.010, 0.010, -0.068, -0.036, -0.110);
+  innerFangShape.quadraticCurveTo(-0.066, -0.086, -0.060, -0.030);
+  innerFangShape.quadraticCurveTo(-0.052, 0.035, -0.032, 0.084);
   innerFangShape.closePath();
 
   const innerRearFangGeo = new THREE.ExtrudeGeometry(innerFangShape, {
-    depth: 0.014,
+    depth: 0.032,
     bevelEnabled: true,
-    bevelThickness: 0.0035,
-    bevelSize: 0.003,
-    bevelSegments: 2
+    bevelThickness: 0.010,
+    bevelSize: 0.008,
+    bevelSegments: 4,
+    curveSegments: 16
   });
-  innerRearFangGeo.translate(0, 0, -0.007);
+  innerRearFangGeo.translate(0, 0, -0.016);
 
   // 16. Sculpted Curved Luxury Pavilion Overhead Cantilever Arch Geometry (replaces bare steel beams!)
   const canopyArchShape = new THREE.Shape();
@@ -1329,6 +1498,10 @@ function buildTucsonGeometries() {
     leftRearSideGeo,
     driverDoorGeo,
     roofGeo,
+    sunroofFrameGeo,
+    sunroofMullionGeo,
+    roofHeadlinerGeo,
+    sunroofGlassGeo,
     whiteDloArchLeftGeo,
     whiteDloArchRightGeo,
     chromeDloLeftGeo,
@@ -1350,8 +1523,15 @@ function buildTucsonGeometries() {
     frontDiamondCellGeo,
     frontGrilleBackingGeo,
     frontGrilleTrimGeo,
+    frontLowerIntakeGeo,
+    frontBumperSlatGeo,
     rearLightBarHousingGeo,
     rearLightBarLensGeo,
+    rearBumperGeo,
+    rearDiffuserGeo,
+    rearDiffuserWingGeo,
+    rearReflectorGeo,
+    rearReverseLampGeo,
     outerRearFangGeo,
     innerRearFangGeo,
     canopyArchGeo,
@@ -1367,37 +1547,141 @@ function buildTucsonGeometries() {
   };
 }
 
+let cachedPetalRimGeo: THREE.ExtrudeGeometry | null = null;
+function getPetalRimGeometry(): THREE.ExtrudeGeometry {
+  if (cachedPetalRimGeo) return cachedPetalRimGeo;
+  const rimOuter = new THREE.Shape();
+  rimOuter.absarc(0, 0, 0.252, 0, Math.PI * 2, false);
+
+  // 5 sculpted flower-petal cutouts punched cleanly through the alloy wheel face!
+  const petalCount = 5;
+  for (let i = 0; i < petalCount; i++) {
+    const baseAngle = (i / petalCount) * Math.PI * 2;
+    const hole = new THREE.Path();
+    const rInner = 0.078;
+    const rMid = 0.168;
+    const rOuter = 0.224;
+    const halfSpread = 0.34;
+    const tipSpread = 0.24;
+
+    const p0x = Math.cos(baseAngle) * rInner;
+    const p0y = Math.sin(baseAngle) * rInner;
+    const p1x = Math.cos(baseAngle - halfSpread) * rMid;
+    const p1y = Math.sin(baseAngle - halfSpread) * rMid;
+    const p2x = Math.cos(baseAngle - tipSpread) * rOuter;
+    const p2y = Math.sin(baseAngle - tipSpread) * rOuter;
+    const p3x = Math.cos(baseAngle) * (rOuter + 0.008);
+    const p3y = Math.sin(baseAngle) * (rOuter + 0.008);
+    const p4x = Math.cos(baseAngle + tipSpread) * rOuter;
+    const p4y = Math.sin(baseAngle + tipSpread) * rOuter;
+    const p5x = Math.cos(baseAngle + halfSpread) * rMid;
+    const p5y = Math.sin(baseAngle + halfSpread) * rMid;
+
+    hole.moveTo(p0x, p0y);
+    hole.bezierCurveTo(p1x, p1y, p2x, p2y, p3x, p3y);
+    hole.bezierCurveTo(p4x, p4y, p5x, p5y, p0x, p0y);
+    hole.closePath();
+    rimOuter.holes.push(hole);
+  }
+
+  const geo = new THREE.ExtrudeGeometry(rimOuter, {
+    depth: 0.022,
+    bevelEnabled: true,
+    bevelThickness: 0.005,
+    bevelSize: 0.004,
+    bevelSegments: 2,
+    curveSegments: 20
+  });
+  geo.translate(0, 0, -0.011);
+  geo.computeVertexNormals();
+  cachedPetalRimGeo = geo;
+  return geo;
+}
+
 /**
- * Reusable 5-spoke diamond-cut Hyundai Tucson wheel & sculpted tire assembly.
+ * Reusable 3D 5-petal pierced diamond-cut Hyundai Tucson alloy wheel with dim inner view
+ * of the recessed dark barrel, ventilated brake rotor disc & brake caliper through the petal holes!
  */
 function TucsonWheelMesh({
-  alloyTex,
+  alloyTex: _alloyTex,
   isLeftSide
 }: {
   alloyTex: THREE.CanvasTexture;
   isLeftSide: boolean;
 }) {
+  const petalRimGeo = useMemo(getPetalRimGeometry, []);
+  const s = isLeftSide ? 1 : -1;
+
   return (
     <group>
+      {/* Tire carcass */}
       <mesh rotation={[0, 0, Math.PI / 2]} castShadow receiveShadow>
-        <cylinderGeometry args={[0.36, 0.36, 0.258, 30]} />
+        <cylinderGeometry args={[0.36, 0.36, 0.258, 32]} />
         <meshStandardMaterial color="#181a1f" roughness={0.86} metalness={0.05} />
       </mesh>
-      <mesh position={[isLeftSide ? 0.112 : -0.112, 0, 0]} rotation={[0, Math.PI / 2, 0]}>
+      {/* Rounded outer tire sidewall */}
+      <mesh position={[s * 0.112, 0, 0]} rotation={[0, Math.PI / 2, 0]}>
         <torusGeometry args={[0.295, 0.066, 12, 28]} />
         <meshStandardMaterial color="#1d2026" roughness={0.82} metalness={0.06} />
       </mesh>
+      {/* Recessed dark inner wheel barrel (creates deep dim interior behind petal openings) */}
+      <mesh position={[s * 0.045, 0, 0]} rotation={[0, 0, Math.PI / 2]}>
+        <cylinderGeometry args={[0.244, 0.244, 0.165, 28, 1, true]} />
+        <meshStandardMaterial color="#11141a" roughness={0.78} metalness={0.35} side={THREE.DoubleSide} />
+      </mesh>
+      <mesh position={[s * -0.035, 0, 0]} rotation={[0, 0, Math.PI / 2]}>
+        <cylinderGeometry args={[0.238, 0.238, 0.014, 24]} />
+        <meshStandardMaterial color="#0d1015" roughness={0.88} metalness={0.22} />
+      </mesh>
+      {/* Dimly visible ventilated brake rotor disc & center hat behind petal cutouts */}
+      <mesh position={[s * 0.042, 0, 0]} rotation={[0, 0, Math.PI / 2]}>
+        <cylinderGeometry args={[0.184, 0.184, 0.022, 24]} />
+        <meshStandardMaterial color="#4a515d" roughness={0.56} metalness={0.62} />
+      </mesh>
+      <mesh position={[s * 0.060, 0, 0]} rotation={[0, 0, Math.PI / 2]}>
+        <cylinderGeometry args={[0.088, 0.095, 0.026, 18]} />
+        <meshStandardMaterial color="#2c313b" roughness={0.62} metalness={0.55} />
+      </mesh>
+      {/* Dim recessed metallic brake caliper visible through the upper-rear petal openings */}
+      <mesh position={[s * 0.066, 0.065, -0.125]} rotation={[0.45, 0, 0]}>
+        <boxGeometry args={[0.046, 0.115, 0.072]} />
+        <meshStandardMaterial color="#343b47" roughness={0.48} metalness={0.68} />
+      </mesh>
+      {/* Bright diamond-cut outer alloy rim lip */}
+      <mesh position={[s * 0.132, 0, 0]} rotation={[0, Math.PI / 2, 0]}>
+        <torusGeometry args={[0.252, 0.013, 12, 32]} />
+        <meshStandardMaterial color="#eef3fa" roughness={0.18} metalness={0.76} />
+      </mesh>
+      {/* 3D Pierced 5-Petal Alloy Wheel Face (true open petal holes showing dim interior!) */}
       <mesh
-        position={[isLeftSide ? 0.135 : -0.135, 0, 0]}
+        geometry={petalRimGeo}
+        position={[s * 0.122, 0, 0]}
         rotation={[0, isLeftSide ? Math.PI / 2 : -Math.PI / 2, 0]}
       >
-        <circleGeometry args={[0.258, 30]} />
-        <meshStandardMaterial map={alloyTex} roughness={0.22} metalness={0.82} />
+        <meshStandardMaterial color="#dce3ee" roughness={0.20} metalness={0.78} />
       </mesh>
-      <mesh position={[isLeftSide ? -0.04 : 0.04, 0, 0]} rotation={[0, 0, Math.PI / 2]}>
-        <cylinderGeometry args={[0.175, 0.175, 0.032, 18]} />
-        <meshStandardMaterial color="#6e7682" roughness={0.38} metalness={0.85} />
+      {/* Sculpted dark-gunmetal secondary accent ring + center hub cap + 5 chrome lug nuts */}
+      <mesh position={[s * 0.135, 0, 0]} rotation={[0, 0, Math.PI / 2]}>
+        <cylinderGeometry args={[0.046, 0.052, 0.016, 20]} />
+        <meshStandardMaterial color="#181c24" roughness={0.28} metalness={0.78} />
       </mesh>
+      <mesh position={[s * 0.144, 0, 0]} rotation={[0, Math.PI / 2, 0]}>
+        <torusGeometry args={[0.038, 0.004, 8, 20]} />
+        <meshStandardMaterial color="#eef3fa" roughness={0.18} metalness={0.86} />
+      </mesh>
+      {[0, 1, 2, 3, 4].map((li) => {
+        const a = (li / 5) * Math.PI * 2 + Math.PI / 5;
+        return (
+          <mesh
+            key={`lug-${li}`}
+            position={[s * 0.134, Math.sin(a) * 0.062, Math.cos(a) * 0.062]}
+            rotation={[0, 0, Math.PI / 2]}
+          >
+            <cylinderGeometry args={[0.0085, 0.0085, 0.014, 8]} />
+            <meshStandardMaterial color="#b9c3d1" roughness={0.24} metalness={0.85} />
+          </mesh>
+        );
+      })}
     </group>
   );
 }
@@ -1558,7 +1842,128 @@ function KnockableVipBollard({
 }
 
 /**
- * Persistent Wall / Column / Chair Crack Decals & Shattered Rubble Chunks spawned at hard crash points.
+ * Physics-animated shattered rubble chunks that burst outward from a hard car impact
+ * against a wall, column, or marble fountain, bounce off the mall floor, and settle.
+ */
+function ImpactRubbleBurst({ mark }: { mark: WallImpactMark }) {
+  const s = 0.55 + mark.severity * 0.58;
+  const chunkRefs = useRef<Array<THREE.Mesh | null>>([]);
+  const chunks = useMemo(() => {
+    const list: Array<{
+      x: number;
+      y: number;
+      z: number;
+      vx: number;
+      vy: number;
+      vz: number;
+      rx: number;
+      ry: number;
+      rz: number;
+      vrx: number;
+      vry: number;
+      vrz: number;
+      sz: number;
+      color: string;
+      settled: boolean;
+    }> = [];
+    const palette =
+      mark.kind === 'fountain'
+        ? ['#e8e3da', '#d4cdc2', '#a8b5c2', '#f2efe9']
+        : ['#cfc7bc', '#66625e', '#b8afa2', '#4a4745'];
+    for (let i = 0; i < 8; i++) {
+      const seed = mark.id * 31 + i * 17;
+      const randA = ((seed * 9301 + 49297) % 233280) / 233280;
+      const randB = (((seed + 7) * 9301 + 49297) % 233280) / 233280;
+      const randC = (((seed + 13) * 9301 + 49297) % 233280) / 233280;
+      const spreadX = (randA - 0.5) * 3.4 * (0.7 + mark.severity * 0.6);
+      const outZ = (1.4 + randB * 2.8) * (0.7 + mark.severity * 0.65);
+      const upY = (1.6 + randC * 2.5) * (0.75 + mark.severity * 0.55);
+      list.push({
+        x: (randA - 0.5) * 0.24 * s,
+        y: (randB - 0.5) * 0.24 * s,
+        z: 0.06,
+        vx: spreadX,
+        vy: upY,
+        vz: outZ,
+        rx: randA * Math.PI,
+        ry: randB * Math.PI,
+        rz: randC * Math.PI,
+        vrx: (randA - 0.5) * 14,
+        vry: (randB - 0.5) * 14,
+        vrz: (randC - 0.5) * 12,
+        sz: (0.036 + randC * 0.042) * (0.85 + mark.severity * 0.45),
+        color: palette[i % palette.length],
+        settled: false
+      });
+    }
+    return list;
+  }, [mark.id, mark.kind, mark.severity, s]);
+
+  useFrame((_, rawDelta) => {
+    const dt = Math.min(rawDelta, 0.045);
+    const floorLocalY = -mark.y + 0.032;
+    for (let i = 0; i < chunks.length; i++) {
+      const c = chunks[i];
+      const mesh = chunkRefs.current[i];
+      if (!mesh || c.settled) continue;
+
+      c.vy -= 14.5 * dt;
+      c.x += c.vx * dt;
+      c.y += c.vy * dt;
+      c.z += c.vz * dt;
+      c.rx += c.vrx * dt;
+      c.ry += c.vry * dt;
+      c.rz += c.vrz * dt;
+
+      if (c.y <= floorLocalY) {
+        c.y = floorLocalY;
+        if (Math.abs(c.vy) > 0.75) {
+          c.vy = -c.vy * 0.32;
+          c.vx *= 0.58;
+          c.vz *= 0.58;
+          c.vrx *= 0.5;
+          c.vry *= 0.5;
+          c.vrz *= 0.5;
+        } else {
+          c.vy = 0;
+          c.vx *= 0.72;
+          c.vz *= 0.72;
+          c.vrx *= 0.65;
+          c.vry *= 0.65;
+          c.vrz *= 0.65;
+          if (Math.hypot(c.vx, c.vz) < 0.06) {
+            c.settled = true;
+          }
+        }
+      }
+
+      mesh.position.set(c.x, c.y, c.z);
+      mesh.rotation.set(c.rx, c.ry, c.rz);
+    }
+  });
+
+  return (
+    <>
+      {chunks.map((c, idx) => (
+        <mesh
+          key={idx}
+          ref={(el) => {
+            chunkRefs.current[idx] = el;
+          }}
+          position={[c.x, c.y, c.z]}
+          rotation={[c.rx, c.ry, c.rz]}
+          castShadow
+        >
+          <dodecahedronGeometry args={[c.sz, 0]} />
+          <meshStandardMaterial color={c.color} roughness={0.90} />
+        </mesh>
+      ))}
+    </>
+  );
+}
+
+/**
+ * Persistent Wall / Column / Fountain / Chair Crack Decals & Flying Rubble Bursts spawned at hard crash points.
  */
 function WallImpactDecals() {
   const crackTex = useMemo(createWallCrackTexture, []);
@@ -1580,10 +1985,10 @@ function WallImpactDecals() {
     <group name="carWallImpactDecals">
       {marks.map((m) => {
         const yaw = Math.atan2(m.nx, m.nz);
-        const s = 0.55 + m.severity * 0.58;
+        const s = 0.60 + m.severity * 0.64;
         return (
           <group key={m.id} position={[m.x, m.y, m.z]} rotation={[0, yaw, 0]}>
-            <mesh position={[0, 0, 0.012]}>
+            <mesh position={[0, 0, 0.014]}>
               <planeGeometry args={[s, s]} />
               <meshStandardMaterial
                 map={crackTex}
@@ -1595,26 +2000,11 @@ function WallImpactDecals() {
                 polygonOffsetFactor={-2}
               />
             </mesh>
-            <mesh position={[0, 0, 0.004]} scale={[s * 0.24, s * 0.20, 0.02]}>
+            <mesh position={[0, 0, 0.005]} scale={[s * 0.26, s * 0.22, 0.022]}>
               <dodecahedronGeometry args={[1, 0]} />
-              <meshStandardMaterial color="#2a2726" roughness={0.95} />
+              <meshStandardMaterial color="#242120" roughness={0.95} />
             </mesh>
-            {[
-              [-0.18, 0.03, 0.18, 0.055],
-              [0.14, 0.024, 0.24, 0.045],
-              [0.02, 0.022, 0.34, 0.038],
-              [-0.08, 0.026, 0.28, 0.042]
-            ].map(([dx, dy, dz, sz], idx) => (
-              <mesh
-                key={idx}
-                position={[dx * s, -m.y + dy, dz * s]}
-                rotation={[idx * 0.8, idx * 1.1, idx * 0.6]}
-                castShadow
-              >
-                <dodecahedronGeometry args={[sz * (0.8 + m.severity * 0.5), 0]} />
-                <meshStandardMaterial color={idx % 2 === 0 ? '#cfc7bc' : '#4a4745'} roughness={0.92} />
-              </mesh>
-            ))}
+            <ImpactRubbleBurst mark={m} />
           </group>
         );
       })}
@@ -1918,14 +2308,40 @@ export function HyundaiTucsonShowroomAndVehicle({
       }
     }
 
-    const targetSteerRad = engineOn ? -liveCarState.steerInput * TUCSON_DIMS.maxSteerRad : 0;
+    // Unified walking joystick (store.moveInput) + WASD/Arrow keys:
+    // Up = forward, Left/Right = steer, Down = reverse ("lùi xe", driver never turns around!)
+    const joyX = engineOn && store.carBoardingState === 'seated' ? store.moveInput.x : 0;
+    const joyY = engineOn && store.carBoardingState === 'seated' ? store.moveInput.y : 0;
+    const combinedSteer = THREE.MathUtils.clamp(
+      Math.abs(joyX) > 0.05 ? joyX : liveCarState.steerInput,
+      -1,
+      1
+    );
+    const targetSteerRad = engineOn ? -combinedSteer * TUCSON_DIMS.maxSteerRad : 0;
     liveCarState.steerAngle = THREE.MathUtils.damp(liveCarState.steerAngle, targetSteerRad, 8.5, dt);
     liveCarState.steeringWheelAngle = liveCarState.steerAngle * 8.2;
 
-    const fwdPressed = engineOn && liveCarState.throttleForward;
-    const revPressed = engineOn && liveCarState.throttleReverse;
+    const joyFwd = joyY > 0.10;
+    const joyRev = joyY < -0.10;
+    // If pushing joystick purely sideways while steering, gently creep forward so the car turns smoothly
+    const joySideCreep = !joyFwd && !joyRev && Math.abs(joyX) > 0.24;
 
-    liveCarState.gasPedal = THREE.MathUtils.damp(liveCarState.gasPedal, fwdPressed ? 1 : 0, 14, dt);
+    const fwdPressed = engineOn && (liveCarState.throttleForward || joyFwd || joySideCreep);
+    const revPressed = engineOn && !fwdPressed && (liveCarState.throttleReverse || joyRev);
+    const fwdIntensity = liveCarState.throttleForward
+      ? 1.0
+      : joyFwd
+        ? Math.min(1, Math.max(0.45, Math.hypot(joyX, joyY)))
+        : joySideCreep
+          ? 0.55
+          : 0;
+    const revIntensity = liveCarState.throttleReverse
+      ? 1.0
+      : joyRev
+        ? Math.min(1, Math.max(0.45, Math.abs(joyY)))
+        : 0;
+
+    liveCarState.gasPedal = THREE.MathUtils.damp(liveCarState.gasPedal, fwdPressed ? fwdIntensity : 0, 14, dt);
     liveCarState.brakePedal = THREE.MathUtils.damp(
       liveCarState.brakePedal,
       (revPressed && liveCarState.speed > 0.15) || (!engineOn && Math.abs(liveCarState.speed) > 0.05) ? 1 : 0,
@@ -1935,9 +2351,9 @@ export function HyundaiTucsonShowroomAndVehicle({
 
     let accel = 0;
     if (fwdPressed) {
-      accel = liveCarState.speed < 0 ? 7.2 : 2.35;
+      accel = liveCarState.speed < 0 ? 7.2 : 2.35 * fwdIntensity;
     } else if (revPressed) {
-      accel = liveCarState.speed > 0 ? -7.2 : -1.85;
+      accel = liveCarState.speed > 0 ? -7.2 : -1.85 * revIntensity;
     } else {
       const drag = engineOn ? 2.6 : 4.8;
       if (Math.abs(liveCarState.speed) < 0.04) {
@@ -1948,10 +2364,11 @@ export function HyundaiTucsonShowroomAndVehicle({
     }
 
     const prevSpeed = liveCarState.speed;
+    const maxFwdTarget = joySideCreep ? TUCSON_DIMS.maxForwardSpeed * 0.45 : TUCSON_DIMS.maxForwardSpeed;
     liveCarState.speed = THREE.MathUtils.clamp(
       liveCarState.speed + accel * dt,
       -TUCSON_DIMS.maxReverseSpeed,
-      TUCSON_DIMS.maxForwardSpeed
+      maxFwdTarget
     );
 
     soundManager.setCarEngineState(engineOn, Math.abs(liveCarState.speed), fwdPressed || revPressed);
@@ -1975,15 +2392,90 @@ export function HyundaiTucsonShowroomAndVehicle({
       liveCarState.wheelSpin += (speed * dt) / 0.36;
     }
 
-    // Hard Obstacle Collisions (Walls, Columns, Glass Entrance Doors, Massage Chairs)
-    const hardHit = testCarHardObstacles(nextX, nextZ, nextYaw);
+    // Hard Obstacle Collisions with swept substepping so the car NEVER tunnels through supermarket shelves/cabinets
+    const prevX = liveCarState.x;
+    const prevZ = liveCarState.z;
+    const prevYaw = liveCarState.yaw;
+    const moveDist = Math.hypot(nextX - prevX, nextZ - prevZ);
+    const subSteps = Math.max(1, Math.min(6, Math.ceil(moveDist / 0.16)));
+    let curX = prevX;
+    let curZ = prevZ;
+    let curYaw = prevYaw;
+    let hardHit: ReturnType<typeof testCarHardObstacles> = null;
+
+    let isGlancingSlide = false;
+    for (let s = 1; s <= subSteps; s++) {
+      const u = s / subSteps;
+      const candX = THREE.MathUtils.lerp(prevX, nextX, u);
+      const candZ = THREE.MathUtils.lerp(prevZ, nextZ, u);
+      const candYaw = THREE.MathUtils.lerp(prevYaw, nextYaw, u);
+      const hit = testCarHardObstacles(candX, candZ, candYaw);
+      if (hit) {
+        // Compute motion vector for smooth tangent wall-sliding on glancing hits
+        const stepDx = candX - curX;
+        const stepDz = candZ - curZ;
+        const stepLen = Math.hypot(stepDx, stepDz);
+        const intoWallDot =
+          stepLen > 1e-5 ? -(stepDx * hit.normalX + stepDz * hit.normalZ) / stepLen : 1;
+
+        // First try pushing cleanly out along the surface normal + sliding along tangent
+        const pushedX = candX + hit.pushX * 1.06;
+        const pushedZ = candZ + hit.pushZ * 1.06;
+        if (!testCarHardObstacles(pushedX, pushedZ, candYaw)) {
+          curX = pushedX;
+          curZ = pushedZ;
+          curYaw = candYaw;
+          if (intoWallDot < 0.62) {
+            isGlancingSlide = true;
+            continue;
+          }
+        } else if (!testCarHardObstacles(pushedX, pushedZ, curYaw)) {
+          curX = pushedX;
+          curZ = pushedZ;
+          if (intoWallDot < 0.62) {
+            isGlancingSlide = true;
+            continue;
+          }
+        } else {
+          // Try pure tangent glide along the wall without rotating into it
+          const tx = -hit.normalZ;
+          const tz = hit.normalX;
+          const tProj = stepDx * tx + stepDz * tz;
+          const slideX = curX + tx * tProj + hit.normalX * 0.03;
+          const slideZ = curZ + tz * tProj + hit.normalZ * 0.03;
+          if (!testCarHardObstacles(slideX, slideZ, curYaw)) {
+            curX = slideX;
+            curZ = slideZ;
+            if (intoWallDot < 0.65) {
+              isGlancingSlide = true;
+              continue;
+            }
+          } else {
+            // If already touching/stuck, gently nudge out along normal so car can NEVER trap itself
+            const freeX = curX + hit.normalX * Math.min(0.18, Math.hypot(hit.pushX, hit.pushZ) + 0.04);
+            const freeZ = curZ + hit.normalZ * Math.min(0.18, Math.hypot(hit.pushX, hit.pushZ) + 0.04);
+            if (!testCarHardObstacles(freeX, freeZ, curYaw)) {
+              curX = freeX;
+              curZ = freeZ;
+            }
+          }
+        }
+        hardHit = hit;
+        break;
+      }
+      curX = candX;
+      curZ = candZ;
+      curYaw = candYaw;
+    }
+
     if (hardHit) {
       const impactSpeed = Math.abs(speed);
-      liveCarState.x = nextX + hardHit.pushX * 1.06;
-      liveCarState.z = nextZ + hardHit.pushZ * 1.06;
+      liveCarState.x = curX;
+      liveCarState.z = curZ;
+      liveCarState.yaw = curYaw;
       liveCarState.speed = impactSpeed > 0.45 ? -Math.sign(speed) * Math.min(0.45, impactSpeed * 0.14) : 0;
 
-      if (impactSpeed > 0.36 && t - lastCrashSfxAtRef.current > 0.45) {
+      if (impactSpeed > 0.24 && t - lastCrashSfxAtRef.current > 0.36) {
         lastCrashSfxAtRef.current = t;
         const wasGlassIntact = !liveCarState.entranceGlassShattered;
         recordHardImpact(hardHit, impactSpeed, t);
@@ -1991,39 +2483,46 @@ export function HyundaiTucsonShowroomAndVehicle({
           liveCarState.lastCrowdPanicAt = t;
           if (wasGlassIntact) {
             soundManager.playGlassShatter();
-            soundManager.playCarCrash(0.55);
+            soundManager.playCarCrash(0.78);
             if (store.carBoardingState === 'seated') {
               store.setToast('XOẢNG!! Xe đâm vỡ tan cửa kính chính AEON MALL!');
             }
           } else {
-            soundManager.playCarCrash(THREE.MathUtils.clamp(impactSpeed / 4.2, 0.35, 0.85));
+            soundManager.playCarCrash(THREE.MathUtils.clamp(impactSpeed / 3.2, 0.56, 1.0));
             if (store.carBoardingState === 'seated') {
               store.setToast('RẦM! Xe đâm vào khung cửa kính chính đã vỡ!');
             }
           }
         } else {
-          soundManager.playCarCrash(THREE.MathUtils.clamp(impactSpeed / 4.2, 0.35, 1.0));
+          liveCarState.lastCrowdPanicAt = t;
+          soundManager.playCarCrash(THREE.MathUtils.clamp(impactSpeed / 3.0, 0.64, 1.0));
+          soundManager.playPropSmash();
           if (store.carBoardingState === 'seated') {
             const hitLabel =
-              hardHit.kind === 'chair'
-                ? 'ghế mát xa'
-                : hardHit.kind === 'column'
-                  ? 'cột sảnh'
-                  : hardHit.kind === 'bar'
-                    ? 'quầy bar'
-                    : hardHit.kind === 'counter'
-                      ? 'quầy thu ngân'
-                      : hardHit.kind === 'cabinet'
-                        ? 'tủ đồ to'
-                        : 'tường';
-            store.setToast(`RẦM! Xe đâm vào ${hitLabel} và dừng lại!`);
+              hardHit.kind === 'fountain'
+                ? 'đài phun nước'
+                : hardHit.kind === 'chair'
+                  ? 'ghế mát xa'
+                  : hardHit.kind === 'column'
+                    ? 'cột sảnh'
+                    : hardHit.kind === 'bar'
+                      ? 'quầy bar'
+                      : hardHit.kind === 'counter'
+                        ? 'quầy thu ngân'
+                        : hardHit.kind === 'cabinet'
+                          ? 'tủ kệ'
+                          : 'tường';
+            store.setToast(`RẦM! Xe đâm vào ${hitLabel}!`);
           }
         }
       }
     } else {
-      liveCarState.x = nextX;
-      liveCarState.z = nextZ;
-      liveCarState.yaw = nextYaw;
+      liveCarState.x = curX;
+      liveCarState.z = curZ;
+      liveCarState.yaw = curYaw;
+      if (isGlancingSlide) {
+        liveCarState.speed *= 0.94;
+      }
     }
 
     // Dynamic Knockable Props (Plants, Showroom Totems/Bollards & Light Movable Racks/Tables)
@@ -2040,6 +2539,8 @@ export function HyundaiTucsonShowroomAndVehicle({
     const sinY = Math.sin(liveCarState.yaw);
 
     for (const prop of liveCarState.dynamicProps.values()) {
+      // Skip props belonging to currently unmounted LOD zones so car NEVER hits invisible objects!
+      if (prop.mounted === false) continue;
       // Heavy cabinets, checkout counters, and bars are solid hard obstacles that stop the car!
       if (isSolidHeavyFixtureId(prop.id)) continue;
       const dx = prop.x - liveCarState.x;
@@ -2063,7 +2564,17 @@ export function HyundaiTucsonShowroomAndVehicle({
           prop.vx = (pushX / pLen) * kickMag;
           prop.vz = (pushZ / pLen) * kickMag;
           prop.tiltYaw = Math.atan2(prop.vx, prop.vz);
-          if (prop.kind === 'fixture') {
+          if (prop.kind === 'mirror') {
+            liveCarState.lastCrowdPanicAt = t;
+            liveCarState.impactShake = Math.max(liveCarState.impactShake, 0.14);
+            liveCarState.speed *= 0.88;
+            soundManager.playGlassShatter();
+            soundManager.playShopFixtureCrash();
+            const screamSeed = Math.floor(t * 17) + prop.id.length;
+            window.setTimeout(() => {
+              soundManager.playStaffSmallScream(screamSeed);
+            }, 110);
+          } else if (prop.kind === 'fixture') {
             liveCarState.lastCrowdPanicAt = t;
             liveCarState.impactShake = Math.max(liveCarState.impactShake, 0.12);
             liveCarState.speed *= 0.90;
@@ -2088,7 +2599,10 @@ export function HyundaiTucsonShowroomAndVehicle({
     }
 
     // Smooth elevation across the grand 3.45m luxury showcase stage onto marble atrium floor
-    const distFromPodium = Math.hypot(liveCarState.x, liveCarState.z + 0.58);
+    const distFromPodium = Math.hypot(
+      liveCarState.x - TUCSON_DIMS.homeX,
+      liveCarState.z - TUCSON_DIMS.homeZ
+    );
     const floorBaseY = distFromPodium < 3.45 ? TUCSON_DIMS.homeY : 0;
     liveCarState.y = THREE.MathUtils.damp(liveCarState.y, floorBaseY, 10, dt);
 
@@ -2176,14 +2690,14 @@ export function HyundaiTucsonShowroomAndVehicle({
         return;
       }
       // World origin of this front headlight lens
-      const originX = liveCarState.x + sideX * cosY + 2.16 * sinY;
-      const originZ = liveCarState.z - sideX * sinY + 2.16 * cosY;
+      const originX = liveCarState.x + sideX * cosY + 2.24 * sinY;
+      const originZ = liveCarState.z - sideX * sinY + 2.24 * cosY;
       const hit = castHeadlightRayToWall(originX, originZ, sinY, cosY, maxWallPoolDist);
       const beamLen = hit ? Math.max(0.45, Math.min(maxBeamLen, hit.dist + 0.08)) : maxBeamLen;
 
       if (beamMesh) {
-        // Funnel cylinder runs from narrow bright lens tip (z=2.16) expanding forward along +Z by beamLen
-        beamMesh.position.set(sideX, 0.54 - beamLen * 0.025, 2.16 + beamLen * 0.5);
+        // Funnel cylinder runs from narrow bright lens tip (z=2.24) expanding forward along +Z by beamLen
+        beamMesh.position.set(sideX, 0.54 - beamLen * 0.025, 2.24 + beamLen * 0.5);
         beamMesh.scale.set(1, beamLen, 1);
       }
 
@@ -2205,8 +2719,8 @@ export function HyundaiTucsonShowroomAndVehicle({
         }
       }
     };
-    updateHeadlightBeam(0.64, leftBeamMeshRef.current, wallSpotLeftRef.current, wallSpotLeftMatRef.current);
-    updateHeadlightBeam(-0.64, rightBeamMeshRef.current, wallSpotRightRef.current, wallSpotRightMatRef.current);
+    updateHeadlightBeam(0.655, leftBeamMeshRef.current, wallSpotLeftRef.current, wallSpotLeftMatRef.current);
+    updateHeadlightBeam(-0.655, rightBeamMeshRef.current, wallSpotRightRef.current, wallSpotRightMatRef.current);
 
     if (rearPointLightRef.current) {
       rearPointLightRef.current.intensity = engineOn ? 2.4 : 0;
@@ -2215,17 +2729,19 @@ export function HyundaiTucsonShowroomAndVehicle({
     const d = liveCarState.damage;
     const fMax = Math.max(d.frontLeft, d.frontCenter, d.frontRight);
     const rMax = Math.max(d.rearLeft, d.rearCenter, d.rearRight);
+    // Keep front/rear grille & light assemblies proudly outside the white body shell even after bumps
+    // (never scale Z around origin, which previously sank z=±2.20 lights deep inside the nose/tail!)
     if (frontBumperRef.current) {
-      frontBumperRef.current.position.z = -fMax * 0.13;
-      frontBumperRef.current.rotation.y = (d.frontRight - d.frontLeft) * 0.14;
-      frontBumperRef.current.rotation.x = fMax * 0.08;
-      frontBumperRef.current.scale.set(1 - fMax * 0.04, 1 - fMax * 0.06, 1 - fMax * 0.18);
+      frontBumperRef.current.position.z = -fMax * 0.008;
+      frontBumperRef.current.rotation.y = (d.frontRight - d.frontLeft) * 0.012;
+      frontBumperRef.current.rotation.x = 0;
+      frontBumperRef.current.scale.set(1, 1, 1);
     }
     if (rearBumperRef.current) {
-      rearBumperRef.current.position.z = rMax * 0.13;
-      rearBumperRef.current.rotation.y = (d.rearLeft - d.rearRight) * 0.14;
-      rearBumperRef.current.rotation.x = -rMax * 0.07;
-      rearBumperRef.current.scale.set(1 - rMax * 0.04, 1 - rMax * 0.06, 1 - rMax * 0.18);
+      rearBumperRef.current.position.z = rMax * 0.008;
+      rearBumperRef.current.rotation.y = (d.rearLeft - d.rearRight) * 0.012;
+      rearBumperRef.current.rotation.x = 0;
+      rearBumperRef.current.scale.set(1, 1, 1);
     }
     const syncDent = (ref: THREE.Mesh | null, val: number) => {
       if (!ref) return;
@@ -2289,9 +2805,27 @@ export function HyundaiTucsonShowroomAndVehicle({
     envMapIntensity: 1.05
   };
   const cabinLeatherProps = {
-    color: '#1f2229',
-    roughness: 0.74,
-    metalness: 0.06
+    color: '#171a20',
+    roughness: 0.78,
+    metalness: 0.03,
+    envMap: env,
+    envMapIntensity: 0.22
+  };
+  // Matte Charcoal-Grey Leather & Soft-Touch Headliner trim for cabin walls, ceiling & pillars
+  const interiorMetalGreyProps = {
+    color: '#3f4550',
+    roughness: 0.84,
+    metalness: 0.03,
+    envMap: env,
+    envMapIntensity: 0.24
+  };
+  // Matte Black Automotive Rubber weatherstripping & inner window/pillar seal
+  const interiorRubberBlackProps = {
+    color: '#14171d',
+    roughness: 0.88,
+    metalness: 0.02,
+    envMap: env,
+    envMapIntensity: 0.18
   };
 
   return (
@@ -2299,7 +2833,11 @@ export function HyundaiTucsonShowroomAndVehicle({
       {/* =====================================================================
           1. LUXURY FLAGSHIP HYUNDAI TUCSON SHOWROOM PAVILION (VF8-Grade Auto-Show Prestige!)
           ===================================================================== */}
-      <group name="hyundaiTucsonPavilion" position={[0, 0, -0.58]}>
+      <group
+        name="hyundaiTucsonPavilion"
+        position={[TUCSON_DIMS.homeX, 0, TUCSON_DIMS.homeZ]}
+        rotation={[0, -Math.PI * 0.5, 0]}
+      >
         {/* A. GRAND MULTI-TIERED LUXURY MARBLE & OBSIDIAN-NAVY TURNTABLE STAGE (Low 2.2cm drivable lip!) */}
         {/* Outer beveled midnight-navy polished granite base apron */}
         <mesh position={[0, 0.008, 0]} receiveShadow>
@@ -2702,27 +3240,39 @@ export function HyundaiTucsonShowroomAndVehicle({
       </group>
 
       {/* Luxury Knockable Auto-Show Specification Totems & VIP Perimeter Bollards
-          (Positioned cleanly around the stage perimeter so the driver door & forward lane stay 100% open!) */}
+          (Positioned in world space cleanly around the Tucson stage perimeter so the driver door & forward lane stay 100% open!) */}
       {isActiveZone && (
         <>
           <KnockableLuxuryTotem
             id="tucson-stand-1"
-            position={[-3.08, 0, 1.38]}
-            rotationY={0.48}
+            position={[TUCSON_DIMS.homeX - 1.38, 0, TUCSON_DIMS.homeZ - 3.08]}
+            rotationY={0.48 - Math.PI * 0.5}
             specTex={leftSpecTex}
             logoTex={logoTex}
           />
           <KnockableLuxuryTotem
             id="tucson-stand-2"
-            position={[3.08, 0, -2.05]}
-            rotationY={-0.46}
+            position={[TUCSON_DIMS.homeX + 2.05, 0, TUCSON_DIMS.homeZ + 3.08]}
+            rotationY={-0.46 - Math.PI * 0.5}
             specTex={rightSpecTex}
             logoTex={logoTex}
           />
-          <KnockableVipBollard id="tucson-bollard-fl" position={[-2.95, 0, 2.38]} />
-          <KnockableVipBollard id="tucson-bollard-rl" position={[-3.45, 0, -0.58]} />
-          <KnockableVipBollard id="tucson-bollard-fr" position={[3.05, 0, 2.38]} />
-          <KnockableVipBollard id="tucson-bollard-rr" position={[3.45, 0, -0.58]} />
+          <KnockableVipBollard
+            id="tucson-bollard-fl"
+            position={[TUCSON_DIMS.homeX - 2.38, 0, TUCSON_DIMS.homeZ - 2.95]}
+          />
+          <KnockableVipBollard
+            id="tucson-bollard-rl"
+            position={[TUCSON_DIMS.homeX + 0.58, 0, TUCSON_DIMS.homeZ - 3.45]}
+          />
+          <KnockableVipBollard
+            id="tucson-bollard-fr"
+            position={[TUCSON_DIMS.homeX - 2.38, 0, TUCSON_DIMS.homeZ + 3.05]}
+          />
+          <KnockableVipBollard
+            id="tucson-bollard-rr"
+            position={[TUCSON_DIMS.homeX + 0.58, 0, TUCSON_DIMS.homeZ + 3.45]}
+          />
         </>
       )}
 
@@ -2786,9 +3336,32 @@ export function HyundaiTucsonShowroomAndVehicle({
             <meshPhysicalMaterial {...pearlWhiteProps} />
           </mesh>
 
-          {/* SLEEK THIN PURE-WHITE SUV ROOF CANOPY + Low-Profile Roof Rails + White Shark-Fin + Curved White Spoiler */}
+          {/* SLEEK THIN PURE-WHITE SUV ROOF CANOPY + 4-ROUNDED-CORNER PANORAMIC SUNROOF + Roof Rails */}
           <mesh geometry={geos.roofGeo} castShadow receiveShadow>
             <meshPhysicalMaterial {...pearlWhiteProps} />
+          </mesh>
+          {/* Gloss-black 4-rounded-corner panoramic sunroof perimeter bezel & slim center mullion */}
+          <mesh geometry={geos.sunroofFrameGeo} castShadow receiveShadow>
+            <meshPhysicalMaterial {...glossBlackTrimProps} />
+          </mesh>
+          <mesh geometry={geos.sunroofMullionGeo}>
+            <meshPhysicalMaterial {...glossBlackTrimProps} />
+          </mesh>
+          {/* Ultra-clear lightly tinted curved 4-rounded-corner panoramic sunroof glass (driver clearly visible from above!) */}
+          <mesh geometry={geos.sunroofGlassGeo} renderOrder={4}>
+            <meshPhysicalMaterial
+              color="#c8e4f6"
+              transparent
+              opacity={0.17}
+              roughness={0.07}
+              metalness={0.12}
+              clearcoat={1.0}
+              clearcoatRoughness={0.04}
+              depthWrite={false}
+              side={THREE.DoubleSide}
+              envMap={env}
+              envMapIntensity={0.85}
+            />
           </mesh>
           {([-0.56, 0.56] as const).map((rx) => (
             <mesh key={`roof-rail-${rx}`} geometry={geos.roofRailGeo} position={[rx, 0, 0]} castShadow>
@@ -2802,8 +3375,8 @@ export function HyundaiTucsonShowroomAndVehicle({
           <mesh geometry={geos.spoilerGeo} castShadow receiveShadow>
             <meshPhysicalMaterial {...pearlWhiteProps} />
           </mesh>
-          <mesh position={[0, 1.505, -2.065]} material={lampMats.taillight}>
-            <boxGeometry args={[0.42, 0.020, 0.018]} />
+          <mesh position={[0, 1.513, -1.922]} material={lampMats.taillight}>
+            <boxGeometry args={[0.38, 0.016, 0.014]} />
           </mesh>
 
           {/* THIN CRISP PEARL-WHITE DOOR WINDOW FRAME ARCHES + METALLIC SILVER REAR QUARTER D-PILLAR TRIM (NO BLACK!) */}
@@ -2843,13 +3416,9 @@ export function HyundaiTucsonShowroomAndVehicle({
             </group>
           ))}
 
-          {/* Curved Pearl-White Upper Windshield Header Arch + Subtle Center ADAS Camera Notch */}
-          <mesh position={[0, 1.59, 0.31]} rotation={[-0.22, 0, 0]}>
-            <boxGeometry args={[1.28, 0.062, 0.11]} />
-            <meshPhysicalMaterial {...pearlWhiteProps} />
-          </mesh>
-          <mesh position={[0, 1.535, 0.395]} rotation={[-0.78, 0, 0]}>
-            <boxGeometry args={[0.16, 0.095, 0.018]} />
+          {/* Subtle Center ADAS Camera Sensor tucked flush inside top of windshield (ZERO roof overhang!) */}
+          <mesh position={[0, 1.532, 0.375]} rotation={[-0.78, 0, 0]}>
+            <boxGeometry args={[0.14, 0.085, 0.014]} />
             <meshStandardMaterial {...glossBlackTrimProps} />
           </mesh>
 
@@ -2869,15 +3438,39 @@ export function HyundaiTucsonShowroomAndVehicle({
               side={THREE.DoubleSide}
             />
           </mesh>
-          {/* Twin Sleek Windshield Wipers resting at cowl */}
-          <mesh position={[0.25, 1.092, 0.90]} rotation={[0, 0.08, 0.05]}>
-            <boxGeometry args={[0.52, 0.015, 0.018]} />
-            <meshStandardMaterial color="#121418" roughness={0.62} />
-          </mesh>
-          <mesh position={[-0.28, 1.092, 0.90]} rotation={[0, -0.06, -0.04]}>
-            <boxGeometry args={[0.48, 0.015, 0.018]} />
-            <meshStandardMaterial color="#121418" roughness={0.62} />
-          </mesh>
+          {/* Twin Detailed Grey Windshield Wipers at Windshield Cowl Base */}
+          <group name="tucsonWindshieldWipers">
+            {/* Driver-side grey wiper (pivot + arm + curved rubber blade) */}
+            <group position={[0.04, 1.078, 0.902]}>
+              <mesh rotation={[0.72, 0, 0]}>
+                <cylinderGeometry args={[0.016, 0.020, 0.026, 12]} />
+                <meshStandardMaterial color="#585f6b" roughness={0.48} metalness={0.35} />
+              </mesh>
+              <mesh position={[0.155, 0.022, -0.012]} rotation={[0.08, -0.08, 0.09]}>
+                <boxGeometry args={[0.31, 0.013, 0.014]} />
+                <meshStandardMaterial color="#737b88" roughness={0.40} metalness={0.45} />
+              </mesh>
+              <mesh position={[0.34, 0.036, -0.024]} rotation={[0.12, -0.14, 0.04]}>
+                <boxGeometry args={[0.48, 0.016, 0.018]} />
+                <meshStandardMaterial color="#676f7c" roughness={0.56} metalness={0.22} />
+              </mesh>
+            </group>
+            {/* Passenger-side grey wiper (pivot + arm + curved rubber blade) */}
+            <group position={[-0.50, 1.074, 0.878]}>
+              <mesh rotation={[0.72, 0, 0]}>
+                <cylinderGeometry args={[0.016, 0.020, 0.026, 12]} />
+                <meshStandardMaterial color="#585f6b" roughness={0.48} metalness={0.35} />
+              </mesh>
+              <mesh position={[0.145, 0.020, 0.012]} rotation={[0.08, 0.09, 0.08]}>
+                <boxGeometry args={[0.29, 0.013, 0.014]} />
+                <meshStandardMaterial color="#737b88" roughness={0.40} metalness={0.45} />
+              </mesh>
+              <mesh position={[0.28, 0.030, 0.022]} rotation={[0.10, 0.07, 0.03]}>
+                <boxGeometry args={[0.44, 0.016, 0.018]} />
+                <meshStandardMaterial color="#676f7c" roughness={0.56} metalness={0.22} />
+              </mesh>
+            </group>
+          </group>
 
           {/* EXACT FLUSH CONTOURED LIGHTLY FROSTED SIDE GLASS PANES (100% flush inside curved white arches!) */}
           <mesh geometry={geos.frontSideGlassRightGeo} position={[-0.80, 0, 0]}>
@@ -3001,22 +3594,31 @@ export function HyundaiTucsonShowroomAndVehicle({
             <mesh geometry={geos.driverDoorGeo} castShadow receiveShadow>
               <meshPhysicalMaterial {...pearlWhiteProps} />
             </mesh>
-            {/* Dark Leather Interior Door Card + Brushed Silver Ribbon + Speaker Grille + Armrest */}
-            <mesh position={[-0.035, 0.72, -0.50]}>
-              <boxGeometry args={[0.032, 0.62, 0.94]} />
+            {/* Full Dark Rubber & Grey Leather Inner Driver Door Cladding positioned cleanly inboard of outer white bevel */}
+            <mesh position={[-0.088, 0.76, -0.51]}>
+              <boxGeometry args={[0.048, 0.76, 1.05]} />
+              <meshStandardMaterial {...interiorRubberBlackProps} />
+            </mesh>
+            {/* Soft-Touch Grey Leather Upper Door Bolster + Black Leather Lower Card */}
+            <mesh position={[-0.106, 0.94, -0.51]}>
+              <boxGeometry args={[0.026, 0.30, 0.98]} />
+              <meshStandardMaterial {...interiorMetalGreyProps} />
+            </mesh>
+            <mesh position={[-0.108, 0.62, -0.51]}>
+              <boxGeometry args={[0.028, 0.44, 0.96]} />
               <meshStandardMaterial {...cabinLeatherProps} />
             </mesh>
-            <mesh position={[-0.056, 0.92, -0.50]}>
-              <boxGeometry args={[0.014, 0.026, 0.88]} />
+            <mesh position={[-0.123, 0.91, -0.50]}>
+              <boxGeometry args={[0.012, 0.024, 0.88]} />
               <meshStandardMaterial {...satinSilverProps} />
             </mesh>
-            <mesh position={[-0.065, 0.68, -0.48]}>
-              <boxGeometry args={[0.064, 0.065, 0.62]} />
-              <meshStandardMaterial color="#2a2e38" roughness={0.68} />
+            <mesh position={[-0.132, 0.69, -0.48]}>
+              <boxGeometry args={[0.062, 0.064, 0.62]} />
+              <meshStandardMaterial color="#252932" roughness={0.74} />
             </mesh>
-            <mesh position={[-0.054, 0.52, -0.22]} rotation={[0, 0, Math.PI / 2]}>
-              <cylinderGeometry args={[0.075, 0.075, 0.012, 16]} />
-              <meshStandardMaterial color="#12141a" roughness={0.45} metalness={0.55} />
+            <mesh position={[-0.122, 0.52, -0.22]} rotation={[0, 0, Math.PI / 2]}>
+              <cylinderGeometry args={[0.075, 0.075, 0.014, 16]} />
+              <meshStandardMaterial color="#101218" roughness={0.55} metalness={0.42} />
             </mesh>
             {/* Sculpted Curved Driver Door Handle */}
             <mesh position={[0.092, 0.94, -0.78]} rotation={[Math.PI / 2, 0, 0]}>
@@ -3065,25 +3667,32 @@ export function HyundaiTucsonShowroomAndVehicle({
             <mesh geometry={geos.driverDoorUpperFrameGeo} position={[-0.04, 0, 0]}>
               <meshPhysicalMaterial {...pearlWhiteProps} />
             </mesh>
+            {/* Matte Black Rubber & Dark Grey Leather Inner Driver Window Arch Seal (completely hides outer white frame from inside) */}
+            <mesh
+              geometry={geos.driverDoorUpperFrameGeo}
+              position={[-0.078, -0.006, 0]}
+              scale={[1.15, 0.994, 0.994]}
+            >
+              <meshStandardMaterial {...interiorRubberBlackProps} />
+            </mesh>
           </group>
 
-          {/* --- C. CURVED FLUSH WRAP-AROUND FRONT FASCIA (Contoured Black Diamond Grille, Parametric Wing DRLs & Dual Bi-LED Pods) --- */}
+          {/* --- C. CURVED PROUD WRAP-AROUND FRONT FASCIA (Contoured Black Diamond Grille, Parametric Wing DRLs & Dual Bi-LED Pods) --- */}
           <group ref={frontBumperRef} name="tucsonFrontAssembly">
-            {/* Curved Flush Gloss-Black Front Grille Core Backing hugging the nose contour */}
-            <mesh geometry={geos.frontGrilleBackingGeo} position={[0, 0.785, 2.168]} castShadow>
-              <meshStandardMaterial color="#0b0d11" roughness={0.48} metalness={0.42} />
+            {/* Curved Proud Gloss-Black Front Grille Core Backing standing cleanly outside the white nose */}
+            <mesh geometry={geos.frontGrilleBackingGeo} position={[0, 0.785, 2.196]} castShadow frustumCulled={false}>
+              <meshStandardMaterial color="#0b0d11" roughness={0.44} metalness={0.42} />
             </mesh>
 
-            {/* Continuous Curved Top & Bottom Dark-Gunmetal Grille Surround Moldings */}
-            <mesh geometry={geos.frontGrilleTrimGeo} position={[0, 0.958, 2.176]}>
+            {/* Continuous Curved Top & Bottom Gloss-Black Grille Surround Moldings */}
+            <mesh geometry={geos.frontGrilleTrimGeo} position={[0, 0.962, 2.222]} frustumCulled={false}>
               <meshStandardMaterial {...glossBlackTrimProps} />
             </mesh>
-            <mesh geometry={geos.frontGrilleTrimGeo} position={[0, 0.612, 2.176]}>
+            <mesh geometry={geos.frontGrilleTrimGeo} position={[0, 0.608, 2.222]} frustumCulled={false}>
               <meshStandardMaterial {...glossBlackTrimProps} />
             </mesh>
 
-            {/* CURVED FLUSH HORIZONTAL DIAMOND / RHOMBUS ("HÌNH QUẢ TRÁM NGANG") BLACK FRONT GRILLE
-                Hugging the organic nose curvature closely without protruding off the body shell */}
+            {/* CURVED PROUD HORIZONTAL DIAMOND / RHOMBUS ("HÌNH QUẢ TRÁM NGANG") BLACK FRONT GRILLE */}
             {[
               { y: 0.895, cols: [-0.465, -0.332, -0.199, -0.066, 0.066, 0.199, 0.332, 0.465] },
               { y: 0.828, cols: [-0.40, -0.266, -0.133, 0, 0.133, 0.266, 0.40] },
@@ -3091,17 +3700,18 @@ export function HyundaiTucsonShowroomAndVehicle({
               { y: 0.694, cols: [-0.365, -0.220, -0.074, 0.074, 0.220, 0.365] }
             ].map((row, rowIdx) =>
               row.cols.map((gx, colIdx) => {
-                const arcZ = 2.184 - gx * gx * 0.185;
-                const yaw = -gx * 0.46;
+                const arcZ = 2.236 - gx * gx * 0.085;
+                const yaw = -gx * 0.22;
                 return (
                   <mesh
                     key={`diam-u-${rowIdx}-${colIdx}`}
                     geometry={geos.frontDiamondCellGeo}
                     position={[gx, row.y, arcZ]}
-                    rotation={[0.05, yaw, 0]}
+                    rotation={[0.04, yaw, 0]}
+                    frustumCulled={false}
                   >
                     <meshStandardMaterial
-                      color={rowIdx % 2 === 0 ? '#14171e' : '#1e222b'}
+                      color={rowIdx % 2 === 0 ? '#151922' : '#202530'}
                       roughness={0.22}
                       metalness={0.78}
                       envMap={env}
@@ -3112,111 +3722,111 @@ export function HyundaiTucsonShowroomAndVehicle({
               })
             )}
 
-            {/* Central Sculpted 3D Dark-Satin Slanted Hyundai Oval 'H' Front Grille Emblem (flush on grille) */}
-            <group position={[0, 0.802, 2.198]}>
+            {/* Central Sculpted 3D Dark-Satin Slanted Hyundai Oval 'H' Front Grille Emblem */}
+            <group position={[0, 0.802, 2.252]}>
               <mesh position={[0, 0, -0.008]} scale={[1.38, 0.82, 0.22]}>
                 <cylinderGeometry args={[0.082, 0.082, 0.018, 24]} />
                 <meshStandardMaterial color="#0c0f14" roughness={0.30} metalness={0.55} />
               </mesh>
               <mesh scale={[1.38, 0.82, 0.32]}>
                 <torusGeometry args={[0.084, 0.015, 12, 28]} />
-                <meshStandardMaterial color="#6e7888" roughness={0.18} metalness={0.94} envMap={env} />
+                <meshStandardMaterial color="#8a95a6" roughness={0.18} metalness={0.92} envMap={env} />
               </mesh>
               <mesh position={[-0.034, 0, 0.002]} rotation={[0, 0, -0.32]}>
                 <boxGeometry args={[0.021, 0.114, 0.016]} />
-                <meshStandardMaterial color="#6e7888" roughness={0.18} metalness={0.94} />
+                <meshStandardMaterial color="#8a95a6" roughness={0.18} metalness={0.92} />
               </mesh>
               <mesh position={[0.034, 0, 0.002]} rotation={[0, 0, -0.32]}>
                 <boxGeometry args={[0.021, 0.114, 0.016]} />
-                <meshStandardMaterial color="#6e7888" roughness={0.18} metalness={0.94} />
+                <meshStandardMaterial color="#8a95a6" roughness={0.18} metalness={0.92} />
               </mesh>
               <mesh position={[0, 0.004, 0.002]} rotation={[0, 0, 0.28]}>
                 <boxGeometry args={[0.080, 0.021, 0.016]} />
-                <meshStandardMaterial color="#6e7888" roughness={0.18} metalness={0.94} />
+                <meshStandardMaterial color="#8a95a6" roughness={0.18} metalness={0.92} />
               </mesh>
             </group>
 
-            {/* ACCURATE 2024/2025 FACELIFT HYUNDAI TUCSON PARAMETRIC WING DRLs + RECESSED DUAL BI-LED PROJECTORS */}
+            {/* ACCURATE PROUD 2024/2025 FACELIFT HYUNDAI TUCSON PARAMETRIC WING DRLs + DUAL BI-LED PROJECTORS */}
             {([-1, 1] as const).map((side) => (
               <group key={`front-lights-${side}`}>
-                {/* 1. Sleek Top Swept Eyebrow Parametric Jewel Wing hugging the curved fender corner */}
+                {/* 1. Sleek Top Swept Eyebrow Parametric Jewel Wing protruding cleanly outside the nose */}
                 {[
-                  { x: 0.52, y: 0.896, w: 0.125, h: 0.042 },
-                  { x: 0.645, y: 0.908, w: 0.118, h: 0.038 },
-                  { x: 0.755, y: 0.920, w: 0.102, h: 0.032 }
+                  { x: 0.52, y: 0.896, w: 0.128, h: 0.044 },
+                  { x: 0.645, y: 0.908, w: 0.122, h: 0.040 },
+                  { x: 0.755, y: 0.920, w: 0.106, h: 0.034 }
                 ].map((c, ci) => {
                   const cx = side * c.x;
-                  const cz = 2.182 - cx * cx * 0.215;
-                  const cellYaw = -cx * 0.58;
+                  const cz = 2.226 - cx * cx * 0.095;
+                  const cellYaw = -cx * 0.28;
                   return (
                     <group key={`top-wing-${ci}`} position={[cx, c.y, cz]} rotation={[0.04, cellYaw, side * 0.07]}>
-                      <mesh>
-                        <boxGeometry args={[c.w + 0.014, c.h + 0.012, 0.018]} />
+                      <mesh frustumCulled={false}>
+                        <boxGeometry args={[c.w + 0.018, c.h + 0.014, 0.046]} />
                         <meshStandardMaterial {...glossBlackTrimProps} />
                       </mesh>
-                      <mesh position={[0, 0, 0.009]} material={lampMats.drl}>
-                        <boxGeometry args={[c.w, c.h * 0.72, 0.010]} />
+                      <mesh position={[0, 0, 0.024]} material={lampMats.drl} frustumCulled={false}>
+                        <boxGeometry args={[c.w, c.h * 0.76, 0.014]} />
                       </mesh>
                     </group>
                   );
                 })}
 
-                {/* 2. Three Cascading Tapered Parametric Wing LED Jewels seamlessly curving with the grille */}
+                {/* 2. Three Cascading Tapered Parametric Wing LED Jewels seamlessly protruding with the grille */}
                 {[
-                  { x: 0.59, y: 0.828, w: 0.168, h: 0.044 },
-                  { x: 0.56, y: 0.761, w: 0.152, h: 0.042 },
-                  { x: 0.525, y: 0.695, w: 0.128, h: 0.038 }
+                  { x: 0.59, y: 0.828, w: 0.170, h: 0.046 },
+                  { x: 0.56, y: 0.761, w: 0.154, h: 0.044 },
+                  { x: 0.525, y: 0.695, w: 0.132, h: 0.040 }
                 ].map((tier, ti) => {
                   const sx = side * tier.x;
-                  const sz = 2.182 - sx * sx * 0.205;
-                  const yaw = -sx * 0.52;
+                  const sz = 2.228 - sx * sx * 0.092;
+                  const yaw = -sx * 0.26;
                   return (
                     <group key={`wing-tier-${ti}`} position={[sx, tier.y, sz]} rotation={[0.04, yaw, side * 0.04]}>
-                      <mesh>
-                        <boxGeometry args={[tier.w + 0.016, tier.h + 0.012, 0.018]} />
+                      <mesh frustumCulled={false}>
+                        <boxGeometry args={[tier.w + 0.018, tier.h + 0.014, 0.046]} />
                         <meshStandardMaterial {...glossBlackTrimProps} />
                       </mesh>
-                      <mesh position={[0, 0, 0.008]} material={lampMats.drl}>
-                        <boxGeometry args={[tier.w, tier.h * 0.72, 0.010]} />
+                      <mesh position={[0, 0, 0.024]} material={lampMats.drl} frustumCulled={false}>
+                        <boxGeometry args={[tier.w, tier.h * 0.76, 0.014]} />
                       </mesh>
-                      <mesh position={[0, 0, 0.014]}>
-                        <boxGeometry args={[0.011, tier.h, 0.006]} />
+                      <mesh position={[0, 0, 0.032]} frustumCulled={false}>
+                        <boxGeometry args={[0.012, tier.h, 0.006]} />
                         <meshStandardMaterial {...darkChromeProps} />
                       </mesh>
                     </group>
                   );
                 })}
 
-                {/* 3. Sculpted Flush Gunmetal Air-Curtain Cheek Garnish & Stacked Dual Bi-LED Projectors */}
-                <group position={[side * 0.645, 0.545, 2.125]} rotation={[0, side * -0.34, 0]}>
-                  <mesh castShadow>
-                    <boxGeometry args={[0.23, 0.255, 0.068]} />
+                {/* 3. Sculpted Proud Gunmetal Air-Curtain Cheek Garnish & Stacked Dual Bi-LED Projectors */}
+                <group position={[side * 0.655, 0.545, 2.178]} rotation={[0, side * -0.22, 0]}>
+                  <mesh castShadow frustumCulled={false}>
+                    <boxGeometry args={[0.236, 0.260, 0.106]} />
                     <meshStandardMaterial {...glossBlackTrimProps} />
                   </mesh>
-                  <mesh position={[side * 0.06, -0.112, 0.034]} rotation={[0, 0, side * 0.48]}>
-                    <boxGeometry args={[0.27, 0.058, 0.028]} />
+                  <mesh position={[side * 0.06, -0.112, 0.048]} rotation={[0, 0, side * 0.48]}>
+                    <boxGeometry args={[0.27, 0.058, 0.032]} />
                     <meshStandardMaterial color="#3c424d" roughness={0.28} metalness={0.78} envMap={env} />
                   </mesh>
-                  <mesh position={[side * 0.120, 0.015, 0.030]} rotation={[0, 0, side * -0.18]}>
-                    <boxGeometry args={[0.040, 0.23, 0.024]} />
+                  <mesh position={[side * 0.120, 0.015, 0.044]} rotation={[0, 0, side * -0.18]}>
+                    <boxGeometry args={[0.040, 0.23, 0.028]} />
                     <meshStandardMaterial color="#3c424d" roughness={0.28} metalness={0.78} envMap={env} />
                   </mesh>
                   {([0.052, -0.044] as const).map((py, pIdx) => (
-                    <group key={`proj-${pIdx}`} position={[0, py, 0.040]}>
-                      <mesh>
-                        <boxGeometry args={[0.142, 0.070, 0.014]} />
+                    <group key={`proj-${pIdx}`} position={[0, py, 0.056]}>
+                      <mesh frustumCulled={false}>
+                        <boxGeometry args={[0.146, 0.072, 0.016]} />
                         <meshStandardMaterial {...satinSilverProps} />
                       </mesh>
-                      <mesh position={[0, 0, 0.008]} material={lampMats.headlight}>
-                        <boxGeometry args={[0.122, 0.052, 0.012]} />
+                      <mesh position={[0, 0, 0.009]} material={lampMats.headlight} frustumCulled={false}>
+                        <boxGeometry args={[0.126, 0.054, 0.014]} />
                       </mesh>
-                      <mesh position={[0, 0, 0.014]} rotation={[Math.PI / 2, 0, 0]} material={lampMats.headlight}>
-                        <cylinderGeometry args={[0.024, 0.026, 0.014, 16]} />
+                      <mesh position={[0, 0, 0.016]} rotation={[Math.PI / 2, 0, 0]} material={lampMats.headlight} frustumCulled={false}>
+                        <cylinderGeometry args={[0.025, 0.027, 0.016, 16]} />
                       </mesh>
                     </group>
                   ))}
-                  <mesh position={[0, 0.004, 0.056]}>
-                    <planeGeometry args={[0.182, 0.205]} />
+                  <mesh position={[0, 0.004, 0.075]}>
+                    <planeGeometry args={[0.186, 0.210]} />
                     <meshPhysicalMaterial
                       color="#eef6ff"
                       transparent
@@ -3233,7 +3843,7 @@ export function HyundaiTucsonShowroomAndVehicle({
             {/* Dynamic Front Headlight Illumination Light (always bright whenever engine is running) */}
             <pointLight
               ref={frontPointLightRef}
-              position={[0, 0.78, 2.95]}
+              position={[0, 0.78, 3.00]}
               color="#eef6ff"
               intensity={0}
               distance={9.5}
@@ -3241,12 +3851,12 @@ export function HyundaiTucsonShowroomAndVehicle({
             />
 
             {/* 2 Long, Soft, Airily Translucent Funnel Headlight Cones:
-                rotation.x = -PI/2 + 0.025 puts narrow bright radiusTop (0.095) AT THE HEADLIGHT LENS (z=2.16)
+                rotation.x = -PI/2 + 0.025 puts narrow bright radiusTop (0.095) AT THE HEADLIGHT LENS (z=2.24)
                 and expands wide soft radiusBottom (1.42) FORWARD along +Z! */}
             <group ref={headBeamGroupRef} visible={false}>
               <mesh
                 ref={leftBeamMeshRef}
-                position={[0.64, 0.42, 6.56]}
+                position={[0.655, 0.42, 6.64]}
                 rotation={[-Math.PI / 2 + 0.025, 0, 0]}
               >
                 <cylinderGeometry args={[0.095, 1.44, 1, 24, 1, true]} />
@@ -3263,7 +3873,7 @@ export function HyundaiTucsonShowroomAndVehicle({
               </mesh>
               <mesh
                 ref={rightBeamMeshRef}
-                position={[-0.64, 0.42, 6.56]}
+                position={[-0.655, 0.42, 6.64]}
                 rotation={[-Math.PI / 2 + 0.025, 0, 0]}
               >
                 <cylinderGeometry args={[0.095, 1.44, 1, 24, 1, true]} />
@@ -3280,45 +3890,43 @@ export function HyundaiTucsonShowroomAndVehicle({
               </mesh>
             </group>
 
-            {/* Flush Lower Trapezoidal Black Air Intake + Horizontal Slats + ADAS Radar + Upturned Silver Skid Plate */}
-            <mesh position={[0, 0.415, 2.135]} castShadow>
-              <boxGeometry args={[1.42, 0.21, 0.085]} />
+            {/* Curved Rounded Lower Black Air Intake + 3 Contour-Hugging Horizontal Slats + ADAS Radar + Silver Skid Plate */}
+            <mesh geometry={geos.frontLowerIntakeGeo} position={[0, 0.415, 2.182]} castShadow>
               <meshStandardMaterial color="#0e1014" roughness={0.62} metalness={0.22} />
             </mesh>
-            {([0.465, 0.415, 0.365] as const).map((sy, si) => (
-              <mesh key={`low-slat-${si}`} position={[0, sy, 2.182]}>
-                <boxGeometry args={[1.16, 0.014, 0.016]} />
-                <meshStandardMaterial color="#1d212a" roughness={0.34} metalness={0.62} />
+            {([0.464, 0.415, 0.366] as const).map((sy, si) => (
+              <mesh key={`low-slat-${si}`} geometry={geos.frontBumperSlatGeo} position={[0, sy, 2.226]}>
+                <meshStandardMaterial color="#202530" roughness={0.34} metalness={0.62} />
               </mesh>
             ))}
-            <mesh position={[0.31, 0.41, 2.192]}>
-              <boxGeometry args={[0.16, 0.11, 0.014]} />
+            <mesh position={[0.29, 0.415, 2.225]} rotation={[0, -0.09, 0]}>
+              <boxGeometry args={[0.15, 0.10, 0.014]} />
               <meshStandardMaterial {...glossBlackTrimProps} />
             </mesh>
-            <mesh geometry={geos.frontSkidGeo} position={[0, 0.30, 2.172]} castShadow>
+            <mesh geometry={geos.frontSkidGeo} position={[0, 0.30, 2.202]} castShadow>
               <meshStandardMaterial {...satinSilverProps} />
             </mesh>
-            <mesh position={[0, 0.545, 2.205]}>
+            <mesh position={[0, 0.545, 2.238]}>
               <planeGeometry args={[0.42, 0.12]} />
               <meshStandardMaterial map={plateTex} roughness={0.32} />
             </mesh>
 
             {/* Localized Front Crumple/Dent Decals */}
-            <mesh ref={dentFLRef} visible={false} position={[0.64, 0.72, 2.26]} rotation={[0, 0.36, 0]}>
+            <mesh ref={dentFLRef} visible={false} position={[0.64, 0.72, 2.30]} rotation={[0, 0.32, 0]}>
               <planeGeometry args={[0.48, 0.42]} />
               <meshStandardMaterial map={dentTex} transparent depthWrite={false} roughness={0.85} />
             </mesh>
-            <mesh ref={dentFCRef} visible={false} position={[0, 0.74, 2.34]}>
+            <mesh ref={dentFCRef} visible={false} position={[0, 0.74, 2.36]}>
               <planeGeometry args={[0.62, 0.40]} />
               <meshStandardMaterial map={dentTex} transparent depthWrite={false} roughness={0.85} />
             </mesh>
-            <mesh ref={dentFRRef} visible={false} position={[-0.64, 0.72, 2.26]} rotation={[0, -0.36, 0]}>
+            <mesh ref={dentFRRef} visible={false} position={[-0.64, 0.72, 2.30]} rotation={[0, -0.32, 0]}>
               <planeGeometry args={[0.48, 0.42]} />
               <meshStandardMaterial map={dentTex} transparent depthWrite={false} roughness={0.85} />
             </mesh>
           </group>
 
-          {/* --- D. CURVED WRAP-AROUND REAR FASCIA (Full-Width Ruby LED Bar + Accurate Twin Separated Sculpted Fangs) --- */}
+          {/* --- D. CURVED PROUD WRAP-AROUND REAR FASCIA (Full-Width Ruby LED Bar + Accurate Twin Separated Sculpted Fangs) --- */}
           <group ref={rearBumperRef} name="tucsonRearAssembly">
             {/* Curved Tapered Lightly Smoked Rear Tailgate Glass (fits flush inside curved white D-pillars!) */}
             <mesh geometry={geos.rearGlassGeo}>
@@ -3337,7 +3945,7 @@ export function HyundaiTucsonShowroomAndVehicle({
               />
             </mesh>
             {/* Silver 3D Hyundai Oval H Emblem embedded cleanly in lower rear glass */}
-            <group position={[0, 1.155, -2.118]} rotation={[0.42, Math.PI, 0]}>
+            <group position={[0, 1.155, -2.126]} rotation={[0.42, Math.PI, 0]}>
               <mesh scale={[1.38, 0.82, 0.35]}>
                 <torusGeometry args={[0.070, 0.013, 12, 24]} />
                 <meshStandardMaterial {...satinSilverProps} />
@@ -3356,67 +3964,93 @@ export function HyundaiTucsonShowroomAndVehicle({
               </mesh>
             </group>
 
-            {/* ONE SEAMLESS CONTINUOUS CURVED FULL-WIDTH HORIZONTAL RUBY-RED LED LIGHT BAR (flush with tailgate!) */}
-            <mesh geometry={geos.rearLightBarHousingGeo} position={[0, 1.044, -2.154]}>
+            {/* ONE SEAMLESS CONTINUOUS CURVED ROUNDED FULL-WIDTH RUBY-RED LED LIGHT BAR hugging rear curve */}
+            <mesh geometry={geos.rearLightBarHousingGeo} position={[0, 1.044, -2.186]} frustumCulled={false}>
               <meshStandardMaterial {...glossBlackTrimProps} />
             </mesh>
-            <mesh geometry={geos.rearLightBarLensGeo} position={[0, 1.044, -2.163]} material={lampMats.taillight} />
+            <mesh
+              geometry={geos.rearLightBarLensGeo}
+              position={[0, 1.044, -2.214]}
+              material={lampMats.taillight}
+              frustumCulled={false}
+            />
 
-            {/* FLUSH HYUNDAI TUCSON TWIN SEPARATED TRIANGULAR FANG CLUSTERS SEAMLESSLY CONNECTED TO THE LIGHT BAR */}
+            {/* CONTOUR-HUGGING HYUNDAI TUCSON TWIN ROUNDED FANG CLUSTERS SEAMLESSLY WRAPPING REAR TAILGATE */}
             {([-1, 1] as const).map((side) => (
               <group key={`rear-fangs-${side}`}>
-                {/* Wraparound smoked side red LED marker blade onto curved rear haunch */}
+                {/* Wraparound smoked side red LED marker blade hugging curved rear haunch */}
                 <mesh
                   position={[side * 0.858, 1.032, -2.01]}
-                  rotation={[0, side * Math.PI / 2 - side * 0.14, 0]}
+                  rotation={[0, side * Math.PI / 2 - side * 0.18, 0]}
                   material={lampMats.taillight}
+                  frustumCulled={false}
                 >
-                  <boxGeometry args={[0.23, 0.026, 0.012]} />
+                  <boxGeometry args={[0.22, 0.026, 0.014]} />
                 </mesh>
 
-                {/* 1. OUTER SWEPT TRIANGULAR FANG WING (flush with curved tailgate shell) */}
+                {/* 1. OUTER SWEPT ROUNDED FANG WING tucked cleanly along rear curvature */}
                 <group
-                  position={[side * 0.745, 0.940, -2.104]}
+                  position={[side * 0.725, 0.942, -2.148]}
                   rotation={[0, side * 0.24, 0]}
                   scale={[side, 1, 1]}
                 >
-                  <mesh geometry={geos.outerRearFangGeo}>
+                  <mesh geometry={geos.outerRearFangGeo} frustumCulled={false}>
                     <meshPhysicalMaterial {...glossBlackTrimProps} />
                   </mesh>
                   {[
-                    [0.052, 0.145, 0.025],
-                    [0.008, 0.122, 0.005],
-                    [-0.034, 0.092, -0.016],
-                    [-0.072, 0.058, -0.036]
+                    [0.050, 0.135, 0.024],
+                    [0.008, 0.114, 0.005],
+                    [-0.032, 0.086, -0.014],
+                    [-0.068, 0.054, -0.034]
                   ].map(([ly, lw, lx], li) => (
-                    <mesh key={`ofang-led-${li}`} position={[lx, ly, -0.009]} material={lampMats.taillight}>
-                      <boxGeometry args={[lw, 0.016, 0.008]} />
+                    <mesh
+                      key={`ofang-led-${li}`}
+                      position={[lx, ly, -0.022]}
+                      material={lampMats.taillight}
+                      frustumCulled={false}
+                    >
+                      <boxGeometry args={[lw, 0.016, 0.010]} />
                     </mesh>
                   ))}
-                  <mesh position={[0.022, -0.014, -0.010]} rotation={[0, 0, -0.52]} material={lampMats.taillight}>
-                    <boxGeometry args={[0.018, 0.215, 0.008]} />
+                  <mesh
+                    position={[0.020, -0.012, -0.023]}
+                    rotation={[0, 0, -0.52]}
+                    material={lampMats.taillight}
+                    frustumCulled={false}
+                  >
+                    <boxGeometry args={[0.018, 0.205, 0.010]} />
                   </mesh>
                 </group>
 
-                {/* 2. INNER SHARP TRIANGULAR FANG CLAW (flush with tailgate shell) */}
+                {/* 2. INNER ROUNDED FANG CLAW hugging tailgate curve */}
                 <group
-                  position={[side * 0.510, 0.942, -2.138]}
+                  position={[side * 0.495, 0.944, -2.176]}
                   rotation={[0, side * 0.14, 0]}
                   scale={[side, 1, 1]}
                 >
-                  <mesh geometry={geos.innerRearFangGeo}>
+                  <mesh geometry={geos.innerRearFangGeo} frustumCulled={false}>
                     <meshPhysicalMaterial {...glossBlackTrimProps} />
                   </mesh>
-                  <mesh position={[0.016, -0.010, -0.009]} rotation={[0, 0, -0.50]} material={lampMats.taillight}>
-                    <boxGeometry args={[0.020, 0.205, 0.008]} />
+                  <mesh
+                    position={[0.014, -0.010, -0.022]}
+                    rotation={[0, 0, -0.50]}
+                    material={lampMats.taillight}
+                    frustumCulled={false}
+                  >
+                    <boxGeometry args={[0.019, 0.195, 0.010]} />
                   </mesh>
                   {[
-                    [0.048, 0.088, 0.014],
-                    [0.004, 0.072, -0.006],
-                    [-0.038, 0.054, -0.026]
+                    [0.046, 0.082, 0.013],
+                    [0.004, 0.068, -0.006],
+                    [-0.036, 0.050, -0.024]
                   ].map(([ly, lw, lx], li) => (
-                    <mesh key={`ifang-led-${li}`} position={[lx, ly, -0.008]} material={lampMats.taillight}>
-                      <boxGeometry args={[lw, 0.014, 0.008]} />
+                    <mesh
+                      key={`ifang-led-${li}`}
+                      position={[lx, ly, -0.021]}
+                      material={lampMats.taillight}
+                      frustumCulled={false}
+                    >
+                      <boxGeometry args={[lw, 0.014, 0.010]} />
                     </mesh>
                   ))}
                 </group>
@@ -3425,89 +4059,237 @@ export function HyundaiTucsonShowroomAndVehicle({
 
             <pointLight
               ref={rearPointLightRef}
-              position={[0, 0.95, -2.80]}
+              position={[0, 0.95, -2.85]}
               color="#ff2030"
               intensity={0}
               distance={6.5}
               decay={1.8}
             />
 
-            {/* Flush License Plate Bay, TUCSON Plate & Left Chrome 'Tucson' Badge */}
-            <mesh position={[0, 0.85, -2.164]}>
-              <boxGeometry args={[0.56, 0.18, 0.018]} />
+            {/* Proud License Plate Bay, TUCSON Plate & Left Chrome 'Tucson' Badge */}
+            <mesh position={[0, 0.85, -2.186]}>
+              <boxGeometry args={[0.56, 0.18, 0.020]} />
               <meshStandardMaterial color="#e4e8ef" roughness={0.34} />
             </mesh>
-            <mesh position={[0, 0.84, -2.178]} rotation={[0, Math.PI, 0]}>
+            <mesh position={[0, 0.84, -2.200]} rotation={[0, Math.PI, 0]}>
               <planeGeometry args={[0.42, 0.12]} />
               <meshStandardMaterial map={plateTex} roughness={0.32} />
             </mesh>
-            <mesh position={[0.54, 0.725, -2.164]} rotation={[0, Math.PI + 0.14, 0]}>
+            <mesh position={[0.52, 0.725, -2.174]} rotation={[0, Math.PI + 0.12, 0]}>
               <planeGeometry args={[0.28, 0.072]} />
               <meshStandardMaterial map={badgeTex ?? undefined} color="#ffffff" roughness={0.26} metalness={0.25} />
             </mesh>
 
-            {/* Flush Matte-Black Rear Bumper + Parking Sensors + Wide Arched Satin-Silver Rear Diffuser */}
-            <mesh position={[0, 0.45, -2.145]} castShadow>
-              <boxGeometry args={[1.58, 0.28, 0.11]} />
+            {/* Smooth Curved Contour-Hugging Matte-Black Rear Bumper + Parking Sensors + Curved Satin-Silver Diffuser */}
+            <mesh geometry={geos.rearBumperGeo} position={[0, 0.45, -2.164]} castShadow>
               <meshStandardMaterial {...claddingBlackProps} />
             </mesh>
             {([-0.50, -0.18, 0.18, 0.50] as const).map((px) => (
-              <mesh key={`rsensor-${px}`} position={[px, 0.52, -2.202]} rotation={[Math.PI / 2, 0, 0]}>
-                <cylinderGeometry args={[0.011, 0.011, 0.008, 10]} />
+              <mesh
+                key={`rsensor-${px}`}
+                position={[px, 0.52, -2.222 + px * px * 0.096]}
+                rotation={[Math.PI / 2, 0, 0]}
+              >
+                <cylinderGeometry args={[0.011, 0.011, 0.010, 10]} />
                 <meshStandardMaterial color="#0d1015" roughness={0.4} />
               </mesh>
             ))}
-            <mesh position={[0, 0.355, -2.186]}>
-              <boxGeometry args={[1.38, 0.135, 0.070]} />
+            <mesh geometry={geos.rearDiffuserGeo} position={[0, 0.355, -2.202]}>
               <meshStandardMaterial {...satinSilverProps} />
             </mesh>
             {([-1, 1] as const).map((side) => (
               <mesh
                 key={`rdiff-wing-${side}`}
-                position={[side * 0.71, 0.385, -2.172]}
-                rotation={[0, side * 0.22, side * -0.45]}
+                geometry={geos.rearDiffuserWingGeo}
+                position={[side * 0.67, 0.382, -2.154]}
+                rotation={[0, side * 0.24, side * -0.38]}
               >
-                <boxGeometry args={[0.16, 0.11, 0.062]} />
                 <meshStandardMaterial {...satinSilverProps} />
               </mesh>
             ))}
-            {([-0.68, 0.68] as const).map((rx) => (
-              <group key={`rev-lamp-${rx}`} position={[rx, 0.445, -2.198]} rotation={[0, rx > 0 ? 0.18 : -0.18, 0]}>
-                <mesh position={[0, 0.022, 0]}>
-                  <boxGeometry args={[0.20, 0.026, 0.014]} />
-                  <meshStandardMaterial color="#c41822" emissive="#900c14" emissiveIntensity={0.48} roughness={0.20} />
+            {([-0.64, 0.64] as const).map((rx) => (
+              <group
+                key={`rev-lamp-${rx}`}
+                position={[rx, 0.445, -2.182]}
+                rotation={[0, rx > 0 ? 0.22 : -0.22, 0]}
+              >
+                <mesh geometry={geos.rearReflectorGeo} position={[0, 0.022, 0]} frustumCulled={false}>
+                  <meshStandardMaterial color="#d41a24" emissive="#a81018" emissiveIntensity={0.62} roughness={0.20} />
                 </mesh>
-                <mesh position={[0, -0.012, 0]} material={lampMats.reverse}>
-                  <boxGeometry args={[0.18, 0.032, 0.014]} />
-                </mesh>
+                <mesh geometry={geos.rearReverseLampGeo} position={[0, -0.014, 0]} material={lampMats.reverse} frustumCulled={false} />
               </group>
             ))}
 
             {/* Localized Rear Crumple/Dent Decals */}
-            <mesh ref={dentRLRef} visible={false} position={[0.64, 0.72, -2.24]} rotation={[0, Math.PI - 0.32, 0]}>
+            <mesh ref={dentRLRef} visible={false} position={[0.64, 0.72, -2.28]} rotation={[0, Math.PI - 0.28, 0]}>
               <planeGeometry args={[0.48, 0.42]} />
               <meshStandardMaterial map={dentTex} transparent depthWrite={false} roughness={0.85} />
             </mesh>
-            <mesh ref={dentRCRef} visible={false} position={[0, 0.74, -2.29]} rotation={[0, Math.PI, 0]}>
+            <mesh ref={dentRCRef} visible={false} position={[0, 0.74, -2.33]} rotation={[0, Math.PI, 0]}>
               <planeGeometry args={[0.62, 0.40]} />
               <meshStandardMaterial map={dentTex} transparent depthWrite={false} roughness={0.85} />
             </mesh>
-            <mesh ref={dentRRRef} visible={false} position={[-0.64, 0.72, -2.24]} rotation={[0, Math.PI + 0.32, 0]}>
+            <mesh ref={dentRRRef} visible={false} position={[-0.64, 0.72, -2.28]} rotation={[0, Math.PI + 0.28, 0]}>
               <planeGeometry args={[0.48, 0.42]} />
               <meshStandardMaterial map={dentTex} transparent depthWrite={false} roughness={0.85} />
             </mesh>
           </group>
 
-          {/* --- E. ULTRA-DETAILED INTERIOR CABIN --- */}
+          {/* --- E. ULTRA-DETAILED DARK GREY & BLACK LEATHER/RUBBER INTERIOR CABIN (ZERO WHITE PLASTIC VISIBLE!) --- */}
           <group name="tucsonInteriorCabin">
-            <mesh position={[0, 0.41, -0.18]} receiveShadow>
-              <boxGeometry args={[1.54, 0.05, 2.05]} />
-              <meshStandardMaterial color="#15171c" roughness={0.92} />
+            {/* Full-width matte black rubber/carpet floor + dark leather door sill plates sealing lowerBodyGeo */}
+            <mesh position={[0, 0.425, -0.52]} receiveShadow>
+              <boxGeometry args={[1.50, 0.06, 2.98]} />
+              <meshStandardMaterial {...interiorRubberBlackProps} />
             </mesh>
-            <mesh position={[0, 1.56, -0.58]}>
-              <boxGeometry args={[1.30, 0.025, 1.82]} />
-              <meshStandardMaterial color="#d8dde4" roughness={0.86} />
+            {([-0.728, 0.728] as const).map((sx) => (
+              <mesh key={`inner-sill-${sx}`} position={[sx, 0.455, -0.45]}>
+                <boxGeometry args={[0.065, 0.048, 2.86]} />
+                <meshStandardMaterial {...interiorRubberBlackProps} />
+              </mesh>
+            ))}
+
+            {/* Contoured Curved Charcoal-Grey Leather Headliner WITH Matching 4-Rounded-Corner Sunroof Opening */}
+            <mesh geometry={geos.roofHeadlinerGeo}>
+              <meshStandardMaterial {...interiorMetalGreyProps} />
             </mesh>
+            {/* Front windshield header & rear hatch upper header trim in dark grey leather & black rubber */}
+            <mesh position={[0, 1.535, 0.36]} rotation={[-0.24, 0, 0]}>
+              <boxGeometry args={[1.32, 0.062, 0.16]} />
+              <meshStandardMaterial {...interiorMetalGreyProps} />
+            </mesh>
+            <mesh position={[0, 1.495, -1.68]} rotation={[0.20, 0, 0]}>
+              <boxGeometry args={[1.30, 0.072, 0.28]} />
+              <meshStandardMaterial {...interiorMetalGreyProps} />
+            </mesh>
+
+            {/* Full Inboard Two-Tone Dark Grey Leather & Black Rubber Side Cabin Walls (cleanly inboard of outer white bevels at ±0.747!) */}
+            {/* Right passenger full continuous side wall + lower black rubber kick panel + upper window sill */}
+            <mesh position={[-0.720, 0.77, -0.54]}>
+              <boxGeometry args={[0.048, 0.76, 2.96]} />
+              <meshStandardMaterial {...interiorMetalGreyProps} />
+            </mesh>
+            <mesh position={[-0.704, 0.60, -0.54]}>
+              <boxGeometry args={[0.024, 0.40, 2.92]} />
+              <meshStandardMaterial {...cabinLeatherProps} />
+            </mesh>
+            <mesh position={[-0.715, 1.135, -0.54]}>
+              <boxGeometry args={[0.068, 0.052, 2.94]} />
+              <meshStandardMaterial {...interiorRubberBlackProps} />
+            </mesh>
+
+            {/* Left side rear door & cargo quarter wall (behind driver door opening z <= -0.40) + front kick panel (z >= 0.60) */}
+            <mesh position={[0.720, 0.77, -1.21]}>
+              <boxGeometry args={[0.048, 0.76, 1.62]} />
+              <meshStandardMaterial {...interiorMetalGreyProps} />
+            </mesh>
+            <mesh position={[0.704, 0.60, -1.21]}>
+              <boxGeometry args={[0.024, 0.40, 1.58]} />
+              <meshStandardMaterial {...cabinLeatherProps} />
+            </mesh>
+            <mesh position={[0.715, 1.135, -1.21]}>
+              <boxGeometry args={[0.068, 0.052, 1.62]} />
+              <meshStandardMaterial {...interiorRubberBlackProps} />
+            </mesh>
+            {/* Left front footwell kick wall in front of driver door hinge */}
+            <mesh position={[0.720, 0.76, 0.78]}>
+              <boxGeometry args={[0.052, 0.74, 0.38]} />
+              <meshStandardMaterial {...interiorRubberBlackProps} />
+            </mesh>
+            {/* Right passenger inner dark leather armrest trim */}
+            <mesh position={[-0.684, 0.69, 0.08]}>
+              <boxGeometry args={[0.054, 0.064, 0.68]} />
+              <meshStandardMaterial {...cabinLeatherProps} />
+            </mesh>
+            {/* Rear side wheel-arch bolsters & cargo bay side trim in matte black rubber/leather */}
+            {([-1, 1] as const).map((side) => (
+              <mesh key={`rear-arch-trim-${side}`} position={[side * 0.655, 0.62, -1.52]}>
+                <boxGeometry args={[0.14, 0.34, 0.78]} />
+                <meshStandardMaterial {...interiorRubberBlackProps} />
+              </mesh>
+            ))}
+
+            {/* Full Matte Black Rubber & Dark Grey Leather Inner Firewall Bulkhead + Rear Tailgate Wall & Cargo Deck */}
+            <mesh position={[0, 0.78, 0.84]}>
+              <boxGeometry args={[1.50, 0.78, 0.075]} />
+              <meshStandardMaterial {...interiorRubberBlackProps} />
+            </mesh>
+            <mesh position={[0, 1.07, 0.84]}>
+              <boxGeometry args={[1.48, 0.14, 0.14]} />
+              <meshStandardMaterial {...cabinLeatherProps} />
+            </mesh>
+            <mesh position={[0, 0.78, -1.94]}>
+              <boxGeometry args={[1.48, 0.74, 0.075]} />
+              <meshStandardMaterial {...interiorRubberBlackProps} />
+            </mesh>
+            <mesh position={[0, 0.99, -1.915]}>
+              <boxGeometry args={[1.44, 0.24, 0.032]} />
+              <meshStandardMaterial {...interiorMetalGreyProps} />
+            </mesh>
+            <mesh position={[0, 0.465, -1.56]}>
+              <boxGeometry args={[1.46, 0.065, 0.86]} />
+              <meshStandardMaterial {...interiorRubberBlackProps} />
+            </mesh>
+
+            {/* Inboard Matte Black Rubber Window Arch Linings & Pillar Weatherstrips (100% hides white DLO/B-pillars from inside!) */}
+            <mesh
+              geometry={geos.whiteDloArchLeftGeo}
+              position={[0.742, -0.008, 0]}
+              scale={[1.08, 0.992, 0.994]}
+            >
+              <meshStandardMaterial {...interiorRubberBlackProps} />
+            </mesh>
+            <mesh
+              geometry={geos.whiteDloArchRightGeo}
+              position={[-0.742, -0.008, 0]}
+              scale={[1.08, 0.992, 0.994]}
+            >
+              <meshStandardMaterial {...interiorRubberBlackProps} />
+            </mesh>
+            <mesh geometry={geos.bPillarLeftGeo} position={[0.748, 0, 0]} scale={[1.2, 1.0, 1.08]}>
+              <meshStandardMaterial {...interiorRubberBlackProps} />
+            </mesh>
+            <mesh geometry={geos.bPillarRightGeo} position={[-0.748, 0, 0]} scale={[1.2, 1.0, 1.08]}>
+              <meshStandardMaterial {...interiorRubberBlackProps} />
+            </mesh>
+            <mesh geometry={geos.cPillarLeftGeo} position={[0.748, 0, 0]} scale={[1.2, 1.0, 1.08]}>
+              <meshStandardMaterial {...interiorRubberBlackProps} />
+            </mesh>
+            <mesh geometry={geos.cPillarRightGeo} position={[-0.748, 0, 0]} scale={[1.2, 1.0, 1.08]}>
+              <meshStandardMaterial {...interiorRubberBlackProps} />
+            </mesh>
+
+            {/* Thick Sculpted Charcoal-Grey Leather Inner A/B/C/D Pillar Trim Sleeves & Upper Cant Rails */}
+            {([-1, 1] as const).map((side) => (
+              <group key={`inner-pillars-${side}`}>
+                {/* Inner A-pillar */}
+                <mesh position={[side * 0.675, 1.32, 0.56]} rotation={[-0.84, 0, side * 0.16]}>
+                  <boxGeometry args={[0.068, 0.78, 0.082]} />
+                  <meshStandardMaterial {...interiorMetalGreyProps} />
+                </mesh>
+                {/* Inner B-pillar */}
+                <mesh position={[side * 0.720, 1.32, -0.40]} rotation={[0, 0, side * 0.14]}>
+                  <boxGeometry args={[0.062, 0.58, 0.092]} />
+                  <meshStandardMaterial {...interiorMetalGreyProps} />
+                </mesh>
+                {/* Inner C-pillar */}
+                <mesh position={[side * 0.712, 1.33, -1.24]} rotation={[0.38, 0, side * 0.15]}>
+                  <boxGeometry args={[0.064, 0.50, 0.088]} />
+                  <meshStandardMaterial {...interiorMetalGreyProps} />
+                </mesh>
+                {/* Inner D-pillar */}
+                <mesh position={[side * 0.668, 1.32, -1.78]} rotation={[0.66, 0, side * 0.18]}>
+                  <boxGeometry args={[0.078, 0.56, 0.16]} />
+                  <meshStandardMaterial {...interiorMetalGreyProps} />
+                </mesh>
+                {/* Inner upper roof side cant rail */}
+                <mesh position={[side * 0.642, 1.540, -0.68]}>
+                  <boxGeometry args={[0.082, 0.062, 2.08]} />
+                  <meshStandardMaterial {...interiorMetalGreyProps} />
+                </mesh>
+              </group>
+            ))}
+
             <mesh position={[0, 1.46, 0.48]}>
               <boxGeometry args={[0.20, 0.056, 0.032]} />
               <meshStandardMaterial color="#1a1d24" roughness={0.42} />
@@ -3515,7 +4297,7 @@ export function HyundaiTucsonShowroomAndVehicle({
             {([-0.36, 0.36] as const).map((vx) => (
               <mesh key={`visor-${vx}`} position={[vx, 1.52, 0.42]} rotation={[-0.25, 0, 0]}>
                 <boxGeometry args={[0.32, 0.022, 0.14]} />
-                <meshStandardMaterial color="#cfd5de" roughness={0.82} />
+                <meshStandardMaterial {...interiorMetalGreyProps} />
               </mesh>
             ))}
 

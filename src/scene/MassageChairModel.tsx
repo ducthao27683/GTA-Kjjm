@@ -744,6 +744,8 @@ export function SculptedMassageChair({
   npcGender?: 'male' | 'female';
 }) {
   const isToshiko = finish === 'toshiko-obsidian';
+  const isEjected = useGameStore((s) => s.ejectedMassageChairIds.includes(chairId));
+  const isStillOccupied = occupiedByNpc && !isEjected;
 
   const chairRootRef = useRef<THREE.Group | null>(null);
   const cradleRef = useRef<THREE.Group | null>(null);
@@ -752,7 +754,16 @@ export function SculptedMassageChair({
   const screenMatRef = useRef<THREE.MeshStandardMaterial | null>(null);
   const ledMatRef = useRef<THREE.MeshStandardMaterial | null>(null);
   const npcHeadRef = useRef<THREE.Group | null>(null);
-  const reclineRef = useRef(occupiedByNpc ? 0.88 : 0);
+  const yankedNpcRef = useRef<THREE.Group | null>(null);
+  const yankedBodyRef = useRef<THREE.Group | null>(null);
+  const yankedArmLRef = useRef<THREE.Group | null>(null);
+  const yankedArmRRef = useRef<THREE.Group | null>(null);
+  const yankedLegLRef = useRef<THREE.Group | null>(null);
+  const yankedLegRRef = useRef<THREE.Group | null>(null);
+  const yankedCalfLRef = useRef<THREE.Group | null>(null);
+  const yankedCalfRRef = useRef<THREE.Group | null>(null);
+  const yankFallPlayedRef = useRef(false);
+  const reclineRef = useRef(isStillOccupied ? 0.88 : 0);
   const wasRunningRef = useRef(false);
 
   const geos = useMemo(buildSculptedChairGeometries, []);
@@ -831,12 +842,14 @@ export function SculptedMassageChair({
     const dt = Math.min(delta, 0.05);
     const t = state.clock.elapsedTime;
     const store = useGameStore.getState();
-    const isThisSeated = !occupiedByNpc && store.seatedMassageChairId === chairId;
+    const ejectedNow = store.ejectedMassageChairIds.includes(chairId) || liveMassageState.ejectedChairIds.has(chairId);
+    const activeOcc = occupiedByNpc && !ejectedNow;
+    const isThisSeated = !activeOcc && store.seatedMassageChairId === chairId;
     const nowMs = Date.now();
     const isPlayerRunning = isThisSeated && store.massageActiveUntil > nowMs;
-    const isRunning = occupiedByNpc || isPlayerRunning;
+    const isRunning = activeOcc || isPlayerRunning;
 
-    if (!occupiedByNpc && isPlayerRunning !== wasRunningRef.current) {
+    if (!activeOcc && isPlayerRunning !== wasRunningRef.current) {
       wasRunningRef.current = isPlayerRunning;
       if (isPlayerRunning) {
         soundManager.setMassageHumActive(true);
@@ -848,12 +861,11 @@ export function SculptedMassageChair({
       }
     }
 
-    const targetRecline = occupiedByNpc ? 0.88 : isPlayerRunning ? 1 : 0;
+    const targetRecline = activeOcc ? 0.88 : isPlayerRunning ? 1 : 0;
     reclineRef.current = THREE.MathUtils.damp(reclineRef.current, targetRecline, 2.35, dt);
     const rec = reclineRef.current;
 
-    // Gentle, realistic soothing roller & airbag vibration (never jerky)
-    const vibeAmp = isPlayerRunning ? 0.0052 : occupiedByNpc ? 0.0036 : 0;
+    const vibeAmp = isPlayerRunning ? 0.0052 : activeOcc ? 0.0036 : 0;
     const vibeX = vibeAmp * Math.sin(t * 28.0) * Math.sin(t * 2.2);
     const vibeY = vibeAmp * 0.72 * Math.sin(t * 36.0 + 1.1);
     const vibeZ = vibeAmp * 0.55 * Math.cos(t * 22.0);
@@ -901,11 +913,135 @@ export function SculptedMassageChair({
         rec
       );
     }
-    if (npcHeadRef.current && occupiedByNpc) {
-      // Gentle relaxed head breathing / micro-sway while enjoying Zero-G massage
+    if (npcHeadRef.current && activeOcc) {
       npcHeadRef.current.rotation.z = Math.sin(t * 0.85 + position[0]) * 0.08;
       npcHeadRef.current.rotation.x = 0.08 + Math.sin(t * 1.4 + position[0]) * 0.03;
     }
+
+    // Animate yanked NPC being pulled forward onto their feet on the floor, stumbling back, and falling cleanly onto the ground!
+    if (yankedNpcRef.current && occupiedByNpc) {
+      const yank = liveMassageState.activeYank;
+      if (yank && yank.chairId === chairId) {
+        const el = (performance.now() - yank.startedAtMs) / 1000;
+        if (el < 12.0) {
+          yankedNpcRef.current.visible = true;
+          const thighLen = 0.40;
+          const calfLen = 0.40;
+          let gx = 0;
+          let gz = 0.52;
+          let gyaw = 0;
+          let bodyPitch = 0;
+          let bodyRoll = 0;
+          let legLPitch = 0;
+          let legRPitch = 0;
+          let calfLPitch = 0;
+          let calfRPitch = 0;
+          let armLPitch = -0.6;
+          let armRPitch = -0.6;
+          let armLRoll = 0.45;
+          let armRRoll = -0.45;
+          let hipY = 0.78;
+
+          if (el < 0.46) {
+            // Stage 1: Pulled forward off the chair cushion with BOTH feet planting firmly on the floor (y = 0)
+            const u = el / 0.46;
+            const ease = u * u * (3 - 2 * u);
+            gz = THREE.MathUtils.lerp(0.46, 0.92, ease);
+            gx = THREE.MathUtils.lerp(0, 0.08, ease);
+            legLPitch = THREE.MathUtils.lerp(-0.92, -0.32, ease);
+            legRPitch = THREE.MathUtils.lerp(-0.84, -0.22, ease);
+            calfLPitch = THREE.MathUtils.lerp(1.36, 0.48, ease);
+            calfRPitch = THREE.MathUtils.lerp(1.24, 0.36, ease);
+            // Compute exact hip height so lowest foot sole stays grounded at y = 0.02
+            const stanceDropL = thighLen * Math.cos(legLPitch) + calfLen * Math.cos(legLPitch + calfLPitch);
+            const stanceDropR = thighLen * Math.cos(legRPitch) + calfLen * Math.cos(legRPitch + calfRPitch);
+            hipY = Math.max(stanceDropL, stanceDropR) + 0.035;
+            bodyPitch = THREE.MathUtils.lerp(0.32, -0.10, ease);
+            bodyRoll = Math.sin(u * Math.PI) * 0.14;
+            armLPitch = THREE.MathUtils.lerp(-0.85, -1.35, ease);
+            armRPitch = THREE.MathUtils.lerp(-0.85, -1.25, ease);
+            armLRoll = 0.48;
+            armRRoll = -0.48;
+          } else if (el < 0.98) {
+            // Stage 2: Stumbles backward with feet stepping/sliding on the floor before losing balance!
+            const u = (el - 0.46) / 0.52;
+            const stepWave = Math.sin(u * Math.PI * 2.5);
+            gz = THREE.MathUtils.lerp(0.92, 1.56, u);
+            gx = THREE.MathUtils.lerp(0.08, 0.28, u);
+            gyaw = THREE.MathUtils.lerp(0, 0.28, u);
+            legLPitch = -0.24 + stepWave * 0.36;
+            legRPitch = -0.24 - stepWave * 0.36;
+            calfLPitch = 0.36 + Math.max(0, -stepWave) * 0.28;
+            calfRPitch = 0.36 + Math.max(0, stepWave) * 0.28;
+            const stanceDropL = thighLen * Math.cos(legLPitch) + calfLen * Math.cos(legLPitch + calfLPitch);
+            const stanceDropR = thighLen * Math.cos(legRPitch) + calfLen * Math.cos(legRPitch + calfRPitch);
+            hipY = Math.max(stanceDropL, stanceDropR) + 0.03;
+            bodyPitch = THREE.MathUtils.lerp(-0.10, -0.44, u);
+            bodyRoll = Math.sin(u * Math.PI * 3) * 0.24;
+            armLPitch = -1.45 - Math.sin(u * 12) * 0.24;
+            armRPitch = -1.45 + Math.sin(u * 12) * 0.24;
+            armLRoll = 0.72;
+            armRRoll = -0.72;
+          } else if (el < 1.38) {
+            // Stage 3: Topples onto back on the floor with heels still grounded
+            const u = (el - 0.98) / 0.40;
+            const ease = u * u * (3 - 2 * u);
+            gz = THREE.MathUtils.lerp(1.56, 1.84, ease);
+            gx = THREE.MathUtils.lerp(0.28, 0.36, ease);
+            gyaw = THREE.MathUtils.lerp(0.28, 0.40, ease);
+            hipY = THREE.MathUtils.lerp(0.74, 0.14, ease);
+            bodyPitch = THREE.MathUtils.lerp(-0.44, -Math.PI / 2 + 0.08, ease);
+            bodyRoll = THREE.MathUtils.lerp(0.14, 0.10, ease);
+            legLPitch = THREE.MathUtils.lerp(-0.22, -0.18, ease);
+            legRPitch = THREE.MathUtils.lerp(-0.14, -0.10, ease);
+            calfLPitch = THREE.MathUtils.lerp(0.38, 0.26, ease);
+            calfRPitch = THREE.MathUtils.lerp(0.30, 0.18, ease);
+            armLPitch = THREE.MathUtils.lerp(-1.4, -0.22, ease);
+            armRPitch = THREE.MathUtils.lerp(-1.4, -0.22, ease);
+            armLRoll = 0.85;
+            armRRoll = -0.85;
+          } else {
+            if (!yankFallPlayedRef.current) {
+              yankFallPlayedRef.current = true;
+              soundManager.playFloorFall();
+            }
+            gz = 1.84;
+            gx = 0.36;
+            gyaw = 0.40;
+            hipY = 0.14;
+            bodyPitch = -Math.PI / 2 + 0.08;
+            bodyRoll = 0.10;
+            legLPitch = -0.18;
+            legRPitch = -0.10;
+            calfLPitch = 0.26;
+            calfRPitch = 0.18;
+            armLPitch = -0.22;
+            armRPitch = -0.22;
+            armLRoll = 0.85;
+            armRRoll = -0.85;
+          }
+
+          yankedNpcRef.current.position.set(gx, 0, gz);
+          yankedNpcRef.current.rotation.set(0, gyaw, 0);
+          if (yankedBodyRef.current) {
+            yankedBodyRef.current.position.set(0, hipY, 0);
+            yankedBodyRef.current.rotation.set(bodyPitch, 0, bodyRoll);
+          }
+          if (yankedLegLRef.current) yankedLegLRef.current.rotation.set(legLPitch, 0, 0.06);
+          if (yankedLegRRef.current) yankedLegRRef.current.rotation.set(legRPitch, 0, -0.06);
+          if (yankedCalfLRef.current) yankedCalfLRef.current.rotation.set(calfLPitch, 0, 0);
+          if (yankedCalfRRef.current) yankedCalfRRef.current.rotation.set(calfRPitch, 0, 0);
+          if (yankedArmLRef.current) yankedArmLRef.current.rotation.set(armLPitch, 0, armLRoll);
+          if (yankedArmRRef.current) yankedArmRRef.current.rotation.set(armRPitch, 0, armRRoll);
+        } else {
+          yankedNpcRef.current.visible = false;
+        }
+      } else {
+        yankedNpcRef.current.visible = false;
+        yankFallPlayedRef.current = false;
+      }
+    }
+
     if (screenMatRef.current) {
       screenMatRef.current.emissiveIntensity = isRunning
         ? 0.95 + Math.sin(t * 3.8) * 0.14
@@ -917,7 +1053,6 @@ export function SculptedMassageChair({
         : 0.35;
     }
 
-    // Apply physical displacement / skew if struck by the Hyundai Tucson
     const dmg = liveCarState.chairDamage[chairId];
     if (chairRootRef.current && dmg) {
       chairRootRef.current.position.x = THREE.MathUtils.damp(
@@ -943,8 +1078,9 @@ export function SculptedMassageChair({
 
   const handleChairClick = (e: ThreeEvent<MouseEvent>) => {
     e.stopPropagation();
-    if (occupiedByNpc) return;
     const store = useGameStore.getState();
+    const stillOcc = occupiedByNpc && !store.ejectedMassageChairIds.includes(chairId);
+    if (stillOcc) return;
     if (store.seatedMassageChairId || store.isMirrorMode || store.isCharacterView) return;
     const d = Math.hypot(livePlayerTransform.x - position[0], livePlayerTransform.z - position[2]);
     if (d <= 2.9) {
@@ -1180,8 +1316,8 @@ export function SculptedMassageChair({
           <meshStandardMaterial {...outerShellProps} />
         </mesh>
 
-        {/* --- RECLINING NPC PELVIS & THIGHS (locked cleanly to seat cushion when occupied) --- */}
-        {occupiedByNpc && (
+        {/* --- RECLINING NPC PELVIS & THIGHS (hidden once yanked out by player!) --- */}
+        {isStillOccupied && (
           <group name={`massageNpcLower_${chairId}`}>
             {/* Hips / pelvis resting naturally into sculpted seat cushion */}
             <mesh position={[0, 0.085, 0.01]} scale={[1.15, 0.72, 1.05]} castShadow>
@@ -1304,7 +1440,7 @@ export function SculptedMassageChair({
           ))}
 
           {/* --- RECLINING NPC UPPER BODY, ARMS & PEACEFUL HEAD ON HEADREST PILLOW --- */}
-          {occupiedByNpc && npcFaceTex && (
+          {isStillOccupied && npcFaceTex && (
             <group name={`massageNpcUpper_${chairId}`} position={[0, 0.05, 0.075]}>
               {/* Torso leaning gently into quilted backrest */}
               <mesh position={[0, 0.25, 0.025]} scale={[1.05, 1.0, 0.72]} castShadow>
@@ -1406,19 +1542,26 @@ export function SculptedMassageChair({
             <meshStandardMaterial {...outerShellProps} />
           </mesh>
 
-          {/* 3 Sculpted Vertical Calf Bolsters creating 2 true recessed calf channels at x = ±0.113 */}
-          {([-0.225, 0, 0.225] as const).map((bx) => (
-            <group key={`calf-bolster-${bx}`} position={[bx, 0, 0]}>
-              <mesh geometry={geos.calfBolsterGeo} castShadow receiveShadow>
-                <meshStandardMaterial {...interiorSmoothProps} />
-              </mesh>
-              {/* Vertical leather pleat seams on bolster face */}
-              <mesh position={[0, -0.15, 0.128]}>
-                <boxGeometry args={[0.005, 0.24, 0.006]} />
-                <meshStandardMaterial color="#121014" roughness={0.94} />
-              </mesh>
-            </group>
-          ))}
+          {/* 3 Sculpted Vertical Calf Bolsters widened cleanly so seated player legs stay clearly visible */}
+          {([-0.246, 0, 0.246] as const).map((bx) => {
+            const isCenter = bx === 0;
+            return (
+              <group
+                key={`calf-bolster-${bx}`}
+                position={[bx, isCenter ? -0.02 : 0, isCenter ? -0.028 : -0.014]}
+                scale={isCenter ? [0.52, 0.82, 0.62] : [0.84, 0.90, 0.78]}
+              >
+                <mesh geometry={geos.calfBolsterGeo} castShadow receiveShadow>
+                  <meshStandardMaterial {...interiorSmoothProps} />
+                </mesh>
+                {/* Vertical leather pleat seams on bolster face */}
+                <mesh position={[0, -0.15, 0.128]}>
+                  <boxGeometry args={[0.005, 0.24, 0.006]} />
+                  <meshStandardMaterial color="#121014" roughness={0.94} />
+                </mesh>
+              </group>
+            );
+          })}
 
           {/* Recessed dark calf-channel linings at x = ±0.113 where character's calves sit cleanly */}
           {([-0.113, 0.113] as const).map((cx) => (
@@ -1428,7 +1571,7 @@ export function SculptedMassageChair({
             </mesh>
           ))}
 
-          {/* Gloss-black sculpted outer calf armor caps on KINGSPORT (Image 2!) */}
+          {/* Matte sculpted outer calf armor caps on KINGSPORT */}
           {!isToshiko &&
             ([-1, 1] as const).map((side) => (
               <mesh
@@ -1438,17 +1581,17 @@ export function SculptedMassageChair({
                 castShadow
               >
                 <boxGeometry args={[0.024, 0.27, 0.145]} />
-                <meshPhysicalMaterial {...pianoBlackProps} />
+                <meshStandardMaterial {...matteRedBrownSideProps} />
               </mesh>
             ))}
 
-          {/* Separate Lower Sculpted Footwell Pod (Diamond-Quilted on Image 1 / Chrome-Rimmed on Image 2) */}
+          {/* Separate Lower Sculpted Footwell Pod (Diamond-Quilted Matte Leather) */}
           <group position={[0, 0, 0]}>
             <mesh geometry={geos.footPodGeo} castShadow receiveShadow>
               {isToshiko ? (
                 <meshStandardMaterial {...interiorQuiltedProps} />
               ) : (
-                <meshPhysicalMaterial {...pianoBlackProps} />
+                <meshStandardMaterial {...matteRedBrownSideProps} />
               )}
             </mesh>
 
@@ -1485,7 +1628,7 @@ export function SculptedMassageChair({
           </group>
 
           {/* --- RECLINING NPC CALVES & FEET TUCKED CLEANLY INTO CALF CHANNELS & FOOTWELLS --- */}
-          {occupiedByNpc && (
+          {isStillOccupied && (
             <group name={`massageNpcCalves_${chairId}`}>
               {([-0.113, 0.113] as const).map((cx) => (
                 <group key={`npc-calf-${cx}`} position={[cx, -0.12, 0.065]}>
@@ -1530,10 +1673,10 @@ export function SculptedMassageChair({
 
           {/* Tilted Touchscreen Remote Tablet facing user & showroom */}
           <group position={[-0.012, 0.305, 0.065]} rotation={[-0.24, 0.44, 0.06]}>
-            {/* Glossy slim tablet housing with brushed steel outer rim */}
+            {/* Matte dark slim tablet housing with brushed steel outer rim */}
             <mesh castShadow>
               <boxGeometry args={[0.172, 0.126, 0.015]} />
-              <meshPhysicalMaterial {...pianoBlackProps} />
+              <meshStandardMaterial color="#2a2422" roughness={0.82} metalness={0.08} />
             </mesh>
             <mesh position={[0, 0, -0.002]}>
               <boxGeometry args={[0.178, 0.132, 0.008]} />
@@ -1565,7 +1708,89 @@ export function SculptedMassageChair({
             </mesh>
           </group>
         </group>
+        {/* End of cradleRef */}
       </group>
+
+      {/* --- GROUND-LEVEL ARTICULATED YANKED NPC (feet remain planted on floor during pull & stumble!) --- */}
+      {occupiedByNpc && npcFaceTex && (
+        <group ref={yankedNpcRef} visible={false} name={`massageYankedNpc_${chairId}`}>
+          <group ref={yankedBodyRef} position={[0, 0.78, 0]}>
+            {/* Pelvis */}
+            <mesh position={[0, 0.02, 0]} scale={[1.08, 0.78, 0.92]} castShadow>
+              <sphereGeometry args={[0.132, 16, 12]} />
+              <meshStandardMaterial color={npcGender === 'female' ? '#e8a7b8' : '#2e3a4d'} roughness={0.76} />
+            </mesh>
+            {/* Torso */}
+            <mesh position={[0, 0.27, 0]} scale={[1.04, 1.0, 0.76]} castShadow>
+              <capsuleGeometry args={[0.128, 0.26, 8, 16]} />
+              <meshStandardMaterial color={npcGender === 'female' ? '#f4dce4' : '#dce6f2'} roughness={0.74} />
+            </mesh>
+            {/* Neck & Head */}
+            <mesh position={[0, 0.45, 0]} castShadow>
+              <cylinderGeometry args={[0.042, 0.050, 0.08, 12]} />
+              <meshStandardMaterial color={npcGender === 'female' ? '#f6d5c0' : '#ebc2a6'} roughness={0.58} />
+            </mesh>
+            <group position={[0, 0.58, 0.01]}>
+              <mesh castShadow>
+                <sphereGeometry args={[0.104, 18, 16]} />
+                <meshStandardMaterial color={npcGender === 'female' ? '#f6d5c0' : '#ebc2a6'} roughness={0.55} />
+              </mesh>
+              <mesh position={[0, -0.004, 0.084]} scale={[0.92, 0.94, 0.55]}>
+                <sphereGeometry args={[0.062, 16, 12, -Math.PI * 0.42, Math.PI * 0.84, Math.PI * 0.18, Math.PI * 0.64]} />
+                <meshStandardMaterial map={npcFaceTex} roughness={0.50} />
+              </mesh>
+              <mesh position={[0, 0.028, -0.016]} scale={[1.06, 1.04, 1.04]}>
+                <sphereGeometry args={[0.106, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.58]} />
+                <meshStandardMaterial color={npcGender === 'female' ? '#3c261c' : '#1f1c1a'} roughness={0.60} />
+              </mesh>
+            </group>
+            {/* Articulated Flailing Arms */}
+            {([-1, 1] as const).map((s) => (
+              <group
+                key={`ya-${s}`}
+                ref={s === 1 ? yankedArmLRef : yankedArmRRef}
+                position={[s * 0.17, 0.39, 0]}
+              >
+                <mesh position={[0, -0.18, 0]} castShadow>
+                  <capsuleGeometry args={[0.038, 0.28, 8, 12]} />
+                  <meshStandardMaterial color={npcGender === 'female' ? '#f6d5c0' : '#dce6f2'} roughness={0.68} />
+                </mesh>
+                <mesh position={[0, -0.36, 0]}>
+                  <sphereGeometry args={[0.032, 10, 8]} />
+                  <meshStandardMaterial color={npcGender === 'female' ? '#f6d5c0' : '#ebc2a6'} roughness={0.62} />
+                </mesh>
+              </group>
+            ))}
+            {/* Articulated Thighs + Calves + Shoes keeping soles on the ground */}
+            {([-1, 1] as const).map((s) => (
+              <group
+                key={`yl-${s}`}
+                ref={s === 1 ? yankedLegLRef : yankedLegRRef}
+                position={[s * 0.088, -0.02, 0]}
+              >
+                <mesh position={[0, -0.20, 0]} castShadow>
+                  <capsuleGeometry args={[0.056, 0.28, 8, 12]} />
+                  <meshStandardMaterial color={npcGender === 'female' ? '#f5d2be' : '#2e3a4d'} roughness={0.75} />
+                </mesh>
+                <group
+                  ref={s === 1 ? yankedCalfLRef : yankedCalfRRef}
+                  position={[0, -0.40, 0]}
+                >
+                  <mesh position={[0, -0.19, 0]} castShadow>
+                    <capsuleGeometry args={[0.044, 0.28, 8, 12]} />
+                    <meshStandardMaterial color={npcGender === 'female' ? '#f5d2be' : '#2e3a4d'} roughness={0.75} />
+                  </mesh>
+                  {/* Shoe resting at y = -0.38 below knee -> total leg 0.78m from hip to sole */}
+                  <mesh position={[0, -0.37, 0.035]} castShadow>
+                    <boxGeometry args={[0.075, 0.045, 0.15]} />
+                    <meshStandardMaterial color="#1f232c" roughness={0.62} />
+                  </mesh>
+                </group>
+              </group>
+            ))}
+          </group>
+        </group>
+      )}
     </group>
   );
 }

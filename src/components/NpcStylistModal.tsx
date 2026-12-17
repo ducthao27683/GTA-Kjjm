@@ -6,7 +6,13 @@ const SLOT_LABELS: Record<OutfitSlot, string> = {
   top: 'Áo',
   bottom: 'Quần / Váy',
   shoes: 'Giày dép',
-  accessory: 'Phụ kiện'
+  hat: 'Mũ / Nón',
+  glasses: 'Kính mắt',
+  bag: 'Túi xách',
+  accessory: 'Trang sức',
+  hair: 'Kiểu tóc',
+  nails: 'Sơn móng',
+  skincare: 'Chăm sóc da'
 };
 
 function formatVnd(amount: number): string {
@@ -15,12 +21,14 @@ function formatVnd(amount: number): string {
 
 function formatSuggestedItemSpec(item: CatalogItem, pickedSize?: string): string {
   const slotName = SLOT_LABELS[item.slot];
+  const isFreeSlot =
+    item.slot === 'accessory' || item.slot === 'hat' || item.slot === 'glasses' || item.slot === 'bag';
   const sizes =
     item.sizes && item.sizes.length > 0
       ? item.sizes
       : item.slot === 'shoes'
         ? ['35', '36', '37', '38', '39']
-        : item.slot === 'accessory'
+        : isFreeSlot
           ? ['Freesize']
           : ['S', 'M', 'L'];
   const rec = pickedSize ?? item.defaultSize ?? sizes[0];
@@ -28,7 +36,7 @@ function formatSuggestedItemSpec(item: CatalogItem, pickedSize?: string): string
   if (item.slot === 'shoes') {
     return `${slotName} · Cỡ ${sizes[0]}–${sizes[sizes.length - 1]} (Gợi ý: ${rec})`;
   }
-  if (item.slot === 'accessory' || rec === 'Freesize') {
+  if (isFreeSlot || rec === 'Freesize') {
     return `${slotName} · Freesize`;
   }
   return `${slotName} · Size ${sizes.join('/')} (Gợi ý: ${rec})`;

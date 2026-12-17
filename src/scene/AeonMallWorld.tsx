@@ -1,87 +1,427 @@
-import { Suspense, useEffect, useMemo, useRef } from 'react';
+import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import { MeshReflectorMaterial, Text } from '@react-three/drei';
 import * as THREE from 'three';
 import { useGameStore } from '../store/useGameStore';
 import {
-  ATRIUM_SHIFT_X,
-  ATRIUM_SHIFT_Z,
+  BLUEPRINT_TRANSFORMS,
   COLLISION_BOXES,
   getShopConfig,
+  SHOP_SHIFT,
   SHOPS_LAYOUT,
   type ShopZoneConfig
 } from './mallLayout';
 import { DetailedDisplayProduct, ShopWallDecor } from './ShopDisplayModels';
 import { UniqloStoreInterior } from './UniqloStoreInterior';
+import { CanifaStoreInterior } from './CanifaStoreInterior';
+import { BeautySalonInterior } from './BeautySalonInterior';
 import {
   AeonMallChasingLedSign,
   AtriumArchitecture,
-  createRetailEnvironment,
-  mallTexture
+  createRetailEnvironment
 } from './AtriumArchitecture';
 import {
-  HighlandsCafeInterior,
   LuxuryGlassMainEntranceAndExterior,
   WinMartSupermarketExpansion
 } from './EntranceAndWinmart';
-import {
-  LuxuryJewelryWatchInterior,
-  VascaraBoutiqueInterior
-} from './VascaraAndJewelryStores';
+import { HighlandsDetailedInterior } from './HighlandsDetailedInterior';
+import { VascaraBoutiqueInterior } from './VascaraAndJewelryStores';
+import { KimDungJewelryBoutiqueInterior } from './KimDungJewelryBoutiqueInterior';
 import { livePlayerTransform } from './characterRefinement';
 import { liveCarState } from './carState';
+import { liveScooterState } from './vinfastState';
 import { KnockableShopFixture } from './KnockableShopFixture';
+import { createOuterMallWallArtTexture } from './mallTextures';
+import { SportPavilionShop } from './SportPavilionShop';
+import {
+  SPORT_GYM_BENCH_STATION,
+  SPORT_MIRROR_STATION,
+  SPORT_SPIN_BIKE_STATION,
+  SPORT_TREADMILL_STATION
+} from './sportGearState';
+import {
+  distanceToBounds2D,
+  liveLodCameraState,
+  MallLodDirector,
+  ShopZoneStreamGroup,
+  type MallFloorTarget,
+  type ZoneBounds2D
+} from './MallLodEngine';
+import {
+  createLocalCachedProceduralTexture,
+  markSharedGpuAsset,
+  StaticBakedModelGroup
+} from './staticModelLocalCache';
+import { DistantBasicShopShell, DistantBasicWinMartShell } from './zoneLod';
+import { LodVramBudgetPump, StreamedLodAsset } from './StreamedLodAsset';
+import { notifySpatialLoading } from './spatialLoadingState';
+import { HallSecurityGuards } from './HallSecurityGuards';
 import type { CatalogItem } from '../types/catalog';
 
+const WINMART_WORLD_BOUNDS: ZoneBounds2D = {
+  minX: 13.0,
+  maxX: 48.5,
+  minZ: 13.0,
+  maxZ: 48.5
+};
+
+/**
+ * Floor-aware & 20m directional outer perimeter wall supergraphic panel:
+ * - Upper floor panels (floor = 2) render basic matte ivory when the player is on Floor 1.
+ * - Lower floor panels (floor = 1) stream crisp 2048x512 mural art only when <=24m in front
+ *   on Floor 1, and drop back to lightweight matte color when far away or behind the player!
+ */
+function OuterWallSupergraphicPanel({
+  position,
+  rotation = [0, 0, 0],
+  width,
+  height,
+  bounds,
+  floor = 1,
+  map,
+  roughness = 0.54
+}: {
+  position: [number, number, number];
+  rotation?: [number, number, number];
+  width: number;
+  height: number;
+  bounds: ZoneBounds2D;
+  floor?: MallFloorTarget;
+  map: THREE.Texture;
+  roughness?: number;
+}) {
+  const [detailed, setDetailed] = useState(false);
+  const detRef = useRef(false);
+  const accumRef = useRef(Math.random() * 0.24);
+
+  useFrame((_, rawDelta) => {
+    accumRef.current += Math.min(rawDelta, 0.1);
+    if (accumRef.current < 0.24) return;
+    accumRef.current = 0;
+
+    const isOtherFloor = floor !== 'both' && floor !== liveLodCameraState.activeFloor;
+    if (isOtherFloor) {
+      if (detRef.current) {
+        detRef.current = false;
+        setDetailed(false);
+      }
+      return;
+    }
+
+    const { dist, nearX, nearZ } = distanceToBounds2D(
+      liveLodCameraState.ax,
+      liveLodCameraState.az,
+      bounds
+    );
+
+    // If this corridor/outer wall borders the Shop/Zone the player is currently inside, keep it locked!
+    const activeBounds = liveLodCameraState.activeInsideZoneBounds;
+    if (activeBounds) {
+      const touchesActiveZone =
+        bounds.maxX >= activeBounds.minX - 6.0 &&
+        bounds.minX <= activeBounds.maxX + 6.0 &&
+        bounds.maxZ >= activeBounds.minZ - 6.0 &&
+        bounds.minZ <= activeBounds.maxZ + 6.0;
+      if (touchesActiveZone && dist <= 24.0) {
+        if (!detRef.current) {
+          detRef.current = true;
+          setDetailed(true);
+        }
+        return;
+      }
+    }
+
+    let isBehind = false;
+    if (dist > 6.5) {
+      const dx = nearX - liveLodCameraState.ax;
+      const dz = nearZ - liveLodCameraState.az;
+      const len = Math.hypot(dx, dz) || 1;
+      const dot = (dx * liveLodCameraState.fwdX + dz * liveLodCameraState.fwdZ) / len;
+      isBehind = dot < -0.32;
+    }
+
+    const threshold = detRef.current ? 26.5 : 22.0;
+    const next = !isBehind && dist <= threshold;
+    if (next !== detRef.current) {
+      detRef.current = next;
+      setDetailed(next);
+    }
+  });
+
+  return (
+    <mesh position={position} rotation={rotation}>
+      <planeGeometry args={[width, height]} />
+      {detailed ? (
+        <meshStandardMaterial map={map} roughness={roughness} metalness={0.04} />
+      ) : (
+        <meshBasicMaterial color="#efeaf2" />
+      )}
+    </mesh>
+  );
+}
+
+/**
+ * Lightweight frame-time monitor that shows the faint Loading indicator whenever the player
+ * moves into a new area and GPU shader/texture upload causes a brief frame hitch (>135ms).
+ */
+function SpatialHitchMonitor() {
+  const lastTimeRef = useRef<number>(typeof performance !== 'undefined' ? performance.now() : 0);
+  const lastPosRef = useRef<{ x: number; z: number }>({
+    x: livePlayerTransform.x,
+    z: livePlayerTransform.z
+  });
+
+  useFrame(() => {
+    const now = performance.now();
+    const dtMs = now - lastTimeRef.current;
+    lastTimeRef.current = now;
+
+    const state = useGameStore.getState();
+    const px =
+      state.carBoardingState === 'seated'
+        ? liveCarState.x
+        : state.isRidingScooter
+          ? liveScooterState.x
+          : livePlayerTransform.x;
+    const pz =
+      state.carBoardingState === 'seated'
+        ? liveCarState.z
+        : state.isRidingScooter
+          ? liveScooterState.z
+          : livePlayerTransform.z;
+
+    const movedDist = Math.hypot(px - lastPosRef.current.x, pz - lastPosRef.current.z);
+    if (movedDist > 0.04) {
+      lastPosRef.current.x = px;
+      lastPosRef.current.z = pz;
+      if (dtMs > 135 && dtMs < 2400) {
+        notifySpatialLoading(650);
+      }
+    }
+  });
+
+  return null;
+}
+
+/**
+ * 2 flashing anti-theft EAS security strobe beacon lights mounted directly underneath
+ * each retail shop's horizontal fascia signboard ("2 đèn nhấp nháy cảnh báo hú ở dưới biển ngang Shop").
+ */
+function SingleAlarmBeaconPair({
+  position,
+  rotationY,
+  isActive,
+  spread = 2.8,
+  name
+}: {
+  position: [number, number, number];
+  rotationY: number;
+  isActive: boolean;
+  spread?: number;
+  name: string;
+}) {
+  const domeLRef = useRef<THREE.MeshStandardMaterial>(null);
+  const domeRRef = useRef<THREE.MeshStandardMaterial>(null);
+  const haloLRef = useRef<THREE.MeshBasicMaterial>(null);
+  const haloRRef = useRef<THREE.MeshBasicMaterial>(null);
+  const lightRef = useRef<THREE.PointLight>(null);
+
+  useFrame((state) => {
+    if (!isActive) return;
+    const t = state.clock.elapsedTime;
+    const flashA = Math.sin(t * 17.5) > 0 ? 1 : 0.08;
+    const flashB = Math.sin(t * 17.5 + Math.PI) > 0 ? 1 : 0.08;
+    if (domeLRef.current) domeLRef.current.emissiveIntensity = 0.4 + flashA * 7.5;
+    if (domeRRef.current) domeRRef.current.emissiveIntensity = 0.4 + flashB * 7.5;
+    if (haloLRef.current) haloLRef.current.opacity = flashA * 0.65;
+    if (haloRRef.current) haloRRef.current.opacity = flashB * 0.65;
+    if (lightRef.current) lightRef.current.intensity = 2.5 + Math.max(flashA, flashB) * 6.0;
+  });
+
+  return (
+    <group name={name} position={position} rotation={[0, rotationY, 0]}>
+      {([-spread, spread] as const).map((xOff, idx) => (
+        <group key={idx} position={[xOff, 0, 0.14]}>
+          <mesh position={[0, 0.045, 0]}>
+            <cylinderGeometry args={[0.10, 0.115, 0.06, 16]} />
+            <meshStandardMaterial color="#1f242d" metalness={0.75} roughness={0.32} />
+          </mesh>
+          <mesh position={[0, -0.045, 0]}>
+            <cylinderGeometry args={[0.088, 0.072, 0.13, 18]} />
+            <meshStandardMaterial
+              ref={idx === 0 ? domeLRef : domeRRef}
+              color={isActive ? '#ff1e2d' : '#7f1d1d'}
+              emissive={idx === 0 ? '#ff1a24' : '#ff6a00'}
+              emissiveIntensity={isActive ? 5.5 : 0.12}
+              roughness={0.18}
+              metalness={0.1}
+            />
+          </mesh>
+          {isActive && (
+            <mesh position={[0, -0.05, 0.12]}>
+              <sphereGeometry args={[0.24, 14, 12]} />
+              <meshBasicMaterial
+                ref={idx === 0 ? haloLRef : haloRRef}
+                color={idx === 0 ? '#ff2a36' : '#ff8c1a'}
+                transparent
+                opacity={0.55}
+                depthWrite={false}
+                blending={THREE.AdditiveBlending}
+              />
+            </mesh>
+          )}
+        </group>
+      ))}
+      {isActive && (
+        <pointLight
+          ref={lightRef}
+          position={[0, -0.22, 0.55]}
+          color="#ff2a2a"
+          intensity={6.5}
+          distance={12}
+          decay={2}
+        />
+      )}
+    </group>
+  );
+}
+
+function ShopAlarmBeacons({ shop }: { shop: ShopZoneConfig }) {
+  const alarmShopId = useGameStore((s) => s.shopliftAlarmShopId);
+  const isActive = alarmShopId === shop.id;
+
+  const [sx, , sz] = shop.signPosition;
+  const beaconY = shop.id === 'canifa' ? 3.06 : 3.68;
+  const beaconZ = shop.id === 'canifa' ? 12.88 : sz;
+
+  // Secondary open-edge EAS beacons so walking out any open side edge with unpaid goods flashes visibly
+  const secondaryEdge: { pos: [number, number, number]; rotY: number; spread: number } | null =
+    shop.id === 'shoes'
+      ? { pos: [-13.15, 3.68, 41.0 + SHOP_SHIFT.southRowDz], rotY: Math.PI / 2, spread: 2.8 }
+      : shop.id === 'canifa'
+        ? { pos: [-13.15, 3.06, 20.5], rotY: Math.PI / 2, spread: 2.8 }
+        : shop.id === 'clothing'
+          ? { pos: [-39.0 + SHOP_SHIFT.westColDx, 3.68, 27.82], rotY: 0, spread: 2.8 }
+          : shop.id === 'sports'
+            ? { pos: [46.32 + SHOP_SHIFT.eastColDx, 3.68, -20.5], rotY: Math.PI / 2, spread: 2.6 }
+            : null;
+
+  return (
+    <group name={`shop-alarm-beacons-${shop.id}`}>
+      <SingleAlarmBeaconPair
+        name={`shop-alarm-main-${shop.id}`}
+        position={[sx, beaconY, beaconZ]}
+        rotationY={shop.signRotationY}
+        isActive={isActive}
+      />
+      {secondaryEdge && (
+        <SingleAlarmBeaconPair
+          name={`shop-alarm-side-${shop.id}`}
+          position={secondaryEdge.pos}
+          rotationY={secondaryEdge.rotY}
+          spread={secondaryEdge.spread}
+          isActive={isActive}
+        />
+      )}
+    </group>
+  );
+}
+
+function WinMartAlarmBeacons() {
+  const isActive = useGameStore((s) => s.winMartAlarmActive);
+  return (
+    <group name="winmart-alarm-beacons">
+      <SingleAlarmBeaconPair
+        name="winmart-alarm-west-north"
+        position={[13.15, 3.72, 22.0]}
+        rotationY={-Math.PI / 2}
+        spread={3.4}
+        isActive={isActive}
+      />
+      <SingleAlarmBeaconPair
+        name="winmart-alarm-west-south"
+        position={[13.15, 3.72, 37.0]}
+        rotationY={-Math.PI / 2}
+        spread={3.4}
+        isActive={isActive}
+      />
+      <SingleAlarmBeaconPair
+        name="winmart-alarm-north"
+        position={[30.5, 3.72, 13.15]}
+        rotationY={Math.PI}
+        spread={5.2}
+        isActive={isActive}
+      />
+    </group>
+  );
+}
+
 function createAtriumFloorMaps() {
-  const repeat = (texture: THREE.Texture) => {
+  const configureRepeat = (texture: THREE.Texture) => {
     texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
-    texture.repeat.set(28, 12);
-    return texture;
+    // Doubled floor tile scale (2x larger ceramic granite tiles per user request!)
+    texture.repeat.set(22, 22);
+    texture.anisotropy = 4;
   };
-  const color = repeat(mallTexture(512, 512, (ctx) => {
-    const tones = ['#ded9ce', '#eae6dd', '#d6d2c9', '#e0ceb1'];
-    for (let i = 0; i < 16; i++) {
-      const x = (i % 4) * 128, y = Math.floor(i / 4) * 128;
-      ctx.fillStyle = '#b6aea2';
-      ctx.fillRect(x, y, 128, 128);
-      ctx.fillStyle = tones[(i * 11 + Math.floor(i / 4)) % tones.length];
-      ctx.fillRect(x + 1.4, y + 1.4, 125.2, 125.2);
-      if (i % 3 === 0 || i % 5 === 0) {
-        ctx.fillStyle = i % 3 === 0 ? '#bea78b36' : '#aaa99f40';
+  const color = createLocalCachedProceduralTexture(
+    'atrium_floor_color_v1',
+    512,
+    512,
+    (ctx) => {
+      const tones = ['#ded9ce', '#eae6dd', '#d6d2c9', '#e0ceb1'];
+      for (let i = 0; i < 16; i++) {
+        const x = (i % 4) * 128, y = Math.floor(i / 4) * 128;
+        ctx.fillStyle = '#b6aea2';
+        ctx.fillRect(x, y, 128, 128);
+        ctx.fillStyle = tones[(i * 11 + Math.floor(i / 4)) % tones.length];
+        ctx.fillRect(x + 1.4, y + 1.4, 125.2, 125.2);
+        if (i % 3 === 0 || i % 5 === 0) {
+          ctx.fillStyle = i % 3 === 0 ? '#bea78b36' : '#aaa99f40';
+          ctx.beginPath();
+          ctx.moveTo(x + 2, y + 2);
+          ctx.lineTo(x + 126, y + 126);
+          ctx.lineTo(x + 126, y + 2);
+          ctx.fill();
+        }
+        ctx.save();
         ctx.beginPath();
-        ctx.moveTo(x + 2, y + 2);
-        ctx.lineTo(x + 126, y + 126);
-        ctx.lineTo(x + 126, y + 2);
-        ctx.fill();
+        ctx.rect(x + 2, y + 2, 124, 124);
+        ctx.clip();
+        for (let j = 0; j < 13; j++) {
+          const h = j * 17.1 % 140 - 10;
+          ctx.lineWidth = .6 + j % 4 * .4;
+          ctx.strokeStyle = j % 3 ? '#ffffff31' : '#83796d21';
+          ctx.beginPath();
+          ctx.moveTo(x - 5, y + h);
+          ctx.bezierCurveTo(x + 36, y + h + 20, x + 87, y + h - 26, x + 132, y + h - 40);
+          ctx.stroke();
+        }
+        ctx.restore();
       }
-      ctx.save();
-      ctx.beginPath();
-      ctx.rect(x + 2, y + 2, 124, 124);
-      ctx.clip();
-      for (let j = 0; j < 13; j++) {
-        const h = j * 17.1 % 140 - 10;
-        ctx.lineWidth = .6 + j % 4 * .4;
-        ctx.strokeStyle = j % 3 ? '#ffffff31' : '#83796d21';
-        ctx.beginPath();
-        ctx.moveTo(x - 5, y + h);
-        ctx.bezierCurveTo(x + 36, y + h + 20, x + 87, y + h - 26, x + 132, y + h - 40);
-        ctx.stroke();
+    },
+    configureRepeat
+  );
+  const surface = createLocalCachedProceduralTexture(
+    'atrium_floor_surface_v1',
+    512,
+    512,
+    (ctx) => {
+      ctx.fillStyle = '#cecece';
+      ctx.fillRect(0, 0, 512, 512);
+      for (let i = 0; i < 16; i++) {
+        const x = (i % 4) * 128, y = Math.floor(i / 4) * 128;
+        const level = 77 + (i * 7) % 38;
+        ctx.fillStyle = `rgb(${level},${level},${level})`;
+        ctx.fillRect(x + 2, y + 2, 124, 124);
       }
-      ctx.restore();
+    },
+    (tex) => {
+      configureRepeat(tex);
+      tex.colorSpace = THREE.NoColorSpace;
     }
-  }));
-  const surface = repeat(mallTexture(512, 512, (ctx) => {
-    ctx.fillStyle = '#cecece';
-    ctx.fillRect(0, 0, 512, 512);
-    for (let i = 0; i < 16; i++) {
-      const x = (i % 4) * 128, y = Math.floor(i / 4) * 128;
-      const level = 77 + (i * 7) % 38;
-      ctx.fillStyle = `rgb(${level},${level},${level})`;
-      ctx.fillRect(x + 2, y + 2, 124, 124);
-    }
-  }));
-  surface.colorSpace = THREE.NoColorSpace;
+  );
+  markSharedGpuAsset(color);
+  markSharedGpuAsset(surface);
   return { color, surface };
 }
 
@@ -108,51 +448,336 @@ function FullLengthMirror({
   const isHiddenForClearLens = useGameStore(
     (s) => s.isMirrorMode && s.isClearMirrorView && s.mirrorShopId === shop.id
   );
-  // Only render a live planar reflection pass for the shop the player is currently inside or mirroring.
-  // Eliminates 4x full-scene render passes per frame while keeping active boutique mirrors sharp!
   const isActiveMirror = useGameStore(
-    (s) =>
-      (s.currentShopId === shop.id || (s.isMirrorMode && s.mirrorShopId === shop.id)) &&
-      !(s.isMirrorMode && s.isClearMirrorView && s.mirrorShopId === shop.id)
+    (s) => s.isMirrorMode && !s.isClearMirrorView && s.mirrorShopId === shop.id
   );
+  // Activate real-time planar mirror reflection automatically whenever the player approaches nearby!
+  const [isNearMirror, setIsNearMirror] = useState(false);
+  const isNearMirrorRef = useRef(false);
+  const lastMirrorDistCheckRef = useRef(0);
+
+  useFrame((state) => {
+    const t = state.clock.elapsedTime;
+    if (t - lastMirrorDistCheckRef.current < 0.14) return;
+    lastMirrorDistCheckRef.current = t;
+    const dx = livePlayerTransform.x - shop.mirrorPosition[0];
+    const dz = livePlayerTransform.z - shop.mirrorPosition[2];
+    const distSq = dx * dx + dz * dz;
+    // Load live reflection ONLY when stepping within ~1.0m of mirror glass (1.25m enter / 1.55m exit hysteresis)
+    const nextNear = isNearMirrorRef.current ? distSq <= 2.40 : distSq <= 1.56;
+    if (nextNear !== isNearMirrorRef.current) {
+      isNearMirrorRef.current = nextNear;
+      setIsNearMirror(nextNear);
+    }
+  });
+
+  const showLiveReflection = !isHiddenForClearLens && (isActiveMirror || isNearMirror);
+
+  if (shop.id === 'beauty') {
+    // Giant Wall-Mounted Round LED Halo Try-On Mirror ("Gương tròn to treo tường thử kiểu tóc", Image 3)
+    return (
+      <group
+        onClick={(e) => {
+          e.stopPropagation();
+          onActivateMirror(shop.id);
+        }}
+      >
+        <KnockableShopFixture
+          id={`shop-mirror-${shop.id}`}
+          kind="mirror"
+          localPos={shop.mirrorPosition}
+          rotationY={shop.mirrorRotationY}
+          radius={0.82}
+          bumpHeight={0.18}
+          fallLift={0.20}
+          mirrorCrackOverlay={{ position: [0, 1.92, 0.025], width: 1.82, height: 1.82, circular: true }}
+        >
+          <group visible={!isHiddenForClearLens}>
+            {/* Sparkling gold-plated outer ring */}
+            <mesh position={[0, 1.92, -0.02]}>
+              <torusGeometry args={[0.98, 0.046, 14, 48]} />
+              <meshStandardMaterial color="#f0d478" metalness={0.94} roughness={0.14} envMap={env} envMapIntensity={1.6} />
+            </mesh>
+            {/* Glowing warm-white ring LED halo around giant circular mirror */}
+            <mesh position={[0, 1.92, 0.01]}>
+              <torusGeometry args={[0.93, 0.026, 12, 48]} />
+              <meshStandardMaterial color="#fffaf0" emissive="#ffe8b6" emissiveIntensity={1.65} />
+            </mesh>
+            {/* Blush-white rear backing disc */}
+            <mesh position={[0, 1.92, -0.048]} rotation={[0, Math.PI, 0]}>
+              <circleGeometry args={[0.98, 48]} />
+              <meshStandardMaterial color="#faf0f2" roughness={0.30} />
+            </mesh>
+            <mesh position={[0, 1.92, -0.045]}>
+              <circleGeometry args={[0.98, 48]} />
+              <meshStandardMaterial color="#faf0f2" roughness={0.30} />
+            </mesh>
+            {/* High-clarity circular reflective mirror glass (sparkling silver-grey default, live reflection at 1m) */}
+            <mesh position={[0, 1.92, 0.015]} name="mirrorGlass" userData={{ occlusionExempt: true }}>
+              <circleGeometry args={[0.91, 48]} />
+              {showLiveReflection ? (
+                <MeshReflectorMaterial
+                  mirror={0.98}
+                  resolution={isActiveMirror ? 512 : 384}
+                  mixBlur={0}
+                  mixStrength={1.0}
+                  roughness={0}
+                  metalness={0.02}
+                  color="#ffffff"
+                />
+              ) : (
+                <meshPhysicalMaterial
+                  color="#c4ccd6"
+                  roughness={0.08}
+                  metalness={0.94}
+                  clearcoat={1.0}
+                  clearcoatRoughness={0.05}
+                  envMap={env}
+                  envMapIntensity={1.85}
+                />
+              )}
+            </mesh>
+          </group>
+        </KnockableShopFixture>
+
+        {/* Stand Zone Rug aligned at exact mirrorStandPosition (1.88m in front of round salon mirror) */}
+        <group position={shop.mirrorPosition} rotation={[0, shop.mirrorRotationY, 0]}>
+          <group position={[0, 0.013, 1.88]}>
+            <mesh rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
+              <circleGeometry args={[0.68, 28]} />
+              <meshStandardMaterial color="#faf5ee" roughness={0.85} />
+            </mesh>
+            <mesh position={[0, 0.004, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+              <ringGeometry args={[0.61, 0.68, 28]} />
+              <meshBasicMaterial color={shop.accentColor} />
+            </mesh>
+            <Text
+              position={[0, 0.01, 0.39]}
+              rotation={[-Math.PI / 2, 0, 0]}
+              fontSize={0.105}
+              color="#8a6c3c"
+              anchorX="center"
+              anchorY="middle"
+            >
+              VÙNG SOI GƯƠNG
+            </Text>
+          </group>
+        </group>
+      </group>
+    );
+  }
+
+  if (shop.id === 'sports') {
+    // Upper-Body Half-Length Vanity Try-On Mirror ("Gương soi nửa trên người") for Shop Vàng, Kim cương!
+    return (
+      <group
+        onClick={(e) => {
+          e.stopPropagation();
+          onActivateMirror(shop.id);
+        }}
+      >
+        <KnockableShopFixture
+          id={`shop-mirror-${shop.id}`}
+          kind="mirror"
+          localPos={shop.mirrorPosition}
+          rotationY={shop.mirrorRotationY}
+          radius={0.72}
+          bumpHeight={0.22}
+          fallLift={0.22}
+          mirrorCrackOverlay={{ position: [0, 1.46, 0.026], width: 1.08, height: 1.15 }}
+        >
+          <group visible={!isHiddenForClearLens}>
+            {/* White-wood vanity console base (Y = 0..0.82) */}
+            <mesh position={[0, 0.40, -0.02]} castShadow receiveShadow>
+              <boxGeometry args={[1.22, 0.80, 0.44]} />
+              <meshStandardMaterial color="#f8f6f2" roughness={0.30} />
+            </mesh>
+            <mesh position={[0, 0.82, -0.01]} receiveShadow>
+              <boxGeometry args={[1.28, 0.045, 0.48]} />
+              <meshStandardMaterial color="#f8f6f2" roughness={0.26} />
+            </mesh>
+            <mesh position={[0, 0.05, 0.21]}>
+              <boxGeometry args={[1.22, 0.08, 0.024]} />
+              <meshStandardMaterial color="#f0d478" metalness={0.94} roughness={0.14} envMap={env} envMapIntensity={1.6} />
+            </mesh>
+            {/* Velvet jewelry presentation cushion on top of white-wood console */}
+            <mesh position={[0, 0.852, 0.08]}>
+              <boxGeometry args={[0.56, 0.02, 0.24]} />
+              <meshStandardMaterial color="#7f131b" roughness={0.78} />
+            </mesh>
+
+            {/* Blush-white rear backing panel for upper-body mirror (Y = 0.86..2.06) */}
+            <mesh position={[0, 1.46, -0.075]} castShadow>
+              <boxGeometry args={[1.16, 1.22, 0.05]} />
+              <meshStandardMaterial color="#faf0f2" roughness={0.30} />
+            </mesh>
+            {/* Sparkling gold-plated 4-sided perimeter frame */}
+            <mesh position={[-0.58, 1.46, -0.025]} castShadow>
+              <boxGeometry args={[0.058, 1.26, 0.068]} />
+              <meshStandardMaterial color="#f0d478" metalness={0.94} roughness={0.14} envMap={env} envMapIntensity={1.65} />
+            </mesh>
+            <mesh position={[0.58, 1.46, -0.025]} castShadow>
+              <boxGeometry args={[0.058, 1.26, 0.068]} />
+              <meshStandardMaterial color="#f0d478" metalness={0.94} roughness={0.14} envMap={env} envMapIntensity={1.65} />
+            </mesh>
+            <mesh position={[0, 2.075, -0.025]}>
+              <boxGeometry args={[1.22, 0.058, 0.068]} />
+              <meshStandardMaterial color="#f0d478" metalness={0.94} roughness={0.14} envMap={env} envMapIntensity={1.65} />
+            </mesh>
+            <mesh position={[0, 0.86, -0.025]}>
+              <boxGeometry args={[1.22, 0.048, 0.068]} />
+              <meshStandardMaterial color="#f0d478" metalness={0.94} roughness={0.14} envMap={env} envMapIntensity={1.65} />
+            </mesh>
+            {/* Warm LED upper halo strip */}
+            <mesh position={[0, 2.03, 0.012]}>
+              <boxGeometry args={[1.08, 0.022, 0.022]} />
+              <meshStandardMaterial color="#fff9eb" emissive="#ffe5a3" emissiveIntensity={1.8} toneMapped={false} />
+            </mesh>
+
+            {/* Upper-Body Reflective Mirror Glass (silver-grey default, live reflection at <=1m or in Mirror Mode) */}
+            <mesh position={[0, 1.46, 0.015]} name="mirrorGlass" userData={{ occlusionExempt: true }}>
+              <planeGeometry args={[1.08, 1.15]} />
+              {showLiveReflection ? (
+                <MeshReflectorMaterial
+                  mirror={0.98}
+                  resolution={isActiveMirror ? 512 : 384}
+                  mixBlur={0}
+                  mixStrength={1.0}
+                  roughness={0}
+                  metalness={0.02}
+                  color="#ffffff"
+                />
+              ) : (
+                <meshPhysicalMaterial
+                  color="#c4ccd6"
+                  roughness={0.08}
+                  metalness={0.94}
+                  clearcoat={1.0}
+                  clearcoatRoughness={0.05}
+                  envMap={env}
+                  envMapIntensity={1.85}
+                />
+              )}
+            </mesh>
+          </group>
+        </KnockableShopFixture>
+
+        {/* Stand Zone Rug aligned at exact mirrorStandPosition (1.65m in front of upper-body mirror) */}
+        <group position={shop.mirrorPosition} rotation={[0, shop.mirrorRotationY, 0]}>
+          <group position={[0, 0.013, 1.65]}>
+            <mesh rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
+              <circleGeometry args={[0.62, 28]} />
+              <meshStandardMaterial color="#faf5ee" roughness={0.85} />
+            </mesh>
+            <mesh position={[0, 0.004, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+              <ringGeometry args={[0.56, 0.62, 28]} />
+              <meshBasicMaterial color={shop.accentColor} />
+            </mesh>
+            <Text
+              position={[0, 0.01, 0.35]}
+              rotation={[-Math.PI / 2, 0, 0]}
+              fontSize={0.095}
+              color="#8a6c3c"
+              anchorX="center"
+              anchorY="middle"
+            >
+              VÙNG SOI GƯƠNG
+            </Text>
+          </group>
+        </group>
+      </group>
+    );
+  }
+
+  const isFreestandingBoutiqueMirror = shop.id === 'shoes';
 
   return (
     <group
-      position={shop.mirrorPosition}
-      rotation={[0, shop.mirrorRotationY, 0]}
       onClick={(e) => {
         e.stopPropagation();
         onActivateMirror(shop.id);
       }}
     >
-      {/* Mirror Frame & Reflective Glass (hidden when camera looks directly out from inside the mirror in Clear View mode!) */}
-      <group visible={!isHiddenForClearLens}>
-        {/* Natural Oak Wood Frame for UNIQLO (Photo 3!) or Champagne-Gold Frame for other boutiques */}
-        <mesh position={[0, 1.32, -0.04]} castShadow>
-          <boxGeometry args={[1.64, 2.52, 0.08]} />
-          <meshStandardMaterial
-            color={shop.id === 'clothing' ? '#d9ab5a' : '#c9a96e'}
-            roughness={shop.id === 'clothing' ? 0.48 : 0.28}
-            metalness={shop.id === 'clothing' ? 0.08 : 0.72}
-          />
-        </mesh>
-        {/* Top decorative crown bar */}
-        <mesh position={[0, 2.61, 0.02]}>
-          <boxGeometry args={[1.72, 0.08, 0.14]} />
-          <meshStandardMaterial
-            color={shop.id === 'clothing' ? '#ED1D24' : '#e3c992'}
-            roughness={0.28}
-            metalness={shop.id === 'clothing' ? 0.1 : 0.75}
-          />
-        </mesh>
+      {/* Mirror Frame & Reflective Glass — knockable & shatterable by vehicle! */}
+      <KnockableShopFixture
+        id={`shop-mirror-${shop.id}`}
+        kind="mirror"
+        localPos={shop.mirrorPosition}
+        rotationY={shop.mirrorRotationY}
+        radius={0.82}
+        bumpHeight={0.18}
+        fallLift={0.20}
+        mirrorCrackOverlay={{ position: [0, 1.32, 0.026], width: 1.46, height: 2.34 }}
+      >
+        <group visible={!isHiddenForClearLens}>
+        {isFreestandingBoutiqueMirror ? (
+          <>
+            {/* Sculpted blush-white & sparkling gold freestanding pedestal base */}
+            <mesh position={[0, 0.05, -0.05]} castShadow receiveShadow>
+              <boxGeometry args={[1.76, 0.10, 0.56]} />
+              <meshPhysicalMaterial color="#faf0f2" roughness={0.26} clearcoat={0.45} />
+            </mesh>
+            <mesh position={[0, 0.105, -0.05]}>
+              <boxGeometry args={[1.78, 0.028, 0.58]} />
+              <meshStandardMaterial color="#f0d478" metalness={0.94} roughness={0.14} envMap={env} envMapIntensity={1.6} />
+            </mesh>
+            {/* Blush-white lacquered rear backing panel finished 360° */}
+            <mesh position={[0, 1.32, -0.075]} castShadow>
+              <boxGeometry args={[1.56, 2.38, 0.055]} />
+              <meshStandardMaterial color="#faf0f2" roughness={0.30} />
+            </mesh>
+            {/* Sparkling gold-plated perimeter frame pillars & crown */}
+            <mesh position={[-0.78, 1.32, -0.025]} castShadow>
+              <cylinderGeometry args={[0.048, 0.048, 2.40, 14]} />
+              <meshStandardMaterial color="#f0d478" metalness={0.94} roughness={0.14} envMap={env} envMapIntensity={1.65} />
+            </mesh>
+            <mesh position={[0.78, 1.32, -0.025]} castShadow>
+              <cylinderGeometry args={[0.048, 0.048, 2.40, 14]} />
+              <meshStandardMaterial color="#f0d478" metalness={0.94} roughness={0.14} envMap={env} envMapIntensity={1.65} />
+            </mesh>
+            <mesh position={[0, 2.52, -0.025]} rotation={[0, 0, Math.PI / 2]}>
+              <cylinderGeometry args={[0.050, 0.050, 1.62, 14]} />
+              <meshStandardMaterial color="#f0d478" metalness={0.94} roughness={0.14} envMap={env} envMapIntensity={1.65} />
+            </mesh>
+            <mesh position={[0, 0.13, -0.025]} rotation={[0, 0, Math.PI / 2]}>
+              <cylinderGeometry args={[0.042, 0.042, 1.60, 14]} />
+              <meshStandardMaterial color="#f0d478" metalness={0.94} roughness={0.14} envMap={env} envMapIntensity={1.65} />
+            </mesh>
+          </>
+        ) : (
+          <>
+            {/* Blush-white rear backing panel */}
+            <mesh position={[0, 1.32, -0.055]} castShadow>
+              <boxGeometry args={[1.58, 2.44, 0.05]} />
+              <meshStandardMaterial color="#faf0f2" roughness={0.30} />
+            </mesh>
+            {/* Sparkling gold-plated 4-sided mirror border frame */}
+            <mesh position={[-0.79, 1.32, -0.015]} castShadow>
+              <boxGeometry args={[0.09, 2.54, 0.085]} />
+              <meshStandardMaterial color="#f0d478" metalness={0.94} roughness={0.14} envMap={env} envMapIntensity={1.65} />
+            </mesh>
+            <mesh position={[0.79, 1.32, -0.015]} castShadow>
+              <boxGeometry args={[0.09, 2.54, 0.085]} />
+              <meshStandardMaterial color="#f0d478" metalness={0.94} roughness={0.14} envMap={env} envMapIntensity={1.65} />
+            </mesh>
+            <mesh position={[0, 2.55, -0.015]}>
+              <boxGeometry args={[1.68, 0.09, 0.095]} />
+              <meshStandardMaterial color="#f0d478" metalness={0.94} roughness={0.14} envMap={env} envMapIntensity={1.65} />
+            </mesh>
+            <mesh position={[0, 0.09, -0.015]}>
+              <boxGeometry args={[1.68, 0.09, 0.095]} />
+              <meshStandardMaterial color="#f0d478" metalness={0.94} roughness={0.14} envMap={env} envMapIntensity={1.65} />
+            </mesh>
+          </>
+        )}
 
-        {/* Crisp High-Clarity Reflective Mirror Surface (live planar reflection only when inside this shop) */}
-        <mesh position={[0, 1.32, 0.015]}>
+        {/* Default sparkling silver-grey glass; live planar reflection triggers ONLY within ~1m (or active Mirror Mode) */}
+        <mesh position={[0, 1.32, 0.015]} name="mirrorGlass" userData={{ occlusionExempt: true }}>
           <planeGeometry args={[1.46, 2.34]} />
-          {isActiveMirror ? (
+          {showLiveReflection ? (
             <MeshReflectorMaterial
               mirror={0.98}
-              resolution={768}
+              resolution={isActiveMirror ? 512 : 384}
               mixBlur={0}
               mixStrength={1.0}
               roughness={0}
@@ -160,31 +785,39 @@ function FullLengthMirror({
               color="#ffffff"
             />
           ) : (
-            <meshStandardMaterial
-              color="#edf2f7"
-              roughness={0.05}
-              metalness={0.92}
+            <meshPhysicalMaterial
+              color="#c4ccd6"
+              roughness={0.08}
+              metalness={0.94}
+              clearcoat={1.0}
+              clearcoatRoughness={0.05}
               envMap={env}
-              envMapIntensity={1.25}
+              envMapIntensity={1.85}
             />
           )}
         </mesh>
 
         {/* Label above mirror */}
         <Text
-          position={[0, 2.78, 0.05]}
+          position={[0, 2.74, 0.05]}
           fontSize={0.14}
           fontWeight={700}
           color={shop.accentColor}
           anchorX="center"
           anchorY="middle"
         >
-          {shop.id === 'clothing' ? 'UNIQLO FITTING MIRROR' : 'GƯƠNG SOI TOÀN THÂN'}
+          {shop.id === 'clothing'
+            ? 'UNIQLO FITTING MIRROR'
+            : shop.id === 'canifa'
+              ? 'CANIFA FITTING MIRROR'
+              : 'GƯƠNG SOI TOÀN THÂN'}
         </Text>
-      </group>
+        </group>
+      </KnockableShopFixture>
 
       {/* Clear Stand Zone Rug directly in front of mirror */}
-      <group position={[0, 0.013, 1.88]}>
+      <group position={shop.mirrorPosition} rotation={[0, shop.mirrorRotationY, 0]}>
+        <group position={[0, 0.013, 1.88]}>
         <mesh rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
           <circleGeometry args={[0.72, 28]} />
           <meshStandardMaterial color="#ffffff" roughness={0.85} />
@@ -203,6 +836,7 @@ function FullLengthMirror({
         >
           VÙNG SOI GƯƠNG
         </Text>
+        </group>
       </group>
     </group>
   );
@@ -527,212 +1161,7 @@ function CheckoutCounter({ shop }: { shop: ShopZoneConfig }) {
   );
 }
 
-function createDarkRedwoodVerticalMap() {
-  const tex = mallTexture(256, 512, (ctx) => {
-    // Bright warm golden oak/teak vertical-fluted wood ("Gỗ ốp chân tường các cột cần sáng vàng hơn, đang tối đen quá")
-    const base = ctx.createLinearGradient(0, 0, 256, 0);
-    base.addColorStop(0, '#d89a38');
-    base.addColorStop(0.5, '#f2c468');
-    base.addColorStop(1, '#cf902f');
-    ctx.fillStyle = base;
-    ctx.fillRect(0, 0, 256, 512);
 
-    // Repeating vertical fluted golden-wood slat ribs & warm amber grooves
-    const slats = 16;
-    const sw = 256 / slats;
-    for (let s = 0; s < slats; s++) {
-      const x = s * sw;
-      const g = ctx.createLinearGradient(x, 0, x + sw, 0);
-      g.addColorStop(0, '#9e6216');
-      g.addColorStop(0.20, '#e3aa48');
-      g.addColorStop(0.52, '#f9d382');
-      g.addColorStop(0.84, '#d99c3b');
-      g.addColorStop(1, '#965b12');
-      ctx.fillStyle = g;
-      ctx.fillRect(x, 0, sw, 512);
-    }
-
-    // Crisp vertical golden wood grain fibers
-    for (let i = 0; i < 220; i++) {
-      const x = (i * 47.3) % 256;
-      ctx.strokeStyle = i % 3 === 0 ? 'rgba(255, 244, 202, 0.34)' : 'rgba(128, 72, 14, 0.34)';
-      ctx.lineWidth = 0.8 + (i % 3) * 0.4;
-      ctx.beginPath();
-      ctx.moveTo(x, 0);
-      ctx.bezierCurveTo(x + Math.sin(i) * 5, 170, x - Math.sin(i) * 5, 340, x, 512);
-      ctx.stroke();
-    }
-  });
-  tex.wrapS = THREE.RepeatWrapping;
-  tex.wrapT = THREE.RepeatWrapping;
-  return tex;
-}
-
-function TitaniumWoodShopColumn({
-  position,
-  width = 0.56,
-  depth = 0.72,
-  height = 4.68,
-  env,
-  woodMap
-}: {
-  position: [number, number, number];
-  width?: number;
-  depth?: number;
-  height?: number;
-  env: THREE.Texture;
-  woodMap: THREE.Texture;
-}) {
-  const woodBaseH = 1.16;
-  const upperH = height - woodBaseH;
-  const upperCenterY = woodBaseH + upperH * 0.5;
-
-  const ribsZ = [-0.27, -0.18, -0.09, 0, 0.09, 0.18, 0.27].filter(
-    (rz) => Math.abs(rz) < depth * 0.5 - 0.04
-  );
-  const ribsX = [-0.20, -0.10, 0, 0.10, 0.20].filter((rx) => Math.abs(rx) < width * 0.5 - 0.04);
-
-  return (
-    <group position={position}>
-      {/* =====================================================================
-          1. UPPER SHAFT: GLOSSY MIRROR-POLISHED TITANIUM CLADDING ("ốp bóng titan")
-         ===================================================================== */}
-      <mesh position={[0, upperCenterY, 0]} castShadow receiveShadow>
-        <boxGeometry args={[width, upperH, depth]} />
-        <meshStandardMaterial
-          color="#d4dae4"
-          roughness={0.10}
-          metalness={0.93}
-          envMap={env}
-          envMapIntensity={1.65}
-        />
-      </mesh>
-
-      {/* Glossy titanium vertical flutes along East & West atrium-facing faces */}
-      {[-1, 1].map((side) => (
-        <group key={`ti-ew-${side}`} position={[side * (width / 2 + 0.011), upperCenterY, 0]}>
-          {ribsZ.map((rz, idx) => (
-            <mesh key={idx} position={[0, 0, rz]} castShadow>
-              <boxGeometry args={[0.022, upperH - 0.24, 0.040]} />
-              <meshStandardMaterial
-                color={idx % 2 === 0 ? '#eef3fa' : '#bcc4d0'}
-                roughness={0.08}
-                metalness={0.96}
-                envMap={env}
-                envMapIntensity={1.75}
-              />
-            </mesh>
-          ))}
-        </group>
-      ))}
-
-      {/* Glossy titanium vertical flutes along North & South shop-facing faces */}
-      {[-1, 1].map((side) => (
-        <group key={`ti-ns-${side}`} position={[0, upperCenterY, side * (depth / 2 + 0.011)]}>
-          {ribsX.map((rx, idx) => (
-            <mesh key={idx} position={[rx, 0, 0]}>
-              <boxGeometry args={[0.038, upperH - 0.24, 0.022]} />
-              <meshStandardMaterial
-                color={idx % 2 === 0 ? '#eef3fa' : '#bcc4d0'}
-                roughness={0.08}
-                metalness={0.96}
-                envMap={env}
-                envMapIntensity={1.75}
-              />
-            </mesh>
-          ))}
-        </group>
-      ))}
-
-      {/* Upper Glossy Titanium Crown Capital */}
-      <mesh position={[0, height - 0.10, 0]}>
-        <boxGeometry args={[width + 0.08, 0.20, depth + 0.08]} />
-        <meshStandardMaterial
-          color="#dce2ec"
-          roughness={0.09}
-          metalness={0.95}
-          envMap={env}
-          envMapIntensity={1.7}
-        />
-      </mesh>
-
-      {/* =====================================================================
-          2. LOWER COLUMN BASE: BRIGHT WARM GOLDEN VERTICAL-FLUTED WOOD
-             ("Gỗ ốp chân tường các cột cần sáng vàng hơn, đang tối đen quá")
-         ===================================================================== */}
-      <mesh position={[0, woodBaseH * 0.5, 0]} castShadow receiveShadow>
-        <boxGeometry args={[width + 0.06, woodBaseH, depth + 0.06]} />
-        <meshPhysicalMaterial
-          map={woodMap}
-          color="#ffffff"
-          roughness={0.22}
-          metalness={0.04}
-          clearcoat={0.65}
-          clearcoatRoughness={0.14}
-          envMap={env}
-          envMapIntensity={0.65}
-        />
-      </mesh>
-
-      {/* 3D Vertical Fluted Bright Golden Wood Ribs on East & West Base Faces */}
-      {[-1, 1].map((side) => (
-        <group
-          key={`wood-ew-${side}`}
-          position={[side * ((width + 0.06) / 2 + 0.012), woodBaseH * 0.5 + 0.02, 0]}
-        >
-          {ribsZ.map((rz, idx) => (
-            <mesh key={idx} position={[0, 0, rz]} castShadow>
-              <boxGeometry args={[0.022, woodBaseH - 0.14, 0.038]} />
-              <meshStandardMaterial
-                map={woodMap}
-                color={idx % 2 === 0 ? '#ffe6ad' : '#e0a546'}
-                roughness={0.24}
-                metalness={0.04}
-              />
-            </mesh>
-          ))}
-        </group>
-      ))}
-
-      {/* 3D Vertical Fluted Bright Golden Wood Ribs on North & South Base Faces */}
-      {[-1, 1].map((side) => (
-        <group
-          key={`wood-ns-${side}`}
-          position={[0, woodBaseH * 0.5 + 0.02, side * ((depth + 0.06) / 2 + 0.012)]}
-        >
-          {ribsX.map((rx, idx) => (
-            <mesh key={idx} position={[rx, 0, 0]} castShadow>
-              <boxGeometry args={[0.038, woodBaseH - 0.14, 0.022]} />
-              <meshStandardMaterial
-                map={woodMap}
-                color={idx % 2 === 0 ? '#ffe6ad' : '#e0a546'}
-                roughness={0.24}
-                metalness={0.04}
-              />
-            </mesh>
-          ))}
-        </group>
-      ))}
-
-      {/* Polished Titanium Transition Collar Molding between Wood Plinth & Titanium Shaft */}
-      <mesh position={[0, woodBaseH + 0.018, 0]}>
-        <boxGeometry args={[width + 0.095, 0.038, depth + 0.095]} />
-        <meshStandardMaterial
-          color="#e4eaf3"
-          roughness={0.08}
-          metalness={0.96}
-          envMap={env}
-          envMapIntensity={1.75}
-        />
-      </mesh>
-      {/* Warm Golden-Bronze Kickplate */}
-      <mesh position={[0, 0.035, 0]} receiveShadow>
-        <boxGeometry args={[width + 0.095, 0.07, depth + 0.095]} />
-        <meshStandardMaterial color="#9c6820" roughness={0.32} metalness={0.28} />
-      </mesh>
-    </group>
-  );
-}
 
 const WALL_CLIP_BOXES = COLLISION_BOXES.filter(
   (box) =>
@@ -819,6 +1248,7 @@ function MallCameraRig({ dirLightRef }: { dirLightRef: React.RefObject<THREE.Dir
     mirrorPitch: 0
   });
   const lastLightKeyRef = useRef<string>('');
+  const lastShadowSnapRef = useRef({ x: 9999, y: 9999, z: 9999 });
 
   useFrame((_, rawDelta) => {
     const dt = Math.min(rawDelta, 0.05);
@@ -837,7 +1267,13 @@ function MallCameraRig({ dirLightRef }: { dirLightRef: React.RefObject<THREE.Dir
     } else {
       // Frame-rate independent exponential damping eliminates wheel-zoom & drag stutter
       sm.zoom = THREE.MathUtils.damp(sm.zoom, state.cameraZoom, 14, dt);
-      sm.yaw = THREE.MathUtils.damp(sm.yaw, state.cameraYaw, 15, dt);
+      const isAutoFollowingVehicle =
+        !liveCarState.isCameraDragging &&
+        ((state.carBoardingState === 'seated' && Math.abs(liveCarState.speed) > 0.35) ||
+          (state.isRidingScooter && Math.abs(liveScooterState.speed) > 0.3));
+      if (!isAutoFollowingVehicle) {
+        sm.yaw = THREE.MathUtils.damp(sm.yaw, state.cameraYaw, 15, dt);
+      }
       sm.pitch = THREE.MathUtils.damp(sm.pitch, state.cameraPitch, 15, dt);
       sm.charYaw = THREE.MathUtils.damp(sm.charYaw, state.characterViewYaw, 15, dt);
       sm.charPitch = THREE.MathUtils.damp(sm.charPitch, state.characterViewPitch, 15, dt);
@@ -856,117 +1292,235 @@ function MallCameraRig({ dirLightRef }: { dirLightRef: React.RefObject<THREE.Dir
     let lightKey = 'default';
 
     if (state.isCharacterView) {
-      // Direct high-clarity 360° Character Showcase View with smooth zoom in/out!
       const dist = 2.35 * zoom;
       const horiz = Math.cos(sm.charPitch) * dist;
       const vert = Math.sin(sm.charPitch) * dist + (0.88 + closeT * 0.24);
 
-      const camX = Math.max(-33.4, Math.min(33.4, px + Math.sin(sm.charYaw) * horiz));
-      const camZ = Math.max(-19.9, Math.min(48.3, pz + Math.cos(sm.charYaw) * horiz));
+      const camX = Math.max(-80.0, Math.min(62.2, px + Math.sin(sm.charYaw) * horiz));
+      const camZ = Math.max(-62.2, Math.min(62.2, pz + Math.cos(sm.charYaw) * horiz));
 
       desiredPos.set(camX, py + vert, camZ);
       desiredLookAt.set(px, py + 0.84 + closeT * 0.28, pz);
+    } else if (state.isSportMirrorMode) {
+      // Clear front-facing dressing mirror view of player trying on patterned Sport wear & Pickleball paddle
+      const standX = SPORT_MIRROR_STATION.standX;
+      const standZ = SPORT_MIRROR_STATION.standZ;
+      const mirrorZoom = Math.max(0.55, Math.min(1.08, zoom));
+      const orbitYaw = Math.max(-0.85, Math.min(0.85, sm.mirrorYaw));
+      const az = SPORT_MIRROR_STATION.standFacingY + orbitYaw;
+      const dist = 2.22 * mirrorZoom;
+      const targetY = 0.94 + closeT * 0.32;
+      const camX = standX + Math.sin(az) * dist;
+      const camZ = standZ + Math.cos(az) * dist;
+      const camY = Math.max(0.58, Math.min(2.35, 1.32 + sm.mirrorPitch * 1.1));
+      desiredPos.set(camX, camY, camZ);
+      desiredLookAt.set(standX, targetY, standZ);
+    } else if (state.activeSportGymActivity !== 'none') {
+      // Full 360° orbitable & zoomable camera framing Treadmill, Spin Bike, or Multi-Gym workout
+      const isTreadmill = state.activeSportGymActivity === 'treadmill';
+      const isSpinBike = state.activeSportGymActivity === 'spin_bike';
+      const st = isTreadmill
+        ? SPORT_TREADMILL_STATION
+        : isSpinBike
+          ? SPORT_SPIN_BIKE_STATION
+          : SPORT_GYM_BENCH_STATION;
+      const baseYaw = st.rotY + (isTreadmill ? 1.15 : isSpinBike ? 1.25 : 0.72);
+      const gymYaw = baseYaw + sm.yaw;
+      const gymPitch = Math.max(-0.22, Math.min(0.85, 0.22 + sm.pitch));
+      const baseDist = isTreadmill ? 2.55 : isSpinBike ? 2.45 : 2.75;
+      const dist = baseDist * Math.max(0.42, Math.min(1.85, zoom));
+      const lookY = isTreadmill ? 1.10 : isSpinBike ? 1.06 : 0.96;
+      const horiz = Math.cos(gymPitch) * dist;
+      const camX = st.x + Math.sin(gymYaw) * horiz;
+      const camZ = st.z + Math.cos(gymYaw) * horiz;
+      const camY = Math.max(0.45, Math.min(4.2, lookY + Math.sin(gymPitch) * dist));
+      desiredPos.set(camX, camY, camZ);
+      desiredLookAt.set(st.x, lookY, st.z);
     } else if (state.isMirrorMode && state.mirrorShopId) {
       const shop = getShopConfig(state.mirrorShopId);
       const [sx, , sz] = shop.mirrorStandPosition;
       const [mx, , mz] = shop.mirrorPosition;
 
-      // Direction from mirror toward stand position
-      const dirZ = sz - mz >= 0 ? 1 : -1;
-      // Cap zoom strictly in Mirror Mode so camera NEVER backs behind the mirror glass or rear wall!
+      // Generalized 2D normal from mirror surface toward standing customer (supports X-facing and Z-facing mirrors!)
+      const rawNx = sx - mx;
+      const rawNz = sz - mz;
+      const nLen = Math.hypot(rawNx, rawNz) || 1;
+      const nx = rawNx / nLen;
+      const nz = rawNz / nLen;
+      const rightX = -nz;
+      const rightZ = nx;
+
       const mirrorZoom = Math.max(0.50, Math.min(1.06, zoom));
-      const clampInFrontOfMirrorZ = (zVal: number) =>
-        dirZ > 0
-          ? Math.max(mz + 0.32, Math.min(48.3, zVal))
-          : Math.min(mz - 0.32, Math.max(-20.0, zVal));
+      const clampInFrontOfMirror = (cx: number, cz: number): [number, number] => {
+        const dot = (cx - mx) * nx + (cz - mz) * nz;
+        const clampedDot = Math.max(0.32, dot);
+        const shift = clampedDot - dot;
+        return [
+          Math.max(-62.2, Math.min(62.2, cx + nx * shift)),
+          Math.max(-62.2, Math.min(62.2, cz + nz * shift))
+        ];
+      };
 
       if (state.isClearMirrorView) {
-        // Direct crystal-clear mirror view ("Xem nét như thật"):
-        // Horizontal azimuth stays locked straight-on (background never rotates!),
-        // Up/Down arrows smoothly elevate the camera higher looking down or lower looking up,
-        // and Left/Right arrows rotate ONLY the character in 90° quarter-turns.
-        const standZ = sz + dirZ * 0.42;
-        const baseAzimuth = shop.mirrorStandFacingY;
-        const dist = 2.05 * mirrorZoom;
+        const isBeautyMirror = shop.id === 'beauty';
+        const standX = sx + nx * 0.38;
+        const standZ = sz + nz * 0.38;
+        const clampedOrbitYaw = Math.max(-0.58, Math.min(0.58, sm.mirrorYaw));
+        const baseAzimuth = shop.mirrorStandFacingY + clampedOrbitYaw;
+        const dist = (isBeautyMirror ? 1.56 : 2.10) * mirrorZoom;
 
-        // Eye-level baseline at mirrorPitch=0, smoothly tilting higher (+pitch) or lower (-pitch)
-        const targetY = 0.98 + closeT * 0.47;
-        const baseCamOffsetY = 1.38 + closeT * 0.08 - targetY;
+        const targetY = (isBeautyMirror ? 1.32 : 0.98) + closeT * (isBeautyMirror ? 0.22 : 0.47);
+        const baseCamOffsetY = (isBeautyMirror ? 1.46 : 1.38) + closeT * 0.08 - targetY;
         const basePitch = Math.atan2(baseCamOffsetY, dist);
         const effPitch = Math.max(-0.34, Math.min(0.62, basePitch + sm.mirrorPitch));
         const horizDist = Math.cos(effPitch) * dist;
         const camY = Math.max(0.42, Math.min(2.65, targetY + Math.sin(effPitch) * dist));
-        const camX = Math.max(-33.4, Math.min(33.4, sx + Math.sin(baseAzimuth) * horizDist));
-        const camZ = clampInFrontOfMirrorZ(standZ + Math.cos(baseAzimuth) * horizDist);
+        const [camX, camZ] = clampInFrontOfMirror(
+          standX + Math.sin(baseAzimuth) * horizDist,
+          standZ + Math.cos(baseAzimuth) * horizDist
+        );
 
         desiredPos.set(camX, camY, camZ);
-        desiredLookAt.set(sx, targetY, standZ);
+        desiredLookAt.set(standX, targetY, standZ);
         lightKey = `clear:${shop.id}`;
 
-        // Elevated front-overhead studio light casts a grounded shadow directly beneath her shoes while softly lighting her face
         if (dirLightRef.current && lastLightKeyRef.current !== lightKey) {
           dirLightRef.current.position.set(
-            sx + Math.sin(baseAzimuth) * 1.45,
+            standX + Math.sin(baseAzimuth) * 1.45,
             4.5,
             standZ + Math.cos(baseAzimuth) * 1.65
           );
-          dirLightRef.current.target.position.set(sx, 0.85, standZ);
+          dirLightRef.current.target.position.set(standX, 0.85, standZ);
           dirLightRef.current.target.updateMatrixWorld();
           dirLightRef.current.intensity = 1.02;
           lastLightKeyRef.current = lightKey;
         }
       } else {
-        // Over-the-shoulder reflective mirror view with safe in-shop zoom clamping
-        const ox = (shop.side === 'west' ? 1.05 : -1.05) * mirrorZoom;
-        const oz = dirZ * 1.32 * mirrorZoom;
-        desiredPos.set(
-          Math.max(-33.4, Math.min(33.4, sx + ox)),
-          1.44,
-          clampInFrontOfMirrorZ(sz + oz)
+        const sideSign = shop.side === 'west' ? 1 : -1;
+        const [camX, camZ] = clampInFrontOfMirror(
+          sx + nx * 1.32 * mirrorZoom + rightX * sideSign * 1.02 * mirrorZoom,
+          sz + nz * 1.32 * mirrorZoom + rightZ * sideSign * 1.02 * mirrorZoom
         );
+        desiredPos.set(camX, 1.44, camZ);
         desiredLookAt.set(mx, 1.18 + closeT * 0.16, mz);
       }
     } else if (state.carBoardingState === 'seated') {
-      // Third-person Hyundai Tucson driving camera with full 360° orbit/zoom (even close-up into cabin!) & impact micro-shake
       const cx = liveCarState.x;
       const cy = liveCarState.y + liveCarState.chassisLift;
       const cz = liveCarState.z;
 
-      // Gently nudge camera yaw behind the Tucson while actively driving forward/reverse (still lets user drag freely!)
       if (Math.abs(liveCarState.speed) > 0.35 && !liveCarState.isCameraDragging) {
         const behindYaw = liveCarState.yaw + Math.PI;
-        let diff = behindYaw - state.cameraYaw;
+        let diff = behindYaw - sm.yaw;
         while (diff > Math.PI) diff -= Math.PI * 2;
         while (diff < -Math.PI) diff += Math.PI * 2;
-        if (Math.abs(diff) > 0.01) {
-          useGameStore.setState({ cameraYaw: state.cameraYaw + diff * Math.min(1, dt * 1.85) });
+        if (Math.abs(diff) > 0.005) {
+          sm.yaw += diff * Math.min(1, dt * 2.2);
+          if (Math.abs(sm.yaw - state.cameraYaw) > 0.14) {
+            useGameStore.setState({ cameraYaw: sm.yaw });
+          }
         }
       }
 
-      const dist = 5.15 * zoom;
-      const effPitch = Math.max(0.06, Math.min(0.68, sm.pitch));
-      const horiz = Math.cos(effPitch) * dist;
-      const vert = Math.sin(effPitch) * dist + 1.25 + closeT * 0.16;
-
-      const rawCamX = Math.max(-33.4, Math.min(33.4, cx + Math.sin(sm.yaw) * horiz));
-      const rawCamZ = Math.max(-19.9, Math.min(48.3, cz + Math.cos(sm.yaw) * horiz));
-      const [camX, camZ] = clipCameraAgainstWalls(cx, cz, rawCamX, rawCamZ);
-
       const shake = liveCarState.impactShake > 0 ? Math.sin(performance.now() * 0.09) * liveCarState.impactShake * 0.35 : 0;
-      desiredPos.set(camX + shake, cy + vert + Math.abs(shake) * 0.4, camZ + shake);
-      desiredLookAt.set(cx, cy + 0.96 + closeT * 0.14, cz);
+
+      // Smooth zoom right INSIDE the Hyundai Tucson cabin when zoom < 0.42!
+      const rawCabinT = THREE.MathUtils.clamp((0.42 - zoom) / 0.28, 0, 1);
+      const cabinT = rawCabinT * rawCabinT * (3 - 2 * rawCabinT);
+
+      const extDist = Math.max(2.1, 5.15 * zoom);
+      const effPitch = Math.max(0.06, Math.min(0.68, sm.pitch));
+      const horiz = Math.cos(effPitch) * extDist;
+      const vert = Math.sin(effPitch) * extDist + 1.25 + closeT * 0.16;
+
+      const rawCamX = Math.max(-82.0, Math.min(62.2, cx + Math.sin(sm.yaw) * horiz));
+      const rawCamZ = Math.max(-62.2, Math.min(62.2, cz + Math.cos(sm.yaw) * horiz));
+      const [extCamX, extCamZ] = clipCameraAgainstWalls(cx, cz, rawCamX, rawCamZ);
+      const extCamY = cy + vert;
+
+      if (cabinT > 0.001) {
+        // Interior cockpit orbit/POV around driver & cabin center in car local coordinates
+        const sinCar = Math.sin(liveCarState.yaw);
+        const cosCar = Math.cos(liveCarState.yaw);
+        // Car forward (+Z local) = (sinCar, cosCar); Car left (+X local) = (cosCar, -sinCar)
+        const relYaw = sm.yaw - (liveCarState.yaw + Math.PI);
+        const orbitR = THREE.MathUtils.lerp(0.62, 0.22, cabinT);
+        const localCamX = Math.sin(relYaw) * orbitR * 0.65;
+        const localCamZ = -0.34 - Math.cos(relYaw) * orbitR * 0.42;
+        const localCamY = 1.26 - (sm.pitch - 0.24) * 0.22;
+
+        const inCamX = cx + localCamX * cosCar + localCamZ * sinCar;
+        const inCamZ = cz - localCamX * sinCar + localCamZ * cosCar;
+        const inCamY = cy + THREE.MathUtils.clamp(localCamY, 1.05, 1.38);
+
+        // Look forward/around inside cabin (dashboard, steering wheel, seats, rear leather trim)
+        const lookDirX = -Math.sin(sm.yaw);
+        const lookDirZ = -Math.cos(sm.yaw);
+        const inLookX = inCamX + lookDirX * 1.45;
+        const inLookZ = inCamZ + lookDirZ * 1.45;
+        const inLookY = cy + THREE.MathUtils.clamp(1.16 - (sm.pitch - 0.22) * 0.72, 0.72, 1.48);
+
+        desiredPos.set(
+          THREE.MathUtils.lerp(extCamX, inCamX, cabinT) + shake,
+          THREE.MathUtils.lerp(extCamY, inCamY, cabinT) + Math.abs(shake) * 0.35,
+          THREE.MathUtils.lerp(extCamZ, inCamZ, cabinT) + shake
+        );
+        desiredLookAt.set(
+          THREE.MathUtils.lerp(cx, inLookX, cabinT),
+          THREE.MathUtils.lerp(cy + 0.96 + closeT * 0.14, inLookY, cabinT),
+          THREE.MathUtils.lerp(cz, inLookZ, cabinT)
+        );
+      } else {
+        desiredPos.set(extCamX + shake, extCamY + Math.abs(shake) * 0.4, extCamZ + shake);
+        desiredLookAt.set(cx, cy + 0.96 + closeT * 0.14, cz);
+      }
+    } else if (state.isRidingScooter) {
+      const sx = liveScooterState.x;
+      const sy = liveScooterState.y;
+      const sz = liveScooterState.z;
+
+      if (Math.abs(liveScooterState.speed) > 0.3 && !liveCarState.isCameraDragging) {
+        const behindYaw = liveScooterState.yaw + Math.PI;
+        let diff = behindYaw - sm.yaw;
+        while (diff > Math.PI) diff -= Math.PI * 2;
+        while (diff < -Math.PI) diff += Math.PI * 2;
+        if (Math.abs(diff) > 0.005) {
+          sm.yaw += diff * Math.min(1, dt * 2.8);
+          if (Math.abs(sm.yaw - state.cameraYaw) > 0.14) {
+            useGameStore.setState({ cameraYaw: sm.yaw });
+          }
+        }
+      }
+
+      const dist = 3.75 * zoom;
+      const effPitch = Math.max(0.08, Math.min(0.65, sm.pitch));
+      const horiz = Math.cos(effPitch) * dist;
+      const vert = Math.sin(effPitch) * dist + 1.15 + closeT * 0.12;
+
+      const rawCamX = Math.max(-82.0, Math.min(62.2, sx + Math.sin(sm.yaw) * horiz));
+      const rawCamZ = Math.max(-62.2, Math.min(62.2, sz + Math.cos(sm.yaw) * horiz));
+      const [camX, camZ] = clipCameraAgainstWalls(sx, sz, rawCamX, rawCamZ);
+
+      desiredPos.set(camX, sy + vert, camZ);
+      desiredLookAt.set(sx, sy + 1.05 + closeT * 0.12, sz);
     } else {
-      const isSeatedChair = Boolean(state.seatedMassageChairId);
+      const isSeatedChair = Boolean(
+        state.seatedMassageChairId ||
+          state.seatedCafeSeatId ||
+          state.seatedBakerySeatId ||
+          state.seatedFountainSeatId ||
+          state.seatedBbqSeatId
+      );
       const dist = (isSeatedChair ? 2.75 : 3.9) * zoom;
       const horiz = Math.cos(sm.pitch) * dist;
       const vert = Math.sin(sm.pitch) * dist + (isSeatedChair ? 0.78 + closeT * 0.14 : 0.98 + closeT * 0.24);
 
-      const rawCamX = Math.max(-33.4, Math.min(33.4, px + Math.sin(sm.yaw) * horiz));
-      const rawCamZ = Math.max(-19.9, Math.min(48.3, pz + Math.cos(sm.yaw) * horiz));
+      const rawCamX = Math.max(-82.0, Math.min(62.2, px + Math.sin(sm.yaw) * horiz));
+      const rawCamZ = Math.max(-62.2, Math.min(62.2, pz + Math.cos(sm.yaw) * horiz));
       const [camX, camZ] = clipCameraAgainstWalls(px, pz, rawCamX, rawCamZ);
 
       desiredPos.set(camX, py + vert, camZ);
-      const atriumHeadroom = !isSeatedChair && Math.abs(px) < 20.1 ? (1 - closeT) * 0.47 : 0;
+      const atriumHeadroom = !isSeatedChair && Math.abs(px) < 57.0 ? (1 - closeT) * 0.42 : 0;
       desiredLookAt.set(
         px,
         py + (isSeatedChair ? 0.74 + closeT * 0.14 : 0.98 + closeT * 0.28 + atriumHeadroom),
@@ -974,12 +1528,48 @@ function MallCameraRig({ dirLightRef }: { dirLightRef: React.RefObject<THREE.Dir
       );
     }
 
-    if (lightKey === 'default' && dirLightRef.current && lastLightKeyRef.current !== 'default') {
-      dirLightRef.current.position.set(6, 13, 8);
-      dirLightRef.current.target.position.set(0, 0, 0);
-      dirLightRef.current.target.updateMatrixWorld();
-      dirLightRef.current.intensity = 0.95;
-      lastLightKeyRef.current = 'default';
+    if (lightKey === 'default' && dirLightRef.current) {
+      // Follow player/vehicle with a tight texel-snapped shadow frustum (±26m) for 5.3x crisper shadows & zero swimming!
+      const focusX = state.carBoardingState === 'seated' ? liveCarState.x : px;
+      const focusY = py;
+      const focusZ = state.carBoardingState === 'seated' ? liveCarState.z : pz;
+      const snapX = Math.round(focusX * 2) * 0.5;
+      const snapY = Math.round(focusY * 2) * 0.5;
+      const snapZ = Math.round(focusZ * 2) * 0.5;
+      const prev = lastShadowSnapRef.current;
+      if (
+        lastLightKeyRef.current !== 'default' ||
+        snapX !== prev.x ||
+        snapY !== prev.y ||
+        snapZ !== prev.z
+      ) {
+        dirLightRef.current.position.set(snapX + 12, snapY + 24, snapZ + 14);
+        dirLightRef.current.target.position.set(snapX, snapY, snapZ);
+        dirLightRef.current.target.updateMatrixWorld();
+        dirLightRef.current.intensity = 1.02;
+        prev.x = snapX;
+        prev.y = snapY;
+        prev.z = snapZ;
+        lastLightKeyRef.current = 'default';
+      }
+    }
+
+    // Subtle cinematic dynamic FOV for speed & portrait clarity (smooth exponential damping)
+    if (camera instanceof THREE.PerspectiveCamera) {
+      const activeSpeed =
+        state.carBoardingState === 'seated'
+          ? Math.abs(liveCarState.speed)
+          : state.isRidingScooter
+            ? Math.abs(liveScooterState.speed)
+            : 0;
+      const targetFov =
+        state.isCharacterView || state.isMirrorMode || state.isSportMirrorMode
+          ? 44
+          : Math.min(56, 50 + activeSpeed * 0.65);
+      if (Math.abs(camera.fov - targetFov) > 0.04) {
+        camera.fov = THREE.MathUtils.damp(camera.fov, targetFov, 7, dt);
+        camera.updateProjectionMatrix();
+      }
     }
 
     // Frame-rate independent exponential smoothing for silky camera tracking & zoom
@@ -1004,8 +1594,21 @@ export function AeonMallWorld() {
   const selectItem = useGameStore((s) => s.selectItem);
   const setCurrentShopId = useGameStore((s) => s.setCurrentShopId);
   const setShopDrawerOpen = useGameStore((s) => s.setShopDrawerOpen);
+  const isMirrorMode = useGameStore((s) => s.isMirrorMode);
+  const mirrorShopId = useGameStore((s) => s.mirrorShopId);
+  const shopliftAlarmShopId = useGameStore((s) => s.shopliftAlarmShopId);
+  const winMartAlarmActive = useGameStore((s) => s.winMartAlarmActive);
 
   const floorMaps = useMemo(createAtriumFloorMaps, []);
+  const outerWallArt = useMemo(
+    () => ({
+      north: createOuterMallWallArtTexture('north'),
+      south: createOuterMallWallArtTexture('south'),
+      east: createOuterMallWallArtTexture('east'),
+      west: createOuterMallWallArtTexture('west')
+    }),
+    []
+  );
   const pmremEnv = useMemo(() => {
     const rawEnv = createRetailEnvironment();
     const pmremGenerator = new THREE.PMREMGenerator(gl);
@@ -1013,21 +1616,20 @@ export function AeonMallWorld() {
     const envRT = pmremGenerator.fromEquirectangular(rawEnv);
     rawEnv.dispose();
     pmremGenerator.dispose();
+    markSharedGpuAsset(envRT.texture);
     return envRT;
   }, [gl]);
   const retailEnvironment = pmremEnv.texture;
-  const columnWoodMap = useMemo(createDarkRedwoodVerticalMap, []);
 
   useEffect(() => {
     const maxAniso = Math.min(8, gl.capabilities.getMaxAnisotropy());
     floorMaps.color.anisotropy = maxAniso;
     floorMaps.surface.anisotropy = maxAniso;
-    columnWoodMap.anisotropy = maxAniso;
 
     const prevEnv = scene.environment;
     scene.environment = pmremEnv.texture;
     if ('environmentIntensity' in scene) {
-      (scene as THREE.Scene & { environmentIntensity: number }).environmentIntensity = 0.48;
+      (scene as THREE.Scene & { environmentIntensity: number }).environmentIntensity = 0.56;
     }
 
     return () => {
@@ -1037,9 +1639,8 @@ export function AeonMallWorld() {
       floorMaps.color.dispose();
       floorMaps.surface.dispose();
       pmremEnv.dispose();
-      columnWoodMap.dispose();
     };
-  }, [floorMaps, pmremEnv, columnWoodMap, gl, scene]);
+  }, [floorMaps, pmremEnv, gl, scene]);
 
   const handleSelectProduct = (item: CatalogItem) => {
     if (useGameStore.getState().carBoardingState !== 'outside') return;
@@ -1067,33 +1668,108 @@ export function AeonMallWorld() {
 
   return (
     <group name="aeonMallWorld">
-      {/* Gentle distant atmospheric depth fog scaled for the grand expanded atrium & always-loaded shops */}
-      <fog attach="fog" args={['#ddd6ce', 85, 195]} />
+      {/* Gentle distant atmospheric depth fog scaled for the 126m x 126m Ground Floor Mall */}
+      <fog attach="fog" args={['#ddd6ce', 112, 265]} />
 
-      {/* Mobile-optimized lighting budget: 1 hemisphereLight + 1 directionalLight */}
-      <hemisphereLight args={['#fff7ee', '#c2b8ae', 1.08]} />
+      {/* High-precision 2-light PBR rig: warm skylight hemisphere + player-tracking texel-snapped directional shadow light */}
+      <hemisphereLight args={['#fff8f0', '#c4bbb1', 1.12]} />
       <directionalLight
         ref={dirLightRef}
-        position={[6, 13, 8]}
-        intensity={0.95}
+        position={[12, 24, 14]}
+        intensity={1.02}
         castShadow
         shadow-mapSize={[2048, 2048]}
-        shadow-camera-left={-36}
-        shadow-camera-right={36}
-        shadow-camera-top={30}
-        shadow-camera-bottom={-30}
-        shadow-camera-near={1}
-        shadow-camera-far={72}
-        shadow-bias={-0.0004}
-        shadow-normalBias={0.02}
+        shadow-camera-left={-26}
+        shadow-camera-right={26}
+        shadow-camera-top={26}
+        shadow-camera-bottom={-26}
+        shadow-camera-near={2}
+        shadow-camera-far={90}
+        shadow-bias={-0.00028}
+        shadow-normalBias={0.022}
       />
 
-      {/* Camera Controller */}
+      {/* Camera Controller + Centralized 20m/Floor/Behind-Back Streaming LOD Director + GLB VRAM Budget Pump */}
       <MallCameraRig dirLightRef={dirLightRef} />
+      <MallLodDirector />
+      <LodVramBudgetPump />
 
-      {/* Main Bright Tiled Mall Floor (2x Wider Grand Central Atrium + Expanded Shop Wings) */}
+      {/* Outer Perimeter Boulevard Pre-Baked 3-Tier LOD .GLB Props (LOD0 Far -> LOD1 Mid -> LOD2 Full Detail) */}
+      <group name="mall-perimeter-streamed-lod-props">
+        {/* North Perimeter Wall Promenade (Z = -61.65, clear of North Exit X ∈ [-6, +6]) */}
+        {([-46, -24, 24, 46] as const).map((x) => (
+          <StreamedLodAsset
+            key={`north-planter-${x}`}
+            assetId="shared/planter"
+            position={[x, 0, -61.65]}
+            nearDist={10.5}
+            midDist={20.0}
+            evictDist={46.0}
+          />
+        ))}
+        {([-35, 35] as const).map((x) => (
+          <group key={`north-lounge-${x}`} position={[x, 0, -61.4]}>
+            <StreamedLodAsset assetId="shared/signboard" position={[-2.2, 0, 0]} nearDist={10.5} midDist={20.0} evictDist={46.0} />
+            <StreamedLodAsset assetId="shared/table" position={[0, 0, 0.25]} nearDist={10.5} midDist={20.0} evictDist={46.0} />
+            <StreamedLodAsset assetId="shared/chair" position={[-1.05, 0, 0.25]} rotation={[0, Math.PI / 2, 0]} nearDist={10.5} midDist={20.0} evictDist={46.0} />
+            <StreamedLodAsset assetId="shared/chair" position={[1.05, 0, 0.25]} rotation={[0, -Math.PI / 2, 0]} nearDist={10.5} midDist={20.0} evictDist={46.0} />
+            <StreamedLodAsset assetId="shared/picture_frame" position={[2.4, 0, -0.2]} nearDist={10.5} midDist={20.0} evictDist={46.0} />
+          </group>
+        ))}
+
+        {/* South Perimeter Wall Promenade (Z = +61.65, clear of South Exit X ∈ [-6, +6]) */}
+        {([-46, -24, 24, 46] as const).map((x) => (
+          <StreamedLodAsset
+            key={`south-planter-${x}`}
+            assetId="shared/planter"
+            position={[x, 0, 61.65]}
+            nearDist={10.5}
+            midDist={20.0}
+            evictDist={46.0}
+          />
+        ))}
+        {([-35, 35] as const).map((x) => (
+          <group key={`south-lounge-${x}`} position={[x, 0, 61.4]} rotation={[0, Math.PI, 0]}>
+            <StreamedLodAsset assetId="shared/signboard" position={[-2.2, 0, 0]} nearDist={10.5} midDist={20.0} evictDist={46.0} />
+            <StreamedLodAsset assetId="shared/table" position={[0, 0, 0.25]} nearDist={10.5} midDist={20.0} evictDist={46.0} />
+            <StreamedLodAsset assetId="shared/chair" position={[-1.05, 0, 0.25]} rotation={[0, Math.PI / 2, 0]} nearDist={10.5} midDist={20.0} evictDist={46.0} />
+            <StreamedLodAsset assetId="shared/chair" position={[1.05, 0, 0.25]} rotation={[0, -Math.PI / 2, 0]} nearDist={10.5} midDist={20.0} evictDist={46.0} />
+            <StreamedLodAsset assetId="shared/picture_frame" position={[2.4, 0, -0.2]} nearDist={10.5} midDist={20.0} evictDist={46.0} />
+          </group>
+        ))}
+
+        {/* East Perimeter Wall Promenade (X = +61.65) */}
+        {([-42, -18, 18, 42] as const).map((z) => (
+          <StreamedLodAsset
+            key={`east-planter-${z}`}
+            assetId="shared/planter"
+            position={[61.65, 0, z]}
+            nearDist={10.5}
+            midDist={20.0}
+            evictDist={46.0}
+          />
+        ))}
+        <StreamedLodAsset assetId="shared/partition" position={[61.55, 0, -30]} rotation={[0, -Math.PI / 2, 0]} nearDist={10.5} midDist={20.0} evictDist={46.0} />
+        <StreamedLodAsset assetId="shared/partition" position={[61.55, 0, 30]} rotation={[0, -Math.PI / 2, 0]} nearDist={10.5} midDist={20.0} evictDist={46.0} />
+
+        {/* West Perimeter Wall Promenade (X = -61.65, clear of West Main Entrance Z ∈ [-9, +9]) */}
+        {([-44, -22, 22, 44] as const).map((z) => (
+          <StreamedLodAsset
+            key={`west-planter-${z}`}
+            assetId="shared/planter"
+            position={[-61.65, 0, z]}
+            nearDist={10.5}
+            midDist={20.0}
+            evictDist={46.0}
+          />
+        ))}
+        <StreamedLodAsset assetId="shared/signboard" position={[-61.5, 0, -14.5]} rotation={[0, Math.PI / 2, 0]} nearDist={10.5} midDist={20.0} evictDist={46.0} />
+        <StreamedLodAsset assetId="shared/signboard" position={[-61.5, 0, 14.5]} rotation={[0, Math.PI / 2, 0]} nearDist={10.5} midDist={20.0} evictDist={46.0} />
+      </group>
+
+      {/* Main Bright Tiled 126m x 126m Ground Floor Mall Surface */}
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0, 0]} receiveShadow>
-        <planeGeometry args={[70, 42]} />
+        <planeGeometry args={[128, 128]} />
         <meshStandardMaterial
           map={floorMaps.color}
           roughnessMap={floorMaps.surface}
@@ -1108,220 +1784,429 @@ export function AeonMallWorld() {
 
       <AtriumArchitecture env={retailEnvironment} isActiveZone={true} />
 
-      {/* Outer Perimeter Walls (Grand 40.8m Atrium + 13.5m Deep Flanking Shops: Z = ±20.4, X = ±34.05) */}
-      <mesh position={[-19.4, 5.45, -20.4]} receiveShadow>
-        <boxGeometry args={[29.5, 10.9, 0.34]} />
-        <meshStandardMaterial color="#f5f1f6" roughness={0.62} />
-      </mesh>
-      <mesh position={[19.4, 5.45, -20.4]} receiveShadow>
-        <boxGeometry args={[29.5, 10.9, 0.34]} />
-        <meshStandardMaterial color="#f5f1f6" roughness={0.62} />
-      </mesh>
-      {/* Solid Enclosed Indoor North Wall spanning directly above the Glass Doors & AEON MALL Signboard right up to the ceiling (Y = 3.76 .. 10.90 m) */}
-      <mesh position={[0, 7.33, -20.4]} receiveShadow>
-        <boxGeometry args={[9.35, 7.14, 0.34]} />
-        <meshStandardMaterial color="#f4efe8" roughness={0.64} />
-      </mesh>
-
-      {/* Architectural Indoor Mall Wall Detailing on Enclosed North Upper Wall (Floors 2 & 3 above AEON MALL sign) */}
-      <group name="enclosedNorthUpperInteriorFacade" position={[0, 0, -20.2]}>
-        {/* Vertical Architectural Cream Pilasters framing Floors 2 & 3 */}
-        {([-4.75, -1.85, 1.85, 4.75] as const).map((px) => (
-          <mesh key={`npil-${px}`} position={[px, 8.0, 0.04]} receiveShadow>
-            <boxGeometry args={[0.32, 5.45, 0.14]} />
-            <meshStandardMaterial color="#e8dfd4" roughness={0.52} />
-          </mesh>
-        ))}
-        {/* Warm Fluted Oak Acoustic Feature Bays on Floor 2 (Y = 5.45..7.45) & Floor 3 (Y = 7.95..10.35) */}
-        {([6.45, 9.15] as const).map((fy, fi) => (
-          <group key={`nfloor-bay-${fi}`} position={[0, fy, 0.02]}>
-            {/* Recessed Warm Oak Center Architectural Panel */}
-            <mesh position={[0, 0, 0]}>
-              <boxGeometry args={[3.25, 1.75, 0.06]} />
-              <meshStandardMaterial color="#b98756" roughness={0.56} />
-            </mesh>
-            {/* Subtle Brushed Champagne Frame + Warm Indirect Cove Glow */}
-            <mesh position={[0, 0.90, 0.04]}>
-              <boxGeometry args={[3.35, 0.06, 0.08]} />
-              <meshStandardMaterial color="#d2c7b8" roughness={0.35} metalness={0.45} />
-            </mesh>
-            <mesh position={[0, -0.90, 0.04]}>
-              <boxGeometry args={[3.35, 0.06, 0.08]} />
-              <meshStandardMaterial color="#d2c7b8" roughness={0.35} metalness={0.45} />
-            </mesh>
-            {/* Flanking Soft-Lit Indoor Mall Directory Wall Lightboxes */}
-            {([-3.30, 3.30] as const).map((lx) => (
-              <group key={`nbox-${fi}-${lx}`} position={[lx, 0, 0.02]}>
-                <mesh>
-                  <boxGeometry args={[2.15, 1.38, 0.06]} />
-                  <meshStandardMaterial color="#d6dce4" roughness={0.28} metalness={0.62} />
-                </mesh>
-                <mesh position={[0, 0, 0.036]}>
-                  <planeGeometry args={[1.98, 1.22]} />
-                  <meshStandardMaterial
-                    color={fi === 0 ? '#fdf6ec' : '#f3f7fc'}
-                    emissive={fi === 0 ? '#fff2dc' : '#eef5ff'}
-                    emissiveIntensity={0.42}
-                    roughness={0.3}
-                  />
-                </mesh>
-              </group>
-            ))}
-          </group>
-        ))}
-        {/* Upper Crown Molding Cornice sealing cleanly into the Indoor Mall Ceiling */}
-        <mesh position={[0, 10.56, 0.06]}>
-          <boxGeometry args={[41.2, 0.24, 0.22]} />
-          <meshStandardMaterial color="#e6dfd4" roughness={0.55} />
+      {/* ========================================================================
+          126m × 126m OUTER PERIMETER WALLS (Baked once to local IndexedDB static 3D cache)
+          West Wall (X = -63.05) features the 9.3m Grand Entrance Portal
+         ======================================================================== */}
+      <StaticBakedModelGroup cacheKey="mall-outer-perimeter-walls-v1">
+        {/* North Wall (Z = -63.05) split around Wide North Exterior Glass Exit Portal (X ∈ [-6.0, +6.0]) */}
+        <mesh position={[-34.625, 8.25, -63.05]} receiveShadow>
+          <boxGeometry args={[57.25, 16.5, 0.38]} />
+          <meshStandardMaterial color="#f5f1f6" roughness={0.62} />
         </mesh>
+        <mesh position={[34.625, 8.25, -63.05]} receiveShadow>
+          <boxGeometry args={[57.25, 16.5, 0.38]} />
+          <meshStandardMaterial color="#f5f1f6" roughness={0.62} />
+        </mesh>
+        <mesh position={[0, 10.375, -63.05]} receiveShadow>
+          <boxGeometry args={[12.08, 12.25, 0.38]} />
+          <meshStandardMaterial color="#f4efe8" roughness={0.64} />
+        </mesh>
+
+        {/* South Wall (Z = +63.05) split around Wide South Exterior Glass Exit Portal (X ∈ [-6.0, +6.0]) */}
+        <mesh position={[-34.625, 8.25, 63.05]} receiveShadow>
+          <boxGeometry args={[57.25, 16.5, 0.38]} />
+          <meshStandardMaterial color="#f5f1f6" roughness={0.62} />
+        </mesh>
+        <mesh position={[34.625, 8.25, 63.05]} receiveShadow>
+          <boxGeometry args={[57.25, 16.5, 0.38]} />
+          <meshStandardMaterial color="#f5f1f6" roughness={0.62} />
+        </mesh>
+        <mesh position={[0, 10.375, 63.05]} receiveShadow>
+          <boxGeometry args={[12.08, 12.25, 0.38]} />
+          <meshStandardMaterial color="#f4efe8" roughness={0.64} />
+        </mesh>
+
+        {/* East Wall (X = +63.05) */}
+        <mesh position={[63.05, 8.25, 0]} receiveShadow>
+          <boxGeometry args={[0.38, 16.5, 126.5]} />
+          <meshStandardMaterial color="#f5f1f6" roughness={0.62} />
+        </mesh>
+
+        {/* West Wall (X = -63.05) split around Cửa chính (Z ∈ [-4.65, +4.65]) */}
+        <mesh position={[-63.05, 8.25, -33.92]} receiveShadow>
+          <boxGeometry args={[0.38, 16.5, 58.55]} />
+          <meshStandardMaterial color="#f5f1f6" roughness={0.62} />
+        </mesh>
+        <mesh position={[-63.05, 8.25, 33.92]} receiveShadow>
+          <boxGeometry args={[0.38, 16.5, 58.55]} />
+          <meshStandardMaterial color="#f5f1f6" roughness={0.62} />
+        </mesh>
+        {/* Solid Upper Wall Header directly above West Glass Entrance Doors (Y = 3.76..16.5m) */}
+        <mesh position={[-63.05, 10.13, 0]} receiveShadow>
+          <boxGeometry args={[0.38, 12.74, 9.40]} />
+          <meshStandardMaterial color="#f4efe8" roughness={0.64} />
+        </mesh>
+      </StaticBakedModelGroup>
+
+      {/* Wide North & South Exterior Glass Exit Doors — Bright Metallic-Grey Steel Frames */}
+      {(
+        [
+          { key: 'north-exit', z: -63.02, dir: -1, rotY: 0, label: 'LỐI RA SẢNH BẮC · NORTH EXIT' },
+          { key: 'south-exit', z: 63.02, dir: 1, rotY: Math.PI, label: 'LỐI RA SẢNH NAM · SOUTH EXIT' }
+        ] as const
+      ).map((ex) => (
+        <group key={ex.key} position={[0, 0, ex.z]} rotation={[0, ex.rotY, 0]} name={ex.key}>
+          <mesh position={[-5.96, 2.125, 0]}>
+            <boxGeometry args={[0.18, 4.25, 0.42]} />
+            <meshStandardMaterial color="#b8c2ce" roughness={0.22} metalness={0.84} />
+          </mesh>
+          <mesh position={[5.96, 2.125, 0]}>
+            <boxGeometry args={[0.18, 4.25, 0.42]} />
+            <meshStandardMaterial color="#b8c2ce" roughness={0.22} metalness={0.84} />
+          </mesh>
+          <mesh position={[0, 4.20, 0]}>
+            <boxGeometry args={[12.10, 0.16, 0.44]} />
+            <meshStandardMaterial color="#b8c2ce" roughness={0.22} metalness={0.84} />
+          </mesh>
+          <mesh position={[0, 3.05, 0]}>
+            <boxGeometry args={[11.88, 0.14, 0.32]} />
+            <meshStandardMaterial color="#c0cad6" roughness={0.22} metalness={0.84} />
+          </mesh>
+          {([-3.10, 0, 3.10] as const).map((mx) => (
+            <mesh key={`mull-${mx}`} position={[mx, 2.125, 0]}>
+              <boxGeometry args={[0.11, 4.18, 0.24]} />
+              <meshStandardMaterial color="#c0cad6" roughness={0.22} metalness={0.84} />
+            </mesh>
+          ))}
+          <mesh position={[0, 3.62, 0]} userData={{ occlusionExempt: true }}>
+            <boxGeometry args={[11.82, 1.04, 0.04]} />
+            <meshPhysicalMaterial
+              color="#d8eefc"
+              roughness={0.08}
+              metalness={0.05}
+              transparent
+              opacity={0.30}
+              depthWrite={false}
+            />
+          </mesh>
+          {([-4.52, -1.55, 1.55, 4.52] as const).map((gx, gi) => (
+            <group key={`door-leaf-${gi}`} position={[gx, 0, gi === 1 || gi === 2 ? 0.05 : -0.02]}>
+              <mesh position={[0, 1.52, 0]} userData={{ occlusionExempt: true }}>
+                <boxGeometry args={[2.92, 2.94, 0.045]} />
+                <meshPhysicalMaterial
+                  color="#daf0fe"
+                  roughness={0.06}
+                  metalness={0.06}
+                  transparent
+                  opacity={0.26}
+                  depthWrite={false}
+                />
+              </mesh>
+              <mesh position={[0, 0.09, 0]}>
+                <boxGeometry args={[2.94, 0.18, 0.08]} />
+                <meshStandardMaterial color="#c0cad6" roughness={0.24} metalness={0.84} />
+              </mesh>
+              <mesh position={[0, 1.12, 0.03]}>
+                <boxGeometry args={[2.86, 0.06, 0.015]} />
+                <meshStandardMaterial color="#edf4fb" roughness={0.38} transparent opacity={0.75} />
+              </mesh>
+              {(gi === 1 || gi === 2) && (
+                <mesh position={[gi === 1 ? 1.12 : -1.12, 1.12, 0.09]}>
+                  <cylinderGeometry args={[0.022, 0.022, 0.72, 10]} />
+                  <meshStandardMaterial color="#e5ecf4" roughness={0.18} metalness={0.92} />
+                </mesh>
+              )}
+            </group>
+          ))}
+          <group position={[0, 3.62, 0.24]}>
+            <mesh>
+              <boxGeometry args={[4.40, 0.56, 0.10]} />
+              <meshStandardMaterial color="#0f5c39" emissive="#127a4b" emissiveIntensity={0.75} roughness={0.28} />
+            </mesh>
+            <Text
+              position={[0, 0, 0.06]}
+              fontSize={0.21}
+              fontWeight={700}
+              color="#ffffff"
+              anchorX="center"
+              anchorY="middle"
+            >
+              {ex.label}
+            </Text>
+          </group>
+          <mesh position={[0, 3.92, -1.65]}>
+            <boxGeometry args={[12.8, 0.12, 3.2]} />
+            <meshStandardMaterial color="#b8c2ce" roughness={0.22} metalness={0.84} />
+          </mesh>
+          <mesh position={[0, -0.02, -5.8]} rotation={[-Math.PI / 2, 0, 0]}>
+            <planeGeometry args={[26, 11.6]} />
+            <meshStandardMaterial color="#d8d4cb" roughness={0.86} />
+          </mesh>
+          <mesh position={[0, 4.8, -11.4]}>
+            <planeGeometry args={[30, 10.2]} />
+            <meshBasicMaterial color="#cde7f8" />
+          </mesh>
+          {/* Exterior landscaped shrub border visible through glass */}
+          {([-6.8, -4.6, 4.6, 6.8] as const).map((bx) => (
+            <group key={`ext-bush-${bx}`} position={[bx, 0, -5.2]}>
+              <mesh position={[0, 0.55, 0]}>
+                <sphereGeometry args={[0.72, 12, 10]} />
+                <meshStandardMaterial color="#437d44" roughness={0.84} />
+              </mesh>
+            </group>
+          ))}
+        </group>
+      ))}
+      {/* ========================================================================
+          ARTISTIC OUTER PERIMETER WALL SUPERGRAPHICS (20m Directional + Floor-Aware LOD)
+         ======================================================================== */}
+      <group name="outer-mall-supergraphics">
+        {/* North Perimeter Wall inner face (Z = -62.83, facing +Z) */}
+        <OuterWallSupergraphicPanel
+          position={[-34.5, 2.75, -62.83]}
+          width={54.0}
+          height={4.35}
+          bounds={{ minX: -61.5, maxX: -7.5, minZ: -63.2, maxZ: -62.4 }}
+          floor={1}
+          map={outerWallArt.north}
+        />
+        <OuterWallSupergraphicPanel
+          position={[34.5, 2.75, -62.83]}
+          width={54.0}
+          height={4.35}
+          bounds={{ minX: 7.5, maxX: 61.5, minZ: -63.2, maxZ: -62.4 }}
+          floor={1}
+          map={outerWallArt.east}
+        />
+        <OuterWallSupergraphicPanel
+          position={[0, 10.8, -62.83]}
+          width={122.0}
+          height={8.6}
+          bounds={{ minX: -61.0, maxX: 61.0, minZ: -63.2, maxZ: -62.4 }}
+          floor={2}
+          map={outerWallArt.north}
+          roughness={0.56}
+        />
+
+        {/* South Perimeter Wall inner face (Z = +62.83, facing -Z) */}
+        <OuterWallSupergraphicPanel
+          position={[-34.5, 2.75, 62.83]}
+          rotation={[0, Math.PI, 0]}
+          width={54.0}
+          height={4.35}
+          bounds={{ minX: -61.5, maxX: -7.5, minZ: 62.4, maxZ: 63.2 }}
+          floor={1}
+          map={outerWallArt.south}
+        />
+        <OuterWallSupergraphicPanel
+          position={[34.5, 2.75, 62.83]}
+          rotation={[0, Math.PI, 0]}
+          width={54.0}
+          height={4.35}
+          bounds={{ minX: 7.5, maxX: 61.5, minZ: 62.4, maxZ: 63.2 }}
+          floor={1}
+          map={outerWallArt.west}
+        />
+        <OuterWallSupergraphicPanel
+          position={[0, 10.8, 62.83]}
+          rotation={[0, Math.PI, 0]}
+          width={122.0}
+          height={8.6}
+          bounds={{ minX: -61.0, maxX: 61.0, minZ: 62.4, maxZ: 63.2 }}
+          floor={2}
+          map={outerWallArt.south}
+          roughness={0.56}
+        />
+
+        {/* East Perimeter Wall inner face (X = +62.83, facing -X) */}
+        <OuterWallSupergraphicPanel
+          position={[62.83, 2.75, -36.5]}
+          rotation={[0, -Math.PI / 2, 0]}
+          width={50.0}
+          height={4.35}
+          bounds={{ minX: 62.4, maxX: 63.2, minZ: -61.5, maxZ: -11.5 }}
+          floor={1}
+          map={outerWallArt.east}
+        />
+        <OuterWallSupergraphicPanel
+          position={[62.83, 2.75, 36.5]}
+          rotation={[0, -Math.PI / 2, 0]}
+          width={50.0}
+          height={4.35}
+          bounds={{ minX: 62.4, maxX: 63.2, minZ: 11.5, maxZ: 61.5 }}
+          floor={1}
+          map={outerWallArt.north}
+        />
+        <OuterWallSupergraphicPanel
+          position={[62.83, 10.8, 0]}
+          rotation={[0, -Math.PI / 2, 0]}
+          width={122.0}
+          height={8.6}
+          bounds={{ minX: 62.4, maxX: 63.2, minZ: -61.0, maxZ: 61.0 }}
+          floor={2}
+          map={outerWallArt.east}
+          roughness={0.56}
+        />
+
+        {/* West Perimeter Wall inner face (X = -62.83, facing +X, split around Cửa chính & massage poster) */}
+        <OuterWallSupergraphicPanel
+          position={[-62.83, 2.75, -44.0]}
+          rotation={[0, Math.PI / 2, 0]}
+          width={34.0}
+          height={4.35}
+          bounds={{ minX: -63.2, maxX: -62.4, minZ: -61.0, maxZ: -27.0 }}
+          floor={1}
+          map={outerWallArt.west}
+        />
+        <OuterWallSupergraphicPanel
+          position={[-62.83, 2.75, 42.5]}
+          rotation={[0, Math.PI / 2, 0]}
+          width={38.0}
+          height={4.35}
+          bounds={{ minX: -63.2, maxX: -62.4, minZ: 23.5, maxZ: 61.5 }}
+          floor={1}
+          map={outerWallArt.south}
+        />
+        <OuterWallSupergraphicPanel
+          position={[-62.83, 10.8, 0]}
+          rotation={[0, Math.PI / 2, 0]}
+          width={122.0}
+          height={8.6}
+          bounds={{ minX: -63.2, maxX: -62.4, minZ: -61.0, maxZ: 61.0 }}
+          floor={2}
+          map={outerWallArt.west}
+          roughness={0.56}
+        />
       </group>
 
-      {/* Luxury Transparent Thick-Glass Double Entrance Doors (shifted North to Z = -20.4) */}
-      <group position={[0, 0, -ATRIUM_SHIFT_Z]}>
+      {/* Luxury Transparent Thick-Glass Main Entrance & Outdoor Plaza/Highway rotated West (-X) */}
+      <group position={[-52.9, 0, 0]} rotation={[0, Math.PI / 2, 0]}>
         <LuxuryGlassMainEntranceAndExterior env={retailEnvironment} />
       </group>
 
-      {/* South Partition Wings flanking the Grand WinMart Supermarket Portal (Z = +20.4) */}
-      <mesh position={[-19.5, 5.45, 20.4]} receiveShadow>
-        <boxGeometry args={[29.4, 10.9, 0.34]} />
-        <meshStandardMaterial color="#f5f1f6" roughness={0.62} />
-      </mesh>
-      <mesh position={[19.5, 5.45, 20.4]} receiveShadow>
-        <boxGeometry args={[29.4, 10.9, 0.34]} />
-        <meshStandardMaterial color="#f5f1f6" roughness={0.62} />
-      </mesh>
-      <mesh position={[0, 7.67, 20.4]} receiveShadow>
-        <boxGeometry args={[9.65, 6.46, 0.34]} />
-        <meshStandardMaterial color="#f5f1f6" roughness={0.62} />
-      </mesh>
-
-      {/* Full WinMart Supermarket Wing (always loaded in full detail — no proximity lazy-loading!) */}
-      <group position={[0, 0, ATRIUM_SHIFT_Z]}>
-        <WinMartSupermarketExpansion env={retailEnvironment} />
-      </group>
-
-      {/* Outer West Wall (X = -34.05) & East Wall (X = +34.05) */}
-      <mesh position={[-34.05, 5.45, 0]} receiveShadow>
-        <boxGeometry args={[0.34, 10.9, 41.2]} />
-        <meshStandardMaterial color="#f5f1f7" roughness={0.62} />
-      </mesh>
-      <mesh position={[34.05, 5.45, 0]} receiveShadow>
-        <boxGeometry args={[0.34, 10.9, 41.2]} />
-        <meshStandardMaterial color="#f5f1f7" roughness={0.62} />
-      </mesh>
-
-      {/* Grand Entrance AEON Signboard matching attached official AEON logo & exact main entrance portal width (9.24m) */}
+      {/* Grand Entrance Official AEON Chasing-LED Signboard above West Entrance (double-sided inside & outside) */}
       <AeonMallChasingLedSign
-        position={[0, 4.34, -20.14]}
+        position={[-62.72, 4.78, 0]}
+        rotation={[0, Math.PI / 2, 0]}
         width={9.24}
         height={1.22}
         depth={0.18}
-        fontSize={0.58}
+        doubleSided
       />
 
-      {/* Sleek Dividing Partition Walls between North & South Shops (terminated by the 1.0m central titanium-wood column pier) */}
-      <mesh position={[-27.45, 2.34, 0]} castShadow receiveShadow>
-        <boxGeometry args={[13.2, 4.68, 0.92]} />
-        <meshStandardMaterial color="#f2eef5" roughness={0.6} />
-      </mesh>
-      <mesh position={[27.45, 2.34, 0]} castShadow receiveShadow>
-        <boxGeometry args={[13.2, 4.68, 0.92]} />
-        <meshStandardMaterial color="#f2eef5" roughness={0.6} />
-      </mesh>
+      {/* Circular 15m x 15m "Sport - Thể thao" Pavilion centered in North Main Entrance Hall (0, -45.5) */}
+      <SportPavilionShop />
+      <SpatialHitchMonitor />
 
-      {/* Exterior Shop Wall Columns at X = ±20.4: ONLY a 1.0m wide column pier separates the two 19.7m wide shop entrances! */}
-      {[-20.4, 20.4].map((x) => (
-        <group key={x} position={[x, 0, 0]}>
-          {/* Exact 1.0m Wide Central Divider Column Pier between adjacent North & South shops */}
-          <TitaniumWoodShopColumn
-            position={[0, 0, 0]}
-            width={0.72}
-            depth={1.00}
-            height={4.68}
-            env={retailEnvironment}
-            woodMap={columnWoodMap}
-          />
-
-          {/* Outer Atrium Corner Columns flush with North & South mall walls (Z = ±20.22) */}
-          <TitaniumWoodShopColumn
-            position={[0, 0, -20.22]}
-            width={0.44}
-            depth={0.44}
-            height={4.68}
-            env={retailEnvironment}
-            woodMap={columnWoodMap}
-          />
-          <TitaniumWoodShopColumn
-            position={[0, 0, 20.22]}
-            width={0.44}
-            depth={0.44}
-            height={4.68}
-            env={retailEnvironment}
-            woodMap={columnWoodMap}
-          />
-
-          {/* Continuous Glossy Titanium Overhead Fascia Headers spanning the full 19.7m wide open shop entrances */}
-          <mesh position={[0, 4.24, -10.35]}>
-            <boxGeometry args={[0.44, 0.92, 19.66]} />
-            <meshStandardMaterial
-              color="#cdd4df"
-              roughness={0.14}
-              metalness={0.90}
-              envMap={retailEnvironment}
-              envMapIntensity={1.45}
-            />
-          </mesh>
-          <mesh position={[0, 4.24, 10.35]}>
-            <boxGeometry args={[0.44, 0.92, 19.66]} />
-            <meshStandardMaterial
-              color="#cdd4df"
-              roughness={0.14}
-              metalness={0.90}
-              envMap={retailEnvironment}
-              envMapIntensity={1.45}
-            />
-          </mesh>
-          {/* Crisp polished titanium lower trim lip along the full 40.8m atrium header */}
-          <mesh position={[0, 3.77, 0]}>
-            <boxGeometry args={[0.48, 0.045, 40.4]} />
-            <meshStandardMaterial
-              color="#e3e8f0"
-              roughness={0.10}
-              metalness={0.94}
-              envMap={retailEnvironment}
-              envMapIntensity={1.6}
-            />
-          </mesh>
+      {/* ========================================================================
+          Ô 13, 14 — SIÊU THỊ WINMART (20m Directional Streaming + Behind-Player VRAM Release)
+         ======================================================================== */}
+      <ShopZoneStreamGroup
+        name="winmart-supermarket-stream"
+        bounds={WINMART_WORLD_BOUNDS}
+        floor={1}
+        forceFullDetail={winMartAlarmActive}
+        basicShell={
+          <group
+            position={[BLUEPRINT_TRANSFORMS.winmart.tx, 0, BLUEPRINT_TRANSFORMS.winmart.tz]}
+            rotation={[0, BLUEPRINT_TRANSFORMS.winmart.ry, 0]}
+            scale={[BLUEPRINT_TRANSFORMS.winmart.sx, 1, BLUEPRINT_TRANSFORMS.winmart.sz]}
+          >
+            <group position={[BLUEPRINT_TRANSFORMS.winmart.ox, 0, BLUEPRINT_TRANSFORMS.winmart.oz]}>
+              <DistantBasicWinMartShell />
+            </group>
+          </group>
+        }
+      >
+        <group
+          position={[BLUEPRINT_TRANSFORMS.winmart.tx, 0, BLUEPRINT_TRANSFORMS.winmart.tz]}
+          rotation={[0, BLUEPRINT_TRANSFORMS.winmart.ry, 0]}
+          scale={[BLUEPRINT_TRANSFORMS.winmart.sx, 1, BLUEPRINT_TRANSFORMS.winmart.sz]}
+        >
+          <group position={[BLUEPRINT_TRANSFORMS.winmart.ox, 0, BLUEPRINT_TRANSFORMS.winmart.oz]}>
+            <WinMartSupermarketExpansion env={retailEnvironment} />
+          </group>
         </group>
-      ))}
+        <WinMartAlarmBeacons />
+      </ShopZoneStreamGroup>
 
-      {/* Render ALL 4 Distinct Shops Immediately in Full Detail (no proximity lazy-loading!) */}
+      {/* ========================================================================
+          RELOCATED EXISTING SHOPS MAPPED TO EXACT BLUEPRINT SLOTS
+          (<=20m progressive detail streaming, instant full detail inside, behind-player VRAM release)
+         ======================================================================== */}
       {SHOPS_LAYOUT.map((shop) => {
         const shopItems = (catalog?.items ?? []).filter((item) => item.shopId === shop.id);
-        const centerX = (shop.bounds.minX + shop.bounds.maxX) / 2;
-        const centerZ = (shop.bounds.minZ + shop.bounds.maxZ) / 2;
-        const width = shop.bounds.maxX - shop.bounds.minX;
-        const depth = shop.bounds.maxZ - shop.bounds.minZ;
-        const signSpanZ = shop.bounds.minZ < 0 ? -10.35 : 10.35;
-        const shopShiftX = shop.side === 'west' ? -ATRIUM_SHIFT_X : ATRIUM_SHIFT_X;
 
         const isUniqlo = shop.id === 'clothing';
+        const isCanifa = shop.id === 'canifa';
+        const isBeauty = shop.id === 'beauty';
         const isHighlands = shop.id === 'accessories';
         const isVascara = shop.id === 'shoes';
         const isJewelryWatch = shop.id === 'sports';
+        const keepShopForced =
+          (isMirrorMode && mirrorShopId === shop.id) || shopliftAlarmShopId === shop.id;
+
+        if (isBeauty) {
+          return (
+            <ShopZoneStreamGroup
+              key={shop.id}
+              name="shop-o11-beauty-salon"
+              bounds={shop.bounds}
+              floor={1}
+              forceFullDetail={keepShopForced}
+              basicShell={<DistantBasicShopShell shop={shop} />}
+            >
+              <group position={[SHOP_SHIFT.westColDx, 0, SHOP_SHIFT.southRowDz]}>
+                <BeautySalonInterior onActivateMirror={() => handleActivateMirror('beauty')} />
+              </group>
+              <ShopAlarmBeacons shop={shop} />
+              <FullLengthMirror
+                shop={shop}
+                env={retailEnvironment}
+                onActivateMirror={handleActivateMirror}
+              />
+            </ShopZoneStreamGroup>
+          );
+        }
+
+        if (isCanifa) {
+          return (
+            <ShopZoneStreamGroup
+              key={shop.id}
+              name="shop-o10-canifa"
+              bounds={shop.bounds}
+              floor={1}
+              forceFullDetail={keepShopForced}
+              basicShell={<DistantBasicShopShell shop={shop} />}
+            >
+              <CanifaStoreInterior env={retailEnvironment} />
+              <ShopAlarmBeacons shop={shop} />
+              <FullLengthMirror
+                shop={shop}
+                env={retailEnvironment}
+                onActivateMirror={handleActivateMirror}
+              />
+            </ShopZoneStreamGroup>
+          );
+        }
 
         if (isHighlands) {
           return (
-            <group key={shop.id} name="shop-highlands-coffee" position={[shopShiftX, 0, 0]}>
-              <HighlandsCafeInterior shop={shop} env={retailEnvironment} />
-            </group>
+            <ShopZoneStreamGroup
+              key={shop.id}
+              name="shop-highlands-coffee"
+              bounds={shop.bounds}
+              floor={1}
+              forceFullDetail={keepShopForced}
+              basicShell={<DistantBasicShopShell shop={shop} />}
+            >
+              <HighlandsDetailedInterior env={retailEnvironment} />
+            </ShopZoneStreamGroup>
           );
         }
 
         if (isVascara) {
           return (
-            <group key={shop.id} name="shop-vascara">
-              <group position={[shopShiftX, 0, 0]}>
+            <ShopZoneStreamGroup
+              key={shop.id}
+              name="shop-giay-dep-tui-xach"
+              bounds={shop.bounds}
+              floor={1}
+              forceFullDetail={keepShopForced}
+              basicShell={<DistantBasicShopShell shop={shop} />}
+            >
+              <group position={[0, 0, SHOP_SHIFT.southRowDz]}>
                 <VascaraBoutiqueInterior
                   shop={shop}
                   env={retailEnvironment}
@@ -1330,113 +2215,66 @@ export function AeonMallWorld() {
                   onSelectProduct={handleSelectProduct}
                 />
               </group>
+              <ShopAlarmBeacons shop={shop} />
               <FullLengthMirror
                 shop={shop}
                 env={retailEnvironment}
                 onActivateMirror={handleActivateMirror}
               />
-            </group>
+            </ShopZoneStreamGroup>
           );
         }
 
         if (isJewelryWatch) {
           return (
-            <group key={shop.id} name="shop-jewelry-watch">
-              <group position={[shopShiftX, 0, 0]}>
-                <LuxuryJewelryWatchInterior
+            <ShopZoneStreamGroup
+              key={shop.id}
+              name="shop-jewelry-watch"
+              bounds={shop.bounds}
+              floor={1}
+              forceFullDetail={keepShopForced}
+              basicShell={<DistantBasicShopShell shop={shop} />}
+            >
+              <group position={[SHOP_SHIFT.eastColDx, 0, 0]}>
+                <KimDungJewelryBoutiqueInterior
                   shop={shop}
-                  env={retailEnvironment}
                   shopItems={shopItems}
                   selectedItemId={selectedItemId}
                   onSelectProduct={handleSelectProduct}
                 />
               </group>
-              <FullLengthMirror
-                shop={shop}
-                env={retailEnvironment}
-                onActivateMirror={handleActivateMirror}
-              />
-            </group>
+              <ShopAlarmBeacons shop={shop} />
+            </ShopZoneStreamGroup>
           );
         }
 
+        const tUniqlo = BLUEPRINT_TRANSFORMS.uniqlo;
         return (
-          <group key={shop.id} name={`shop-${shop.id}`}>
-            {/* Bespoke Flagship UNIQLO Store Architecture & Fixtures vs Standard Boutique Floor/Sign */}
+          <ShopZoneStreamGroup
+            key={shop.id}
+            name={`shop-${shop.id}`}
+            bounds={shop.bounds}
+            floor={1}
+            forceFullDetail={keepShopForced}
+            basicShell={<DistantBasicShopShell shop={shop} />}
+          >
+            <ShopAlarmBeacons shop={shop} />
             {isUniqlo ? (
-              <group position={[shopShiftX, 0, 0]}>
-                <Suspense fallback={null}>
-                  <UniqloStoreInterior shop={shop} env={retailEnvironment} />
-                </Suspense>
-              </group>
-            ) : (
-              <>
-                {/* Shop Floor Tint Overlay */}
-                <mesh rotation={[-Math.PI / 2, 0, 0]} position={[centerX, 0.006, centerZ]} receiveShadow>
-                  <planeGeometry args={[width, depth]} />
-                  <meshStandardMaterial color={shop.floorColor} roughness={0.3} metalness={0.05} />
-                </mesh>
-
-                {/* Wide Open Walkway Guide Threshold */}
-                <mesh
-                  rotation={[-Math.PI / 2, 0, 0]}
-                  position={[shop.side === 'west' ? -10.05 : 10.05, 0.008, centerZ]}
-                >
-                  <planeGeometry args={[0.55, 8.6]} />
-                  <meshStandardMaterial color={shop.accentColor} roughness={0.5} opacity={0.32} transparent />
-                </mesh>
-
-                {/* Full-Length Horizontal Overhead Shop Signboard spanning the entire length of the Shop (~9.30m) */}
-                <group
-                  position={[shop.side === 'west' ? -10.32 : 10.32, 4.22, signSpanZ]}
-                  rotation={[0, shop.signRotationY, 0]}
-                >
-                  <group position={[0, 0, 0.19]}>
-                    {/* Polished Titanium Outer Trim Frame */}
-                    <mesh>
-                      <boxGeometry args={[9.32, 0.90, 0.10]} />
-                      <meshStandardMaterial
-                        color="#dce2ec"
-                        roughness={0.14}
-                        metalness={0.92}
-                        envMap={retailEnvironment}
-                        envMapIntensity={1.5}
-                      />
-                    </mesh>
-                    {/* Full-Shop-Length Branded Signboard Face */}
-                    <mesh position={[0, 0, 0.025]}>
-                      <boxGeometry args={[9.18, 0.78, 0.10]} />
-                      <meshStandardMaterial color={shop.accentColor} roughness={0.32} />
-                    </mesh>
-                    <Text
-                      position={[0, 0.11, 0.09]}
-                      fontSize={0.36}
-                      fontWeight={700}
-                      color="#ffffff"
-                      anchorX="center"
-                      anchorY="middle"
-                    >
-                      {shop.label}
-                    </Text>
-                    <Text
-                      position={[0, -0.21, 0.09]}
-                      fontSize={0.135}
-                      fontWeight={600}
-                      color="#f7f2f5"
-                      anchorX="center"
-                      anchorY="middle"
-                    >
-                      {`AEON MALL · ${shop.subtitle} · COLLECTION`}
-                    </Text>
-                  </group>
+              <group
+                position={[tUniqlo.tx, 0, tUniqlo.tz]}
+                rotation={[0, tUniqlo.ry, 0]}
+                scale={[tUniqlo.sx, 1, tUniqlo.sz]}
+              >
+                <group position={[tUniqlo.ox, 0, tUniqlo.oz]}>
+                  <Suspense fallback={null}>
+                    <UniqloStoreInterior shop={shop} env={retailEnvironment} />
+                  </Suspense>
                 </group>
-              </>
-            )}
+              </group>
+            ) : null}
 
-            {/* Shop Wall Merchandising Backdrop (Lookbook Sign + Garment Rail / Floating Shoe Ledges) */}
             <ShopWallDecor shop={shop} />
 
-            {/* Bespoke 3D Product Display Pedestals */}
             {shopItems.map((item, idx) => {
               const pos = shop.shelfPositions[idx];
               if (!pos) return null;
@@ -1453,18 +2291,17 @@ export function AeonMallWorld() {
               );
             })}
 
-            {/* Full-Length Mirror & Stand Zone */}
             <FullLengthMirror
               shop={shop}
               env={retailEnvironment}
               onActivateMirror={handleActivateMirror}
             />
 
-            {/* Checkout Counter */}
             <CheckoutCounter shop={shop} />
-          </group>
+          </ShopZoneStreamGroup>
         );
       })}
+      <HallSecurityGuards />
     </group>
   );
 }

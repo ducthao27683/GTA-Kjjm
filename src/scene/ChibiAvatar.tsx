@@ -1,7 +1,8 @@
-import { useEffect, useMemo } from 'react';
+import { useMemo } from 'react';
 import { Text } from '@react-three/drei';
 import { useThree } from '@react-three/fiber';
 import * as THREE from 'three';
+import { useGameStore } from '../store/useGameStore';
 import {
   getSharedCottonWeaveBump,
   getSharedDenimTwillBump,
@@ -16,6 +17,7 @@ import {
   getSharedSculptedTorsoGeometry,
   type NpcTorsoArchetype
 } from './npcGeometryAndTextures';
+import { getSharedRoundedBoxGeo } from './roundedCushionGeo';
 
 export type ChibiExpression =
   | 'neutral'
@@ -48,7 +50,8 @@ export type HumanOutfitKind =
   | 'male_casual_shirt'
   | 'trench_coat'
   | 'streetwear_oversize'
-  | 'child_casual';
+  | 'child_casual'
+  | 'ao_dai_red_gold';
 
 export type NpcPropKind =
   | 'none'
@@ -60,13 +63,18 @@ export type NpcPropKind =
   | 'rolling_basket'
   | 'shopping_cart'
   | 'balloon'
-  | 'scanner';
+  | 'scanner'
+  | 'cane';
 
 export type ShirtGraphicKind = 'none' | 'drew_smiley' | 'french_text' | 'stripes';
 
 export interface ChibiPalette {
+  role?: 'staff' | 'customer';
   gender: 'female' | 'male';
   isChild?: boolean;
+  isElderly?: boolean;
+  isPregnant?: boolean;
+  isWheelchair?: boolean;
   skin: string;
   hair: string;
   eyeColor: string;
@@ -98,6 +106,9 @@ export interface ChibiPalette {
   shortsBottom?: boolean;
   shortShorts?: boolean;
   miniSkirt?: boolean;
+  wearHighHeels?: boolean;
+  formalLeatherShoes?: boolean;
+  wearNecktie?: boolean;
 }
 
 export interface ChibiRigRefs {
@@ -133,30 +144,44 @@ const STAFF_PALETTES: Record<string, Partial<ChibiPalette>> = {
     shoeColor: '#231f24',
     outfitKind: 'wide_trousers'
   },
+  canifa: {
+    // Authentic CANIFA Store Staff Uniform (Image 7): Signature bright CANIFA Red polo shirt + crisp white collar trim + dark charcoal trousers
+    hair: '#221715',
+    eyeColor: '#43281d',
+    lipColor: '#cf5760',
+    topColor: '#da1e28',
+    collarColor: '#ffffff',
+    ribbonColor: '#ffffff',
+    skirtColor: '#222630',
+    skirtTrimColor: '#da1e28',
+    shoeColor: '#1d1f26',
+    outfitKind: 'wide_trousers'
+  },
   sports: {
-    // Kim Tuấn Minh Luxury Jewelry & Watch Boutique Consultant: Sleek obsidian suit & champagne-gold trim
-    hair: '#241816',
-    eyeColor: '#3f2a1e',
-    lipColor: '#c6545d',
-    topColor: '#1b1d24',
-    collarColor: '#e5c165',
-    ribbonColor: '#e5c165',
-    skirtColor: '#191b22',
-    skirtTrimColor: '#e5c165',
-    shoeColor: '#17181f',
-    outfitKind: 'pleated_midi'
+    // Kim Dung Luxury Jewelry & Diamond Boutique Consultant: Traditional Vietnamese Red Silk Áo Dài & Golden-Yellow Silk Trousers ("áo dài đỏ, quần lụa vàng")
+    hair: '#1f1514',
+    eyeColor: '#3a241b',
+    lipColor: '#cc3b44',
+    topColor: '#c4161f',
+    collarColor: '#e8c156',
+    ribbonColor: '#f3cb57',
+    skirtColor: '#f4c842',
+    skirtTrimColor: '#e6b83a',
+    shoeColor: '#88141c',
+    outfitKind: 'ao_dai_red_gold',
+    wearHighHeels: true
   },
   accessories: {
-    // Highlands Coffee Barista Uniform: Espresso/black polo + crimson Highlands apron & cap
+    // Authentic Highlands Coffee Barista Uniform: Bright red crew-neck t-shirt, matte black bib apron w/ oval Highlands emblem, black beret cap, black trousers
     hair: '#241816',
     eyeColor: '#482b1f',
     lipColor: '#c4535a',
-    topColor: '#231b1a',
-    collarColor: '#b22830',
-    ribbonColor: '#b22830',
-    skirtColor: '#1f1c1e',
-    skirtTrimColor: '#d9b382',
-    shoeColor: '#1e1a1b',
+    topColor: '#dc1e26',
+    collarColor: '#c41920',
+    ribbonColor: '#17181c',
+    skirtColor: '#17181c',
+    skirtTrimColor: '#b22830',
+    shoeColor: '#16171a',
     outfitKind: 'barista_apron'
   },
   shoes: {
@@ -198,6 +223,19 @@ const STAFF_PALETTES: Record<string, Partial<ChibiPalette>> = {
     skirtTrimColor: '#e5b83b',
     shoeColor: '#14161b',
     outfitKind: 'security_guard'
+  },
+  beauty: {
+    // Luxury Beauty Salon Consultant & Stylist Uniform: Soft ivory cream blouse with champagne-gold trim & warm taupe tailored trousers
+    hair: '#3a251c',
+    eyeColor: '#4a2e22',
+    lipColor: '#d16b73',
+    topColor: '#f7f1e8',
+    collarColor: '#c9a66b',
+    ribbonColor: '#c9a66b',
+    skirtColor: '#6f5c4e',
+    skirtTrimColor: '#e2cfb5',
+    shoeColor: '#3a2f2a',
+    outfitKind: 'wide_trousers'
   }
 };
 
@@ -349,6 +387,9 @@ export interface ResolveChibiPaletteOptions {
   role: 'staff' | 'customer';
   gender?: 'female' | 'male';
   isChild?: boolean;
+  isElderly?: boolean;
+  isPregnant?: boolean;
+  isWheelchair?: boolean;
   shopId?: string;
   hairStyle?: string;
   propKind?: NpcPropKind;
@@ -370,6 +411,9 @@ export interface ResolveChibiPaletteOptions {
   shortsBottom?: boolean;
   shortShorts?: boolean;
   miniSkirt?: boolean;
+  wearHighHeels?: boolean;
+  formalLeatherShoes?: boolean;
+  wearNecktie?: boolean;
 }
 
 export function resolveChibiPalette(opts: ResolveChibiPaletteOptions): ChibiPalette {
@@ -384,20 +428,28 @@ export function resolveChibiPalette(opts: ResolveChibiPaletteOptions): ChibiPale
   const gender: 'female' | 'male' =
     opts.gender ?? (opts.hairStyle === 'short_male' ? 'male' : 'female');
   const isChild = Boolean(opts.isChild);
+  const isElderly = Boolean(opts.isElderly);
+  const isPregnant = Boolean(opts.isPregnant);
+  const isWheelchair = Boolean(opts.isWheelchair);
 
   const skin = NATURAL_SKIN_TONES[Math.floor(r0 * NATURAL_SKIN_TONES.length) % NATURAL_SKIN_TONES.length];
-  const hair = NATURAL_HAIR_TONES[Math.floor(r1 * NATURAL_HAIR_TONES.length) % NATURAL_HAIR_TONES.length];
+  const hair = isElderly
+    ? r1 > 0.5
+      ? '#d8dde6'
+      : '#c4cad4'
+    : NATURAL_HAIR_TONES[Math.floor(r1 * NATURAL_HAIR_TONES.length) % NATURAL_HAIR_TONES.length];
   const eyeColor = NATURAL_EYE_TONES[Math.floor(r2 * NATURAL_EYE_TONES.length) % NATURAL_EYE_TONES.length];
   const lipColor =
     gender === 'male'
       ? '#b76e6a'
       : NATURAL_LIP_TONES[Math.floor(r3 * NATURAL_LIP_TONES.length) % NATURAL_LIP_TONES.length];
 
-  const heightScale = isChild
+  const baseHeight = isChild
     ? 0.65 + r1 * 0.07
     : gender === 'male'
       ? 1.04 + r1 * 0.06
       : 0.96 + r1 * 0.07;
+  const heightScale = isElderly ? baseHeight * 0.93 : baseHeight;
   const shoulderScale = isChild
     ? 0.90
     : gender === 'male'
@@ -445,6 +497,7 @@ export function resolveChibiPalette(opts: ResolveChibiPaletteOptions): ChibiPale
             : 'low_bun'
           : normalizeHair(opts.hairStyle);
     return {
+      role: 'staff',
       gender,
       isChild: false,
       skin,
@@ -465,14 +518,21 @@ export function resolveChibiPalette(opts: ResolveChibiPaletteOptions): ChibiPale
       waistScale,
       hipScale,
       propKind: opts.propKind ?? 'none',
-      wearMask: opts.wearMask ?? opts.shopId === 'winmart',
-      maskColor: opts.maskColor ?? (opts.shopId === 'winmart' ? '#1c1e24' : '#ffffff')
+      wearMask: opts.wearMask ?? false,
+      maskColor: opts.maskColor ?? '#ffffff',
+      wearHighHeels: opts.wearHighHeels ?? base.wearHighHeels,
+      formalLeatherShoes: opts.formalLeatherShoes ?? base.formalLeatherShoes,
+      wearNecktie: opts.wearNecktie ?? base.wearNecktie,
+      wearGlasses: opts.wearGlasses,
+      wearSunglasses: opts.wearSunglasses,
+      miniSkirt: opts.miniSkirt
     };
   }
 
   if (isChild) {
     const isBoy = gender === 'male';
     return {
+      role: 'customer',
       gender,
       isChild: true,
       skin,
@@ -503,8 +563,12 @@ export function resolveChibiPalette(opts: ResolveChibiPaletteOptions): ChibiPale
     const mTheme =
       MALE_CUSTOMER_THEMES[Math.floor(r4 * MALE_CUSTOMER_THEMES.length) % MALE_CUSTOMER_THEMES.length];
     return {
+      role: 'customer',
       gender: 'male',
       isChild: false,
+      isElderly,
+      isPregnant: false,
+      isWheelchair,
       skin,
       hair,
       eyeColor,
@@ -522,14 +586,14 @@ export function resolveChibiPalette(opts: ResolveChibiPaletteOptions): ChibiPale
       bustScale: 0,
       waistScale,
       hipScale,
-      propKind: opts.propKind ?? 'none',
+      propKind: opts.propKind ?? (isElderly && !isWheelchair ? 'cane' : 'none'),
       secondaryBagColor: opts.secondaryBagColor ?? '#ff85b3',
       bagSeed: opts.seed,
       balloonColor: opts.balloonColor,
       wearMask: opts.wearMask,
       maskColor: opts.maskColor ?? '#ffffff',
       wearSunglasses: opts.wearSunglasses,
-      wearGlasses: opts.wearGlasses,
+      wearGlasses: opts.wearGlasses ?? isElderly,
       wearBackpack: opts.wearBackpack,
       backpackColor: opts.backpackColor ?? '#23262e',
       graphicBadge: opts.graphicBadge ?? 'none',
@@ -541,11 +605,17 @@ export function resolveChibiPalette(opts: ResolveChibiPaletteOptions): ChibiPale
     CUSTOMER_OUTFIT_THEMES[Math.floor(r4 * CUSTOMER_OUTFIT_THEMES.length) % CUSTOMER_OUTFIT_THEMES.length];
   const chosenHair = opts.hairStyle
     ? normalizeHair(opts.hairStyle)
-    : REALISTIC_HAIR_STYLES[Math.floor(r6 * REALISTIC_HAIR_STYLES.length) % REALISTIC_HAIR_STYLES.length];
+    : isElderly
+      ? 'low_bun'
+      : REALISTIC_HAIR_STYLES[Math.floor(r6 * REALISTIC_HAIR_STYLES.length) % REALISTIC_HAIR_STYLES.length];
 
   return {
+    role: 'customer',
     gender: 'female',
     isChild: false,
+    isElderly,
+    isPregnant,
+    isWheelchair,
     skin,
     hair,
     eyeColor,
@@ -557,20 +627,20 @@ export function resolveChibiPalette(opts: ResolveChibiPaletteOptions): ChibiPale
     skirtTrimColor: theme.skirtTrimColor,
     shoeColor: opts.shoeColorOverride ?? theme.shoeColor,
     hairStyle: chosenHair,
-    outfitKind: opts.outfitKindOverride ?? theme.outfitKind,
+    outfitKind: opts.outfitKindOverride ?? (isPregnant ? 'wrap_dress' : theme.outfitKind),
     heightScale,
     shoulderScale,
     bustScale,
-    waistScale,
-    hipScale,
-    propKind: opts.propKind ?? 'none',
+    waistScale: isPregnant ? Math.max(waistScale, 1.18) : waistScale,
+    hipScale: isPregnant ? Math.max(hipScale, 1.12) : hipScale,
+    propKind: opts.propKind ?? (isElderly && !isWheelchair ? 'cane' : 'none'),
     secondaryBagColor: opts.secondaryBagColor ?? '#ffe066',
     bagSeed: opts.seed,
     balloonColor: opts.balloonColor,
     wearMask: opts.wearMask,
     maskColor: opts.maskColor ?? '#ffffff',
     wearSunglasses: opts.wearSunglasses,
-    wearGlasses: opts.wearGlasses,
+    wearGlasses: opts.wearGlasses ?? isElderly,
     wearBackpack: opts.wearBackpack,
     backpackColor: opts.backpackColor ?? '#c8a374',
     graphicBadge: opts.graphicBadge ?? 'none',
@@ -628,15 +698,15 @@ function drawPrettyHumanFaceTexture(
   maxAnisotropy: number
 ): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
-  canvas.width = 768;
-  canvas.height = 768;
+  canvas.width = 256;
+  canvas.height = 256;
   const ctx = canvas.getContext('2d');
   const isMale = palette.gender === 'male';
   const isAngry = expression === 'angry';
 
   if (ctx) {
     ctx.save();
-    ctx.scale(1.5, 1.5); // Paint cleanly in normalized 512x512 coordinate space at 1.5x supersampled sharpness
+    ctx.scale(0.5, 0.5); // Paint cleanly in normalized 512x512 coordinate space at crisp 256x256 NPC head resolution
 
     // 1. Base skin + warm subsurface tonal gradient
     ctx.fillStyle = palette.skin;
@@ -1120,11 +1190,27 @@ function drawPrettyHumanFaceTexture(
   return tex;
 }
 
+const _sharedFaceTexCache = new Map<string, THREE.CanvasTexture>();
+
+function getOrCreateCachedFaceTexture(
+  palette: ChibiPalette,
+  expression: ChibiExpression,
+  maxAniso: number
+): THREE.CanvasTexture {
+  const key = `${palette.gender}|${palette.skin}|${palette.hair}|${palette.eyeColor}|${palette.lipColor}|${expression}`;
+  let tex = _sharedFaceTexCache.get(key);
+  if (!tex) {
+    tex = drawPrettyHumanFaceTexture(palette, expression, maxAniso);
+    _sharedFaceTexCache.set(key, tex);
+  }
+  return tex;
+}
+
 export function useChibiExpressionTextures(palette: ChibiPalette) {
   const { gl } = useThree();
-  const maxAniso = useMemo(() => Math.min(8, gl.capabilities.getMaxAnisotropy()), [gl]);
+  const maxAniso = useMemo(() => Math.min(4, gl.capabilities.getMaxAnisotropy()), [gl]);
 
-  const textures = useMemo(() => {
+  return useMemo(() => {
     const exprs: ChibiExpression[] = [
       'neutral',
       'smile',
@@ -1136,21 +1222,19 @@ export function useChibiExpressionTextures(palette: ChibiPalette) {
       'pain'
     ];
     const map = {} as Record<ChibiExpression, THREE.CanvasTexture>;
+    // Lazy property getters: only draw an expression canvas the first time an NPC actually displays it,
+    // and share identical cached textures across NPCs to prevent Frame-0 VRAM/CPU freezes!
     for (const ex of exprs) {
-      const tex = drawPrettyHumanFaceTexture(palette, ex, maxAniso);
-      gl.initTexture(tex);
-      map[ex] = tex;
+      Object.defineProperty(map, ex, {
+        enumerable: true,
+        configurable: false,
+        get() {
+          return getOrCreateCachedFaceTexture(palette, ex, maxAniso);
+        }
+      });
     }
     return map;
-  }, [palette, maxAniso, gl]);
-
-  useEffect(() => {
-    return () => {
-      Object.values(textures).forEach((t) => t.dispose());
-    };
-  }, [textures]);
-
-  return textures;
+  }, [palette, maxAniso]);
 }
 
 function RealisticHumanHairAssembly({
@@ -1380,21 +1464,36 @@ function RealisticHumanHairAssembly({
         </group>
       )}
 
-      {/* Sleek Highlands Barista Black & Crimson Cap */}
+      {/* Authentic Highlands Coffee Puffy Black Barista Beret Cap with White Contrast Stitching & Rim Text */}
       {withBaristaCap && (
-        <group position={[0, 0.056, 0.004]}>
-          <mesh scale={[0.95, 0.68, 1.04]} castShadow>
-            <sphereGeometry args={[0.112, 20, 12, 0, Math.PI * 2, 0, Math.PI * 0.55]} />
-            <meshStandardMaterial color="#1a1a1e" roughness={0.62} />
+        <group position={[0, 0.058, 0.002]}>
+          {/* Fitted black head band rim */}
+          <mesh position={[0, -0.006, 0]} castShadow>
+            <cylinderGeometry args={[0.109, 0.111, 0.032, 22]} />
+            <meshStandardMaterial color="#16171b" roughness={0.68} />
           </mesh>
-          <mesh position={[0, -0.004, 0.105]} rotation={[0.16, 0, 0]} scale={[1.0, 0.22, 1.15]} castShadow>
-            <cylinderGeometry args={[0.078, 0.082, 0.026, 16, 1, false, -Math.PI * 0.5, Math.PI]} />
-            <meshStandardMaterial color="#1a1a1e" roughness={0.55} />
+          {/* Subtle white contrast stitching trim ring around beret base */}
+          <mesh position={[0, 0.008, 0]} rotation={[Math.PI / 2, 0, 0]}>
+            <torusGeometry args={[0.109, 0.0022, 6, 28]} />
+            <meshStandardMaterial color="#f1f5f9" roughness={0.5} />
           </mesh>
-          <mesh position={[0, 0.018, 0.104]}>
-            <boxGeometry args={[0.048, 0.016, 0.008]} />
-            <meshStandardMaterial color="#b22830" roughness={0.42} />
+          {/* Puffy tilted baker/barista beret crown */}
+          <mesh position={[0, 0.032, -0.006]} rotation={[-0.12, 0, 0.05]} scale={[1.14, 0.56, 1.16]} castShadow>
+            <sphereGeometry args={[0.108, 22, 14]} />
+            <meshStandardMaterial color="#191a1f" roughness={0.72} />
           </mesh>
+          {/* Crisp white HIGHLANDS embroidery on front cap rim */}
+          <Text
+            position={[0, -0.004, 0.112]}
+            fontSize={0.017}
+            fontWeight={800}
+            letterSpacing={0.08}
+            color="#ffffff"
+            anchorX="center"
+            anchorY="middle"
+          >
+            HIGHLANDS
+          </Text>
         </group>
       )}
     </group>
@@ -1787,6 +1886,33 @@ function HandHeldNpcProp({
     );
   }
 
+  if (propKind === 'cane') {
+    return (
+      <group position={[0.02, -0.06, 0.05]} rotation={[0.36, 0, 0]}>
+        {/* Polished walnut cane shaft reaching the floor */}
+        <mesh position={[0, -0.37, 0]} castShadow>
+          <cylinderGeometry args={[0.012, 0.010, 0.74, 10]} />
+          <meshStandardMaterial color="#6d4324" roughness={0.34} metalness={0.08} />
+        </mesh>
+        {/* Curved ergonomic wooden crook handle */}
+        <mesh position={[0, 0.0, -0.028]} rotation={[0, Math.PI * 0.5, 0]} castShadow>
+          <torusGeometry args={[0.034, 0.012, 8, 16, Math.PI]} />
+          <meshStandardMaterial color="#5c361a" roughness={0.32} />
+        </mesh>
+        {/* Brass collar band */}
+        <mesh position={[0, -0.03, 0]}>
+          <cylinderGeometry args={[0.0135, 0.0135, 0.022, 10]} />
+          <meshStandardMaterial color="#d4af37" roughness={0.25} metalness={0.85} />
+        </mesh>
+        {/* Non-slip black rubber tip */}
+        <mesh position={[0, -0.745, 0]}>
+          <cylinderGeometry args={[0.013, 0.016, 0.034, 10]} />
+          <meshStandardMaterial color="#1e222a" roughness={0.85} />
+        </mesh>
+      </group>
+    );
+  }
+
   return null;
 }
 
@@ -1813,16 +1939,46 @@ function GroundedRollingBasket({ shoulderScale }: { shoulderScale: number }) {
         </mesh>
       ))}
 
-      {/* Perforated Red Rolling Basket Tub resting directly on wheel axle housing (bottom at y = 0.05) */}
+      {/* Truly Hollow Open-Top Red Rolling Basket Tub resting on wheel axle housing (zero white/solid core!) */}
       <group position={[0, 0.22, -0.45]}>
-        <mesh castShadow receiveShadow>
-          <boxGeometry args={[0.31, 0.34, 0.42]} />
+        {/* Bottom floor tray */}
+        <mesh position={[0, -0.155, 0]} castShadow receiveShadow>
+          <boxGeometry args={[0.31, 0.024, 0.42]} />
+          <meshStandardMaterial color="#b91222" roughness={0.42} />
+        </mesh>
+        {/* 4 thin open walls */}
+        <mesh position={[0, 0, 0.20]} castShadow receiveShadow>
+          <boxGeometry args={[0.31, 0.33, 0.02]} />
           <meshStandardMaterial color="#e0172b" roughness={0.36} />
         </mesh>
-        {/* Crisp top rim lip */}
-        <mesh position={[0, 0.175, 0]}>
-          <boxGeometry args={[0.34, 0.028, 0.45]} />
-          <meshStandardMaterial color="#c41224" roughness={0.34} />
+        <mesh position={[0, 0, -0.20]} castShadow receiveShadow>
+          <boxGeometry args={[0.31, 0.33, 0.02]} />
+          <meshStandardMaterial color="#e0172b" roughness={0.36} />
+        </mesh>
+        <mesh position={[-0.145, 0, 0]} castShadow receiveShadow>
+          <boxGeometry args={[0.02, 0.33, 0.42]} />
+          <meshStandardMaterial color="#d41427" roughness={0.36} />
+        </mesh>
+        <mesh position={[0.145, 0, 0]} castShadow receiveShadow>
+          <boxGeometry args={[0.02, 0.33, 0.42]} />
+          <meshStandardMaterial color="#d41427" roughness={0.36} />
+        </mesh>
+        {/* Open 4-rail red top perimeter rim (100% hollow center!) */}
+        <mesh position={[0, 0.172, 0.205]}>
+          <boxGeometry args={[0.34, 0.024, 0.028]} />
+          <meshStandardMaterial color="#ef233c" roughness={0.32} />
+        </mesh>
+        <mesh position={[0, 0.172, -0.205]}>
+          <boxGeometry args={[0.34, 0.024, 0.028]} />
+          <meshStandardMaterial color="#ef233c" roughness={0.32} />
+        </mesh>
+        <mesh position={[-0.155, 0.172, 0]}>
+          <boxGeometry args={[0.028, 0.024, 0.44]} />
+          <meshStandardMaterial color="#ef233c" roughness={0.32} />
+        </mesh>
+        <mesh position={[0.155, 0.172, 0]}>
+          <boxGeometry args={[0.028, 0.024, 0.44]} />
+          <meshStandardMaterial color="#ef233c" roughness={0.32} />
         </mesh>
         {/* Side white WinMart branding */}
         {([-1, 1] as const).map((s) => (
@@ -1840,37 +1996,37 @@ function GroundedRollingBasket({ shoulderScale }: { shoulderScale: number }) {
           </Text>
         ))}
 
-        {/* Overflowing Colorful Groceries Mound Inside the Rolling Basket */}
-        <mesh position={[-0.075, 0.22, -0.10]} rotation={[0.08, 0.12, -0.06]} castShadow>
-          <boxGeometry args={[0.10, 0.19, 0.11]} />
-          <meshStandardMaterial color="#2a86d4" roughness={0.40} />
+        {/* Realistic 3D Groceries Seated Inside the Hollow Rolling Basket */}
+        <mesh position={[-0.068, 0.06, -0.09]} rotation={[0.08, 0.12, -0.06]} castShadow>
+          <boxGeometry args={[0.095, 0.21, 0.105]} />
+          <meshStandardMaterial color="#2a86d4" roughness={0.38} />
         </mesh>
-        <mesh position={[0.075, 0.21, -0.09]} rotation={[-0.06, -0.18, 0.08]} castShadow>
-          <boxGeometry args={[0.11, 0.16, 0.12]} />
-          <meshStandardMaterial color="#f5c62a" roughness={0.42} />
+        <mesh position={[0.068, 0.04, -0.08]} rotation={[-0.06, -0.18, 0.08]} castShadow>
+          <boxGeometry args={[0.105, 0.18, 0.115]} />
+          <meshStandardMaterial color="#f5c62a" roughness={0.40} />
         </mesh>
-        <mesh position={[-0.09, 0.24, 0.06]} rotation={[0.14, 0, -0.10]} castShadow>
-          <cylinderGeometry args={[0.036, 0.040, 0.22, 12]} />
+        <mesh position={[-0.078, 0.08, 0.06]} rotation={[0.14, 0, -0.10]} castShadow>
+          <cylinderGeometry args={[0.034, 0.038, 0.24, 12]} />
           <meshStandardMaterial color="#f2b824" roughness={0.22} />
         </mesh>
-        <mesh position={[0.09, 0.22, 0.08]} rotation={[-0.10, 0, 0.12]} castShadow>
-          <cylinderGeometry args={[0.032, 0.035, 0.19, 12]} />
+        <mesh position={[0.078, 0.07, 0.08]} rotation={[-0.10, 0, 0.12]} castShadow>
+          <cylinderGeometry args={[0.030, 0.034, 0.21, 12]} />
           <meshStandardMaterial color="#d91828" roughness={0.22} />
         </mesh>
-        <mesh position={[0.01, 0.20, 0.01]} castShadow>
-          <sphereGeometry args={[0.078, 10, 8]} />
+        <mesh position={[0.0, 0.05, 0.01]} castShadow>
+          <sphereGeometry args={[0.072, 10, 8]} />
           <meshStandardMaterial color="#349e48" roughness={0.58} />
         </mesh>
-        <mesh position={[-0.02, 0.23, 0.12]} castShadow>
-          <sphereGeometry args={[0.044, 10, 8]} />
+        <mesh position={[-0.02, 0.09, 0.12]} castShadow>
+          <sphereGeometry args={[0.042, 10, 8]} />
           <meshStandardMaterial color="#d92424" roughness={0.36} />
         </mesh>
-        <mesh position={[0.05, 0.23, 0.14]} castShadow>
-          <sphereGeometry args={[0.042, 10, 8]} />
+        <mesh position={[0.05, 0.09, 0.13]} castShadow>
+          <sphereGeometry args={[0.040, 10, 8]} />
           <meshStandardMaterial color="#f29b24" roughness={0.42} />
         </mesh>
-        <mesh position={[0.0, 0.24, -0.15]} rotation={[0.25, 0.2, 0.35]} castShadow>
-          <capsuleGeometry args={[0.032, 0.14, 6, 10]} />
+        <mesh position={[0.0, 0.12, -0.13]} rotation={[0.25, 0.2, 0.35]} castShadow>
+          <capsuleGeometry args={[0.030, 0.16, 6, 10]} />
           <meshStandardMaterial color="#dca158" roughness={0.62} />
         </mesh>
       </group>
@@ -2081,26 +2237,144 @@ function GroundedShoppingCart() {
   );
 }
 
+/**
+ * Detailed 3D rolling wheelchair mounted directly at ground y = 0 so rear drive wheels
+ * and front swivel casters glide flush across the mall marble floor!
+ */
+function GroundedWheelchair() {
+  return (
+    <group name="groundedWheelchairRoot" position={[0, 0, 0]}>
+      {/* Softly-rounded padded dark-navy leather seat cushion & supportive backrest */}
+      <mesh
+        geometry={getSharedRoundedBoxGeo(0.44, 0.062, 0.44, 0.028, 0.012)}
+        position={[0, 0.46, 0.04]}
+        castShadow
+        receiveShadow
+      >
+        <meshStandardMaterial color="#1e293b" roughness={0.44} metalness={0.04} />
+      </mesh>
+      <mesh
+        geometry={getSharedRoundedBoxGeo(0.44, 0.44, 0.056, 0.036, 0.014)}
+        position={[0, 0.72, -0.17]}
+        rotation={[-0.08, 0, 0]}
+        castShadow
+        receiveShadow
+      >
+        <meshStandardMaterial color="#1e293b" roughness={0.44} metalness={0.04} />
+      </mesh>
+      {/* Brushed aluminum tubular side frames, push handles & rounded leather armrests */}
+      {([-0.24, 0.24] as const).map((sx, si) => (
+        <group key={`wc-side-${si}`}>
+          {/* Backrest upright + rear push handle */}
+          <mesh position={[sx, 0.64, -0.19]} castShadow>
+            <cylinderGeometry args={[0.014, 0.014, 0.68, 10]} />
+            <meshStandardMaterial color="#cfd7e3" roughness={0.25} metalness={0.82} />
+          </mesh>
+          <mesh position={[sx, 0.96, -0.25]} rotation={[Math.PI * 0.5, 0, 0]} castShadow>
+            <cylinderGeometry args={[0.016, 0.016, 0.13, 10]} />
+            <meshStandardMaterial color="#111827" roughness={0.65} />
+          </mesh>
+          {/* Side horizontal frame & diagonal cross strut */}
+          <mesh position={[sx, 0.43, 0.03]} rotation={[Math.PI * 0.5, 0, 0]} castShadow>
+            <cylinderGeometry args={[0.014, 0.014, 0.48, 10]} />
+            <meshStandardMaterial color="#cfd7e3" roughness={0.25} metalness={0.82} />
+          </mesh>
+          <mesh position={[sx, 0.28, 0.03]} rotation={[Math.PI * 0.5, 0, 0]}>
+            <cylinderGeometry args={[0.012, 0.012, 0.46, 8]} />
+            <meshStandardMaterial color="#94a3b8" roughness={0.3} metalness={0.8} />
+          </mesh>
+          {/* Softly-rounded padded leather armrest */}
+          <mesh
+            geometry={getSharedRoundedBoxGeo(0.054, 0.042, 0.34, 0.018, 0.008)}
+            position={[sx, 0.65, 0.02]}
+            castShadow
+          >
+            <meshStandardMaterial color="#181c24" roughness={0.42} metalness={0.04} />
+          </mesh>
+          <mesh position={[sx, 0.54, 0.17]}>
+            <cylinderGeometry args={[0.011, 0.011, 0.22, 8]} />
+            <meshStandardMaterial color="#cfd7e3" roughness={0.25} metalness={0.82} />
+          </mesh>
+          {/* Front leg rest tube + footrest plate */}
+          <mesh position={[sx * 0.88, 0.27, 0.29]} rotation={[-0.24, 0, 0]} castShadow>
+            <cylinderGeometry args={[0.012, 0.012, 0.34, 8]} />
+            <meshStandardMaterial color="#cfd7e3" roughness={0.26} metalness={0.82} />
+          </mesh>
+          <mesh position={[sx * 0.64, 0.12, 0.34]} castShadow>
+            <boxGeometry args={[0.14, 0.018, 0.13]} />
+            <meshStandardMaterial color="#1e293b" roughness={0.55} />
+          </mesh>
+          {/* Front swivel caster wheel */}
+          <mesh position={[sx * 0.92, 0.14, 0.24]}>
+            <cylinderGeometry args={[0.010, 0.010, 0.14, 8]} />
+            <meshStandardMaterial color="#94a3b8" roughness={0.3} metalness={0.8} />
+          </mesh>
+          <mesh position={[sx * 0.92, 0.075, 0.24]} rotation={[0, 0, Math.PI * 0.5]} castShadow>
+            <cylinderGeometry args={[0.075, 0.075, 0.028, 16]} />
+            <meshStandardMaterial color="#181b22" roughness={0.72} />
+          </mesh>
+          {/* Large rear spoked drive wheel (r = 0.29m, axle at y = 0.29m) + chrome push-rim */}
+          <group position={[sx + (sx > 0 ? 0.042 : -0.042), 0.29, -0.07]}>
+            <mesh rotation={[0, Math.PI * 0.5, 0]} castShadow>
+              <torusGeometry args={[0.275, 0.022, 10, 28]} />
+              <meshStandardMaterial color="#171a21" roughness={0.76} />
+            </mesh>
+            <mesh position={[sx > 0 ? 0.022 : -0.022, 0, 0]} rotation={[0, Math.PI * 0.5, 0]}>
+              <torusGeometry args={[0.235, 0.009, 8, 24]} />
+              <meshStandardMaterial color="#e2e8f0" roughness={0.22} metalness={0.88} />
+            </mesh>
+            <mesh rotation={[0, 0, Math.PI * 0.5]}>
+              <cylinderGeometry args={[0.034, 0.034, 0.036, 12]} />
+              <meshStandardMaterial color="#94a3b8" roughness={0.25} metalness={0.85} />
+            </mesh>
+            {[0, 1, 2, 3, 4, 5].map((sp) => (
+              <mesh key={`spk-${sp}`} rotation={[(sp * Math.PI) / 6, 0, 0]}>
+                <cylinderGeometry args={[0.004, 0.004, 0.53, 6]} />
+                <meshStandardMaterial color="#cbd5e1" roughness={0.28} metalness={0.84} />
+              </mesh>
+            ))}
+          </group>
+        </group>
+      ))}
+      {/* Under-seat folding X-brace */}
+      <mesh position={[0, 0.34, 0.02]} rotation={[0, 0, 0.55]}>
+        <cylinderGeometry args={[0.011, 0.011, 0.44, 8]} />
+        <meshStandardMaterial color="#64748b" roughness={0.35} metalness={0.78} />
+      </mesh>
+      <mesh position={[0, 0.34, 0.02]} rotation={[0, 0, -0.55]}>
+        <cylinderGeometry args={[0.011, 0.011, 0.44, 8]} />
+        <meshStandardMaterial color="#64748b" roughness={0.35} metalness={0.78} />
+      </mesh>
+    </group>
+  );
+}
+
 export function ChibiAvatar({
   palette,
   pose = 'standing',
+  seatHeight = 0.465,
+  seatedAtTable = false,
   isStaff = false,
   initialTexture,
   rigRefs
 }: {
   palette: ChibiPalette;
   pose?: 'standing' | 'seated';
+  seatHeight?: number;
+  seatedAtTable?: boolean;
   isStaff?: boolean;
   initialTexture: THREE.Texture;
   rigRefs?: React.MutableRefObject<ChibiRigRefs>;
 }) {
-  const isSeated = pose === 'seated';
+  const isWheelchair = Boolean(palette.isWheelchair);
+  const isSeated = pose === 'seated' || isWheelchair;
   const isMale = palette.gender === 'male';
   const isTrench = palette.outfitKind === 'trench_coat';
   const isStreetwear = palette.outfitKind === 'streetwear_oversize';
   const isMaleShirt = palette.outfitKind === 'male_casual_shirt';
   const isSecurityGuard = palette.outfitKind === 'security_guard';
   const isChildOutfit = palette.outfitKind === 'child_casual';
+  const isAoDai = palette.outfitKind === 'ao_dai_red_gold';
 
   const torsoArchetype: NpcTorsoArchetype = palette.isChild
     ? 'child'
@@ -2133,6 +2407,7 @@ export function ChibiAvatar({
     (palette.outfitKind === 'wide_trousers' ||
       palette.outfitKind === 'barista_apron' ||
       palette.outfitKind === 'winmart_cashier' ||
+      isAoDai ||
       isSecurityGuard ||
       isMaleShirt ||
       (isStreetwear && !palette.shortsBottom) ||
@@ -2141,15 +2416,26 @@ export function ChibiAvatar({
   const isDress = palette.outfitKind === 'wrap_dress' || isTrench;
   const skirtColorResolved = isDress ? palette.topColor : palette.skirtColor;
 
-  const rootY = isSeated ? -0.405 : 0;
+  const isCarActive = useGameStore((s) => s.carBoardingState !== 'outside');
+  const hideCustomerForCar = isCarActive && !isStaff && palette.role !== 'staff';
+
+  // Scale-aware seated hip grounding: glute underside (y_local ≈ 0.808) rests flush on seatHeight
+  // for BOTH adult NPCs and smaller child NPCs (palette.isChild, heightScale ≈ 0.65..0.72) — zero sinking!
+  const rootY = isWheelchair
+    ? 0.488 - 0.808 * palette.heightScale
+    : isSeated
+      ? seatHeight - 0.808 * palette.heightScale
+      : 0;
   const uniformHorizontalScale = palette.isChild ? 0.78 : isMale ? 1.04 : 1.0;
 
   return (
-    <group
-      name="realisticHumanNpcRoot"
-      position={[0, rootY, 0]}
-      scale={[uniformHorizontalScale, palette.heightScale, uniformHorizontalScale]}
-    >
+    <group name="realisticHumanNpcWrapper" visible={!hideCustomerForCar}>
+      {isWheelchair && <GroundedWheelchair />}
+      <group
+        name="realisticHumanNpcRoot"
+        position={[0, rootY, isWheelchair ? 0.02 : 0]}
+        scale={[uniformHorizontalScale, palette.heightScale, uniformHorizontalScale]}
+      >
       {/* ======================== SCULPTED HUMAN LEGS & SHOES (hip pivot at Y = 0.88 m) ======================== */}
       {([-1, 1] as const).map((side) => {
         const isLeft = side === 1;
@@ -2162,7 +2448,7 @@ export function ChibiAvatar({
               else rigRefs.current.rightLeg = el;
             }}
             position={[side * (isMale ? 0.094 : 0.086) * palette.hipScale, 0.88, isSeated ? 0.02 : 0]}
-            rotation={[isSeated ? -Math.PI * 0.48 : 0, 0, 0]}
+            rotation={[isSeated ? -Math.PI * 0.49 : 0, 0, 0]}
           >
             {/* Contoured Organic Thigh (Trousers, Short Shorts over Bare Thigh, or Bare Leg) */}
             {wearsShortShorts ? (
@@ -2222,22 +2508,36 @@ export function ChibiAvatar({
                 else rigRefs.current.rightCalf = el;
               }}
               position={[0, -0.42, 0]}
-              rotation={[isSeated ? Math.PI * 0.48 : 0, 0, 0]}
+              rotation={[isSeated ? (palette.isChild ? Math.PI * 0.39 : Math.PI * 0.49) : 0, 0, 0]}
             >
               {wearsTrousers && !wearsKneeShorts && !wearsShortShorts ? (
                 <group>
-                  <mesh geometry={legGeos.calfTrouser} castShadow receiveShadow>
+                  <mesh
+                    geometry={legGeos.calfTrouser}
+                    scale={isAoDai ? [1.22, 1, 1.24] : [1, 1, 1]}
+                    castShadow
+                    receiveShadow
+                  >
                     <meshStandardMaterial
                       color={palette.skirtColor}
-                      bumpMap={denimBump}
-                      bumpScale={0.007}
-                      roughness={0.72}
+                      bumpMap={isAoDai ? undefined : denimBump}
+                      bumpScale={isAoDai ? 0 : 0.007}
+                      roughness={isAoDai ? 0.34 : 0.72}
+                      metalness={isAoDai ? 0.12 : 0.02}
                     />
                   </mesh>
-                  {/* Tailored trouser hem cuff */}
-                  <mesh position={[0, -0.40, 0]} rotation={[Math.PI * 0.5, 0, 0]}>
+                  {/* Tailored trouser hem cuff (wide flowing silk hem for Ao Dai) */}
+                  <mesh
+                    position={[0, -0.40, 0]}
+                    rotation={[Math.PI * 0.5, 0, 0]}
+                    scale={isAoDai ? [1.26, 1.26, 1] : [1, 1, 1]}
+                  >
                     <torusGeometry args={[0.052, 0.0055, 8, 18]} />
-                    <meshStandardMaterial color={palette.skirtColor} roughness={0.74} />
+                    <meshStandardMaterial
+                      color={palette.skirtColor}
+                      roughness={isAoDai ? 0.34 : 0.74}
+                      metalness={isAoDai ? 0.12 : 0.02}
+                    />
                   </mesh>
                 </group>
               ) : (
@@ -2246,25 +2546,40 @@ export function ChibiAvatar({
                 </mesh>
               )}
 
-              {/* Sculpted Contoured Shoe / Sneaker / Officer Boot */}
-              <group
-                position={[0, -0.436, 0.028]}
-                scale={[isMale ? 1.04 : 0.96, 1, isMale ? 1.06 : 0.98]}
-              >
-                <mesh geometry={shoeGeos.upper} castShadow receiveShadow>
-                  <meshStandardMaterial
-                    color={palette.shoeColor}
-                    roughness={isSecurityGuard ? 0.24 : 0.42}
-                    metalness={isSecurityGuard ? 0.16 : 0.06}
-                  />
-                </mesh>
-                <mesh geometry={shoeGeos.sole} receiveShadow>
-                  <meshStandardMaterial
-                    color={isSecurityGuard ? '#121418' : '#f3efe9'}
-                    roughness={0.56}
-                  />
-                </mesh>
-              </group>
+              {/* Sculpted Contoured Shoe / High-Heel Pump / Officer Boot */}
+              {palette.wearHighHeels ? (
+                <group position={[0, -0.436, 0.032]} scale={[0.92, 1, 1.0]}>
+                  <mesh geometry={shoeGeos.upper} scale={[0.94, 0.84, 1.02]} castShadow receiveShadow>
+                    <meshStandardMaterial color={palette.shoeColor} roughness={0.20} metalness={0.22} />
+                  </mesh>
+                  <mesh position={[0, -0.026, -0.048]} castShadow>
+                    <cylinderGeometry args={[0.009, 0.0055, 0.052, 8]} />
+                    <meshStandardMaterial color={palette.shoeColor} roughness={0.18} metalness={0.28} />
+                  </mesh>
+                  <mesh geometry={shoeGeos.sole} scale={[0.92, 0.65, 1.0]} receiveShadow>
+                    <meshStandardMaterial color="#1a1214" roughness={0.45} />
+                  </mesh>
+                </group>
+              ) : (
+                <group
+                  position={[0, -0.436, 0.028]}
+                  scale={[isMale ? 1.04 : 0.96, 1, isMale ? 1.06 : 0.98]}
+                >
+                  <mesh geometry={shoeGeos.upper} castShadow receiveShadow>
+                    <meshStandardMaterial
+                      color={palette.shoeColor}
+                      roughness={palette.formalLeatherShoes ? 0.16 : isSecurityGuard ? 0.24 : 0.42}
+                      metalness={palette.formalLeatherShoes ? 0.28 : isSecurityGuard ? 0.16 : 0.06}
+                    />
+                  </mesh>
+                  <mesh geometry={shoeGeos.sole} receiveShadow>
+                    <meshStandardMaterial
+                      color={palette.formalLeatherShoes || isSecurityGuard ? '#121418' : '#f3efe9'}
+                      roughness={palette.formalLeatherShoes ? 0.32 : 0.56}
+                    />
+                  </mesh>
+                </group>
+              )}
             </group>
           </group>
         );
@@ -2354,8 +2669,28 @@ export function ChibiAvatar({
           </group>
         )}
 
-        {/* Tailored Trousers Waist Belt (or Tactical Security Utility Belt + Radio Holster) */}
-        {wearsTrousers && !isStreetwear && !isChildOutfit && (
+        {/* Natural Rounded Maternity Belly Bump for Pregnant Shoppers */}
+        {palette.isPregnant && (
+          <group name="maternityBellyGroup" position={[0, 0.12, 0.105]}>
+            <mesh scale={[1.08, 1.12, 0.96]} castShadow receiveShadow>
+              <sphereGeometry args={[0.122, 20, 16]} />
+              <meshStandardMaterial
+                color={palette.topColor}
+                bumpMap={cottonBump}
+                bumpScale={0.0065}
+                roughness={0.58}
+              />
+            </mesh>
+            {/* Soft empire-waist maternity ribbon above belly */}
+            <mesh position={[0, 0.115, -0.02]} scale={[1.02, 0.25, 0.92]}>
+              <torusGeometry args={[0.116, 0.012, 8, 24]} />
+              <meshStandardMaterial color={palette.ribbonColor} roughness={0.46} />
+            </mesh>
+          </group>
+        )}
+
+        {/* Tailored Trousers Waist Belt (skip for Ao Dai so split crimson silk panels drape uninterrupted!) */}
+        {wearsTrousers && !isStreetwear && !isChildOutfit && !isAoDai && (
           <group position={[0, 0.112, 0.003]}>
             <mesh scale={[1.06 * palette.waistScale, 1, 0.88 * palette.waistScale]}>
               <cylinderGeometry args={[0.116, 0.120, isSecurityGuard ? 0.044 : 0.034, 28]} />
@@ -2455,6 +2790,18 @@ export function ChibiAvatar({
               <boxGeometry args={[0.052, 0.058, 0.006]} />
               <meshStandardMaterial color={palette.collarColor} roughness={0.60} />
             </mesh>
+            {palette.wearNecktie && (
+              <group>
+                <mesh position={[0, 0.422, 0.114]}>
+                  <boxGeometry args={[0.032, 0.028, 0.012]} />
+                  <meshStandardMaterial color={palette.ribbonColor} roughness={0.34} metalness={0.14} />
+                </mesh>
+                <mesh position={[0, 0.295, 0.115]}>
+                  <boxGeometry args={[0.024, 0.24, 0.009]} />
+                  <meshStandardMaterial color={palette.ribbonColor} roughness={0.36} metalness={0.12} />
+                </mesh>
+              </group>
+            )}
           </group>
         )}
 
@@ -2541,17 +2888,149 @@ export function ChibiAvatar({
           <meshStandardMaterial color={palette.collarColor} roughness={0.50} />
         </mesh>
 
-        {/* Highlands Coffee Barista Long Crimson Apron */}
+        {/* Traditional Vietnamese Red Silk Áo Dài: High Mandarin Collar, Gold Brocade Trim, Front & Back Flowing Split Panels ("tà trước / tà sau") revealing Golden-Yellow Silk Trousers */}
+        {isAoDai && (
+          <group name="vietnameseRedAoDaiDetails">
+            {/* High Mandarin Stand Collar ("cổ trụ áo dài") with golden brocade piping */}
+            <mesh position={[0, 0.486, 0.006]} scale={[1.05, 1, 0.92]} castShadow>
+              <cylinderGeometry args={[0.056, 0.068, 0.056, 24]} />
+              <meshStandardMaterial color={palette.topColor} roughness={0.34} metalness={0.08} />
+            </mesh>
+            <mesh position={[0, 0.512, 0.006]} rotation={[Math.PI / 2, 0, 0]} scale={[1.05, 0.92, 1]}>
+              <torusGeometry args={[0.056, 0.0045, 8, 24]} />
+              <meshStandardMaterial color={palette.collarColor} roughness={0.24} metalness={0.78} />
+            </mesh>
+            {/* Delicate golden lotus & diagonal traditional clasp embroidery on upper chest */}
+            <mesh position={[0.042, 0.375, 0.106]} rotation={[0, 0.12, -0.52]}>
+              <boxGeometry args={[0.085, 0.009, 0.006]} />
+              <meshStandardMaterial color={palette.collarColor} roughness={0.22} metalness={0.82} />
+            </mesh>
+            <mesh position={[-0.048, 0.355, 0.108]} rotation={[Math.PI / 2, 0, 0]}>
+              <cylinderGeometry args={[0.014, 0.014, 0.006, 12]} />
+              <meshStandardMaterial color="#f5d162" roughness={0.18} metalness={0.88} />
+            </mesh>
+            {/* Front flowing split crimson Áo Dài panel ("tà trước") draped gracefully over the golden-yellow silk pants */}
+            <mesh
+              position={[0, -0.22, 0.022]}
+              scale={[1.04 * palette.hipScale, 1, 0.92 * palette.hipScale]}
+              castShadow
+              receiveShadow
+            >
+              <cylinderGeometry
+                args={[0.112, 0.168, 0.66, 22, 1, true, -Math.PI * 0.34, Math.PI * 0.68]}
+              />
+              <meshStandardMaterial
+                color={palette.topColor}
+                roughness={0.34}
+                metalness={0.08}
+                side={THREE.DoubleSide}
+              />
+            </mesh>
+            {/* Golden brocade hem accent strip on front panel */}
+            <mesh
+              position={[0, -0.538, 0.022]}
+              scale={[1.04 * palette.hipScale, 1, 0.92 * palette.hipScale]}
+            >
+              <cylinderGeometry
+                args={[0.166, 0.169, 0.024, 22, 1, true, -Math.PI * 0.34, Math.PI * 0.68]}
+              />
+              <meshStandardMaterial
+                color={palette.collarColor}
+                roughness={0.24}
+                metalness={0.74}
+                side={THREE.DoubleSide}
+              />
+            </mesh>
+            {/* Back flowing split crimson Áo Dài panel ("tà sau") */}
+            <mesh
+              position={[0, -0.22, -0.018]}
+              scale={[1.04 * palette.hipScale, 1, 0.92 * palette.hipScale]}
+              castShadow
+              receiveShadow
+            >
+              <cylinderGeometry
+                args={[0.112, 0.172, 0.66, 22, 1, true, Math.PI * 0.66, Math.PI * 0.68]}
+              />
+              <meshStandardMaterial
+                color={palette.topColor}
+                roughness={0.34}
+                metalness={0.08}
+                side={THREE.DoubleSide}
+              />
+            </mesh>
+            {/* Golden brocade hem accent strip on back panel */}
+            <mesh
+              position={[0, -0.538, -0.018]}
+              scale={[1.04 * palette.hipScale, 1, 0.92 * palette.hipScale]}
+            >
+              <cylinderGeometry
+                args={[0.170, 0.173, 0.024, 22, 1, true, Math.PI * 0.66, Math.PI * 0.68]}
+              />
+              <meshStandardMaterial
+                color={palette.collarColor}
+                roughness={0.24}
+                metalness={0.74}
+                side={THREE.DoubleSide}
+              />
+            </mesh>
+          </group>
+        )}
+
+        {/* Authentic Highlands Coffee Barista Matte-Black Bib Apron with Burgundy-Cream Oval Chest Emblem */}
         {palette.outfitKind === 'barista_apron' && (
           <group>
-            <mesh position={[0, 0.30, 0.106]} castShadow>
-              <boxGeometry args={[0.19, 0.25, 0.012]} />
-              <meshStandardMaterial color="#b22830" bumpMap={cottonBump} bumpScale={0.006} roughness={0.58} />
+            {/* Upper bib panel */}
+            <mesh position={[0, 0.30, 0.108]} castShadow>
+              <boxGeometry args={[0.195, 0.26, 0.014]} />
+              <meshStandardMaterial color="#17181c" bumpMap={cottonBump} bumpScale={0.006} roughness={0.68} />
             </mesh>
+            {/* Twin black bib shoulder straps */}
+            {([-0.068, 0.068] as const).map((sx, si) => (
+              <mesh key={si} position={[sx, 0.445, 0.058]} rotation={[0.42, 0, 0]}>
+                <boxGeometry args={[0.018, 0.14, 0.008]} />
+                <meshStandardMaterial color="#17181c" roughness={0.7} />
+              </mesh>
+            ))}
+            {/* Lower black apron wrap & front utility pocket */}
             <mesh position={[0, -0.06, 0.018]} scale={[1.08, 1, 0.92]} castShadow>
-              <cylinderGeometry args={[0.118, 0.142, 0.44, 22, 1, false, -Math.PI * 0.42, Math.PI * 0.84]} />
-              <meshStandardMaterial color="#b22830" bumpMap={cottonBump} bumpScale={0.006} roughness={0.58} side={THREE.DoubleSide} />
+              <cylinderGeometry args={[0.118, 0.144, 0.45, 22, 1, false, -Math.PI * 0.42, Math.PI * 0.84]} />
+              <meshStandardMaterial color="#17181c" bumpMap={cottonBump} bumpScale={0.006} roughness={0.68} side={THREE.DoubleSide} />
             </mesh>
+            <mesh position={[0, 0.05, 0.122]}>
+              <boxGeometry args={[0.16, 0.095, 0.012]} />
+              <meshStandardMaterial color="#1e2026" roughness={0.72} />
+            </mesh>
+            {/* Signature burgundy-red & cream oval HIGHLANDS COFFEE chest emblem */}
+            <group position={[0, 0.335, 0.118]}>
+              <mesh scale={[1.45, 0.92, 0.3]}>
+                <cylinderGeometry args={[0.038, 0.038, 0.012, 20]} />
+                <meshStandardMaterial color="#f5ebd6" roughness={0.4} />
+              </mesh>
+              <mesh position={[0, 0, 0.003]} scale={[1.34, 0.82, 0.3]}>
+                <cylinderGeometry args={[0.036, 0.036, 0.012, 20]} />
+                <meshStandardMaterial color="#b22830" roughness={0.44} />
+              </mesh>
+              <Text
+                position={[0, 0.006, 0.007]}
+                fontSize={0.013}
+                fontWeight={800}
+                color="#fff6e3"
+                anchorX="center"
+                anchorY="middle"
+              >
+                HIGHLANDS
+              </Text>
+              <Text
+                position={[0, -0.009, 0.007]}
+                fontSize={0.010}
+                fontWeight={700}
+                color="#f7d89c"
+                anchorX="center"
+                anchorY="middle"
+              >
+                COFFEE
+              </Text>
+            </group>
           </group>
         )}
 
@@ -2594,7 +3073,7 @@ export function ChibiAvatar({
         {([-1, 1] as const).map((side) => {
           const isLeft = side === 1;
           const isLongSleeve =
-            palette.outfitKind === 'winmart_cashier' || isTrench;
+            palette.outfitKind === 'winmart_cashier' || isTrench || isAoDai;
           const isRolledHalfSleeve = isMaleShirt || isStreetwear || isSecurityGuard;
           return (
             <group
@@ -2605,7 +3084,7 @@ export function ChibiAvatar({
                 else rigRefs.current.rightArm = el;
               }}
               position={[side * 0.154 * palette.shoulderScale, 0.436, 0.002]}
-              rotation={[isSeated ? -0.26 : 0.02, 0, side * 0.09]}
+              rotation={[isSeated ? (seatedAtTable ? -0.78 : -0.48) : 0.02, 0, side * (isSeated ? 0.12 : 0.09)]}
             >
               {/* Sculpted Softly Draped Sleeve */}
               <mesh
@@ -2615,9 +3094,9 @@ export function ChibiAvatar({
               >
                 <meshStandardMaterial
                   color={palette.topColor}
-                  bumpMap={cottonBump}
-                  bumpScale={0.006}
-                  roughness={0.62}
+                  bumpMap={isAoDai ? undefined : cottonBump}
+                  bumpScale={isAoDai ? 0 : 0.006}
+                  roughness={isAoDai ? 0.36 : 0.62}
                 />
               </mesh>
               {(isMaleShirt || isSecurityGuard) && (
@@ -2637,9 +3116,9 @@ export function ChibiAvatar({
               <mesh geometry={armGeos.upperArm} castShadow>
                 <meshStandardMaterial
                   color={isLongSleeve ? palette.topColor : palette.skin}
-                  bumpMap={isLongSleeve ? cottonBump : undefined}
+                  bumpMap={isLongSleeve && !isAoDai ? cottonBump : undefined}
                   bumpScale={0.005}
-                  roughness={isLongSleeve ? 0.62 : 0.54}
+                  roughness={isLongSleeve ? (isAoDai ? 0.36 : 0.62) : 0.54}
                 />
               </mesh>
 
@@ -2651,16 +3130,22 @@ export function ChibiAvatar({
                   else rigRefs.current.rightForearm = el;
                 }}
                 position={[0, -0.25, 0]}
-                rotation={[isSeated ? -0.56 : -0.14, 0, 0]}
+                rotation={[isSeated ? (seatedAtTable ? -0.96 : -1.00) : -0.14, 0, 0]}
               >
                 <mesh geometry={armGeos.forearm} castShadow>
                   <meshStandardMaterial
-                    color={palette.outfitKind === 'winmart_cashier' ? palette.topColor : palette.skin}
+                    color={palette.outfitKind === 'winmart_cashier' || isAoDai ? palette.topColor : palette.skin}
                     bumpMap={palette.outfitKind === 'winmart_cashier' ? cottonBump : undefined}
                     bumpScale={0.005}
-                    roughness={palette.outfitKind === 'winmart_cashier' ? 0.62 : 0.54}
+                    roughness={palette.outfitKind === 'winmart_cashier' ? 0.62 : isAoDai ? 0.36 : 0.54}
                   />
                 </mesh>
+                {isAoDai && (
+                  <mesh position={[0, -0.206, 0]} rotation={[Math.PI * 0.5, 0, 0]}>
+                    <torusGeometry args={[0.025, 0.0038, 8, 16]} />
+                    <meshStandardMaterial color={palette.collarColor} roughness={0.22} metalness={0.78} />
+                  </mesh>
+                )}
                 {/* Sculpted Hand Palm + Thumb Suggestion */}
                 <group position={[0, -0.238, 0.005]}>
                   <mesh scale={[0.72, 1.22, 0.46]} castShadow>
@@ -2673,13 +3158,15 @@ export function ChibiAvatar({
                   </mesh>
                 </group>
 
-                <HandHeldNpcProp
-                  propKind={palette.propKind}
-                  secondaryColor={palette.secondaryBagColor}
-                  bagSeed={palette.bagSeed}
-                  balloonColor={palette.balloonColor}
-                  isLeftHand={isLeft}
-                />
+                <group name="npc-fine-detail-layer">
+                  <HandHeldNpcProp
+                    propKind={palette.propKind}
+                    secondaryColor={palette.secondaryBagColor}
+                    bagSeed={palette.bagSeed}
+                    balloonColor={palette.balloonColor}
+                    isLeftHand={isLeft}
+                  />
+                </group>
               </group>
             </group>
           );
@@ -2708,73 +3195,75 @@ export function ChibiAvatar({
             />
           </mesh>
 
-          {/* Ears (+ pearl stud earrings for adult women) */}
-          {([-1, 1] as const).map((s) => (
-            <group key={`ear-${s}`} position={[s * 0.092, -0.010, -0.006]}>
-              <mesh scale={[0.45, 0.92, 0.62]}>
-                <sphereGeometry args={[0.024, 12, 10]} />
-                <meshStandardMaterial color={palette.skin} roughness={0.54} />
-              </mesh>
-              {!isMale && !palette.isChild && (
-                <mesh position={[s * 0.004, -0.016, 0.005]}>
-                  <sphereGeometry args={[0.0045, 8, 8]} />
-                  <meshStandardMaterial color="#fff8f0" roughness={0.20} metalness={0.35} />
+          <group name="npc-fine-detail-layer">
+            {/* Ears (+ pearl stud earrings for adult women) */}
+            {([-1, 1] as const).map((s) => (
+              <group key={`ear-${s}`} position={[s * 0.092, -0.010, -0.006]}>
+                <mesh scale={[0.45, 0.92, 0.62]}>
+                  <sphereGeometry args={[0.024, 12, 10]} />
+                  <meshStandardMaterial color={palette.skin} roughness={0.54} />
                 </mesh>
-              )}
-            </group>
-          ))}
+                {!isMale && !palette.isChild && (
+                  <mesh position={[s * 0.004, -0.016, 0.005]}>
+                    <sphereGeometry args={[0.0045, 8, 8]} />
+                    <meshStandardMaterial color="#fff8f0" roughness={0.20} metalness={0.35} />
+                  </mesh>
+                )}
+              </group>
+            ))}
 
-          {/* Contoured 3D Medical Face Mask */}
-          {palette.wearMask && (
-            <group position={[0, -0.036, 0.088]}>
-              <mesh scale={[1.08, 0.88, 0.64]} castShadow>
-                <sphereGeometry args={[0.062, 18, 14, -Math.PI * 0.48, Math.PI * 0.96, 0.22, Math.PI * 0.66]} />
-                <meshStandardMaterial
-                  color={palette.maskColor ?? '#ffffff'}
-                  roughness={0.65}
-                  side={THREE.DoubleSide}
-                />
-              </mesh>
-              {([-1, 1] as const).map((s) => (
-                <mesh key={s} position={[s * 0.074, 0.012, -0.042]} rotation={[0.12, s * 0.42, 0]}>
-                  <boxGeometry args={[0.003, 0.004, 0.072]} />
-                  <meshStandardMaterial color={palette.maskColor ?? '#ffffff'} roughness={0.6} />
+            {/* Contoured 3D Medical Face Mask */}
+            {palette.wearMask && (
+              <group position={[0, -0.036, 0.088]}>
+                <mesh scale={[1.08, 0.88, 0.64]} castShadow>
+                  <sphereGeometry args={[0.062, 18, 14, -Math.PI * 0.48, Math.PI * 0.96, 0.22, Math.PI * 0.66]} />
+                  <meshStandardMaterial
+                    color={palette.maskColor ?? '#ffffff'}
+                    roughness={0.65}
+                    side={THREE.DoubleSide}
+                  />
                 </mesh>
-              ))}
-            </group>
-          )}
+                {([-1, 1] as const).map((s) => (
+                  <mesh key={s} position={[s * 0.074, 0.012, -0.042]} rotation={[0.12, s * 0.42, 0]}>
+                    <boxGeometry args={[0.003, 0.004, 0.072]} />
+                    <meshStandardMaterial color={palette.maskColor ?? '#ffffff'} roughness={0.6} />
+                  </mesh>
+                ))}
+              </group>
+            )}
 
-          {/* Chic Dark Oval Sunglasses */}
-          {palette.wearSunglasses && (
-            <group position={[0, 0.014, 0.098]}>
-              {([-0.034, 0.034] as const).map((lx, li) => (
-                <mesh key={li} position={[lx, 0, 0]} scale={[1.18, 0.88, 0.35]}>
-                  <sphereGeometry args={[0.024, 14, 10]} />
-                  <meshPhysicalMaterial color="#151518" roughness={0.14} metalness={0.25} clearcoat={0.9} />
+            {/* Chic Dark Oval Sunglasses */}
+            {palette.wearSunglasses && (
+              <group position={[0, 0.014, 0.098]}>
+                {([-0.034, 0.034] as const).map((lx, li) => (
+                  <mesh key={li} position={[lx, 0, 0]} scale={[1.18, 0.88, 0.35]}>
+                    <sphereGeometry args={[0.024, 14, 10]} />
+                    <meshPhysicalMaterial color="#151518" roughness={0.14} metalness={0.25} clearcoat={0.9} />
+                  </mesh>
+                ))}
+                <mesh position={[0, 0.004, 0.002]}>
+                  <boxGeometry args={[0.024, 0.004, 0.005]} />
+                  <meshStandardMaterial color="#d8b25c" roughness={0.2} metalness={0.85} />
                 </mesh>
-              ))}
-              <mesh position={[0, 0.004, 0.002]}>
-                <boxGeometry args={[0.024, 0.004, 0.005]} />
-                <meshStandardMaterial color="#d8b25c" roughness={0.2} metalness={0.85} />
-              </mesh>
-            </group>
-          )}
+              </group>
+            )}
 
-          {/* Trendy Clear Optical Eyeglasses */}
-          {palette.wearGlasses && !palette.wearSunglasses && (
-            <group position={[0, 0.014, 0.099]}>
-              {([-0.033, 0.033] as const).map((lx, li) => (
-                <mesh key={li} position={[lx, 0, 0]}>
-                  <ringGeometry args={[0.018, 0.022, 18]} />
-                  <meshStandardMaterial color="#1d1f24" roughness={0.3} metalness={0.5} side={THREE.DoubleSide} />
+            {/* Trendy Clear Optical Eyeglasses */}
+            {palette.wearGlasses && !palette.wearSunglasses && (
+              <group position={[0, 0.014, 0.099]}>
+                {([-0.033, 0.033] as const).map((lx, li) => (
+                  <mesh key={li} position={[lx, 0, 0]}>
+                    <ringGeometry args={[0.018, 0.022, 18]} />
+                    <meshStandardMaterial color="#1d1f24" roughness={0.3} metalness={0.5} side={THREE.DoubleSide} />
+                  </mesh>
+                ))}
+                <mesh position={[0, 0.003, 0]}>
+                  <boxGeometry args={[0.016, 0.003, 0.003]} />
+                  <meshStandardMaterial color="#1d1f24" roughness={0.3} />
                 </mesh>
-              ))}
-              <mesh position={[0, 0.003, 0]}>
-                <boxGeometry args={[0.016, 0.003, 0.003]} />
-                <meshStandardMaterial color="#1d1f24" roughness={0.3} />
-              </mesh>
-            </group>
-          )}
+              </group>
+            )}
+          </group>
 
           {/* Sculpted Hairstyle + Uniform Cap */}
           <RealisticHumanHairAssembly
@@ -2789,9 +3278,12 @@ export function ChibiAvatar({
 
       {/* Floor-flush wheeled supermarket props mounted directly at root y = 0 */}
       {!isSeated && palette.propKind === 'rolling_basket' && (
-        <GroundedRollingBasket shoulderScale={palette.shoulderScale} />
+        <group name="npc-fine-detail-layer">
+          <GroundedRollingBasket shoulderScale={palette.shoulderScale} />
+        </group>
       )}
       {!isSeated && palette.propKind === 'shopping_cart' && <GroundedShoppingCart />}
+      </group>
     </group>
   );
 }

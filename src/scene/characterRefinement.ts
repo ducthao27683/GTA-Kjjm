@@ -20,7 +20,7 @@ export interface FaceBlendShaderUniforms {
 export const livePlayerTransform = {
   x: 0,
   y: 0,
-  z: 5.2,
+  z: -36.8,
   rotY: Math.PI
 };
 
@@ -2444,3 +2444,482 @@ export function createBlackLotusTopTexture(maxAnisotropy = 8): THREE.CanvasTextu
 }
 
 export type ExpressionTextureMap = Record<FacialExpression, THREE.Texture>;
+
+/**
+ * Tailors 3D try-on wardrobe meshes (`character-wardrobe.glb`) to match the sculpted
+ * `FullBody2.glb` anatomical skeleton & flesh silhouette:
+ *  - Tapers overly wide/ballooning skirts (`Mesh_Skirt_MidiWrap`, `Mesh_Skirt_Pleated`)
+ *    and boxy oversize tops (`Mesh_Top_Oversize`) into chic, realistic proportions.
+ *  - Enforces a smooth minimum anatomical clearance outside the sculpted bust, waist,
+ *    hips, glutes, and black underwear so ZERO skin or underwear ever tears/clips through!
+ */
+export function tailorWardrobeMeshToBody(mesh: THREE.Mesh): void {
+  const geom = mesh.geometry;
+  if (!geom || geom.userData.__aeonWardrobeTailored) return;
+  geom.userData.__aeonWardrobeTailored = true;
+
+  const posAttr = geom.attributes.position as THREE.BufferAttribute | undefined;
+  if (!posAttr) return;
+
+  const name = mesh.name || '';
+  const isMidiSkirt = name === 'Mesh_Skirt_MidiWrap';
+  const isPleatedSkirt = name === 'Mesh_Skirt_Pleated';
+  const isOversizeTop = name === 'Mesh_Top_Oversize';
+  const isFittedTop = name === 'Mesh_Top' || name.startsWith('Mesh_Top.');
+  const isLongPants = name === 'Mesh_LongPants';
+
+  if (!isMidiSkirt && !isPleatedSkirt && !isOversizeTop && !isFittedTop && !isLongPants) {
+    return;
+  }
+
+  const count = posAttr.count;
+  const zAxis = 0.008;
+
+  // Approximate outer envelope of refined FullBody2 + black underwear for guaranteed clearance
+  const getBodyClearanceEnvelope = (y: number, cosT: number, sinT: number) => {
+    let rx = 0.140;
+    let zF = 0.095;
+    let zB = -0.092;
+
+    if (y < 0.78) {
+      const t = smoothstep(0.69, 0.78, y);
+      rx = THREE.MathUtils.lerp(0.156, 0.151, t);
+      zF = THREE.MathUtils.lerp(0.118, 0.106, t);
+      zB = THREE.MathUtils.lerp(-0.068, -0.092, t);
+    } else if (y < 0.87) {
+      const t = smoothstep(0.78, 0.87, y);
+      rx = THREE.MathUtils.lerp(0.151, 0.146, t);
+      zF = THREE.MathUtils.lerp(0.106, 0.098, t);
+      zB = THREE.MathUtils.lerp(-0.092, -0.114, t);
+    } else if (y < 1.03) {
+      const t = smoothstep(0.87, 1.03, y);
+      rx = THREE.MathUtils.lerp(0.146, 0.113, t);
+      zF = THREE.MathUtils.lerp(0.098, 0.088, t);
+      zB = THREE.MathUtils.lerp(-0.114, -0.074, t);
+    } else if (y < 1.195) {
+      const t = smoothstep(1.03, 1.195, y);
+      rx = THREE.MathUtils.lerp(0.113, 0.150, t);
+      zF = THREE.MathUtils.lerp(0.088, 0.135, t); // includes anatomical bust + black bra
+      zB = THREE.MathUtils.lerp(-0.074, -0.095, t);
+    } else {
+      rx = 0.152;
+      zF = 0.104;
+      zB = -0.092;
+    }
+
+    const zMid = 0.5 * (zF + zB);
+    const rz = 0.5 * (zF - zB);
+    // Outward clearance margin (+9mm for skirts/tops, +7.5mm for tight pants)
+    const pad = isLongPants ? 0.0075 : 0.0095;
+    return {
+      minX: (rx + pad) * Math.abs(cosT),
+      targetZ: zMid + (rz + pad) * sinT
+    };
+  };
+
+  for (let i = 0; i < count; i++) {
+    let x = posAttr.getX(i);
+    const y = posAttr.getY(i);
+    let z = posAttr.getZ(i);
+
+    if (isMidiSkirt) {
+      // Taper wide ballooning midi wrap skirt (originally ±0.223m!) into a sleek tailored A-line
+      const hemT = 1 - smoothstep(0.45, 0.96, y); // 0 at waist -> 1 at hem
+      const scaleX = THREE.MathUtils.lerp(0.84, 0.81, hemT);
+      const scaleZ = THREE.MathUtils.lerp(0.82, 0.78, hemT);
+      x *= scaleX;
+      z = zAxis + (z - zAxis) * scaleZ;
+    } else if (isPleatedSkirt) {
+      // Taper puffy pleated skirt into a crisp, fitted high-waist pleated mini skirt
+      const hemT = 1 - smoothstep(0.68, 0.96, y);
+      const scaleX = THREE.MathUtils.lerp(0.82, 0.86, hemT);
+      const scaleZ = THREE.MathUtils.lerp(0.81, 0.85, hemT);
+      x *= scaleX;
+      z = zAxis + (z - zAxis) * scaleZ;
+    } else if (isOversizeTop) {
+      // Refine boxy oversize jacket/shirt width so shoulders & hem look chic & relaxed, not overly inflated
+      const absX = Math.abs(x);
+      const isTorsoCore = 1 - smoothstep(0.17, 0.21, absX);
+      const scaleX = THREE.MathUtils.lerp(0.935, 0.895, isTorsoCore);
+      const scaleZ = THREE.MathUtils.lerp(0.94, 0.91, isTorsoCore);
+      x *= scaleX;
+      z = zAxis + (z - zAxis) * scaleZ;
+    }
+
+    // Enforce smooth minimum clearance outside sculpted torso/bust/waist/hips/lower-glutes & black underwear
+    if (y >= 0.70 && y <= 1.26 && Math.abs(x) < 0.195) {
+      const dz = z - zAxis;
+      const r = Math.hypot(x, dz);
+      if (r > 1e-4) {
+        const cosT = x / r;
+        const sinT = dz / r;
+        const env = getBodyClearanceEnvelope(y, cosT, sinT);
+        if (Math.abs(x) < env.minX && Math.abs(cosT) > 0.35) {
+          x = Math.sign(x || 1) * env.minX;
+        }
+        if (sinT > 0.25 && z < env.targetZ) {
+          z = env.targetZ;
+        } else if (sinT < -0.25 && z > env.targetZ) {
+          z = env.targetZ;
+        }
+      }
+    }
+
+    posAttr.setXYZ(i, x, y, z);
+  }
+
+  posAttr.needsUpdate = true;
+  geom.computeVertexNormals();
+  geom.computeBoundingBox();
+  geom.computeBoundingSphere();
+}
+
+/**
+ * Shared anatomical body-contour refinement applied in lockstep across the character's
+ * flesh meshes (`Mesh_Body`, `Mesh_Body_AnatomicalCore`), permanent underwear underlay
+ * (`Mesh_Underwear_Briefs`, `Mesh_Underwear_Bra`), and fitted lower garments (`Mesh_LongPants`,
+ * `Mesh_Bottom*`) on top of the pre-baked studio GLBs:
+ *  1. Gently slims the waist (`y = 0.89..1.14`) and upper/mid lateral hips (`y = 0.81..0.96`)
+ *     of the flesh body & underwear so tight/fitted outfits never suffer flesh poke-through.
+ *  2. Adds fuller, rounder flesh volume to the lower/bottom buttocks (`y = 0.715..0.870`,
+ *     peaking around `y = 0.775..0.825`) with smooth bilateral cheek rounding.
+ *  3. Thickens the upper thighs near & adjoining the buttocks (`y = 0.70..0.78`) and tapers
+ *     thigh circumference smoothly & monotonically down to `0%` at the knees (`y = 0.455`),
+ *     followed by localized volume-preserving Taubin smoothing across the glute-thigh join.
+ */
+export function refineCharacterBodyContour(mesh: THREE.Mesh): void {
+  const geom = mesh.geometry;
+  if (!geom || geom.userData.__aeonBodyContourV2) return;
+  geom.userData.__aeonBodyContourV2 = true;
+
+  const posAttr = geom.attributes.position as THREE.BufferAttribute | undefined;
+  if (!posAttr) return;
+
+  const name = mesh.name || '';
+  const isFleshBody = name === 'Mesh_Body';
+  const isAnatomicalCore = name === 'Mesh_Body_AnatomicalCore';
+  const isBriefs = name === 'Mesh_Underwear_Briefs';
+  const isBra = name === 'Mesh_Underwear_Bra';
+  const isFleshOrUnderwear = isFleshBody || isAnatomicalCore || isBriefs || isBra;
+  const isLongPants = name === 'Mesh_LongPants';
+  const isDefaultBottom =
+    name === 'Mesh_Bottom' ||
+    name.startsWith('Mesh_Bottom_Default') ||
+    name.startsWith('Rear_pocket_binding');
+
+  if (!isFleshOrUnderwear && !isLongPants && !isDefaultBottom) {
+    return;
+  }
+
+  // Exclude arm/hand/finger vertices on skinned body meshes so arms hanging beside hips stay untouched
+  let armBoneSet: Set<number> | null = null;
+  const skinIndexAttr = geom.attributes.skinIndex as THREE.BufferAttribute | undefined;
+  const skinWeightAttr = geom.attributes.skinWeight as THREE.BufferAttribute | undefined;
+  const skinnedMesh = mesh as THREE.SkinnedMesh;
+  if (
+    isFleshBody &&
+    skinnedMesh.isSkinnedMesh &&
+    skinnedMesh.skeleton &&
+    skinIndexAttr &&
+    skinWeightAttr
+  ) {
+    armBoneSet = new Set<number>();
+    skinnedMesh.skeleton.bones.forEach((b, idx) => {
+      if (/upperarm|lowerarm|hand|thumb|index|middle|ring|pinky/i.test(b.name)) {
+        armBoneSet!.add(idx);
+      }
+    });
+  }
+
+  const count = posAttr.count;
+  const zAxis = 0.010;
+  const smoothMask = new Float32Array(count);
+  let modified = false;
+
+  // Continuous shared leg centerline fitted to studio character thighs (symmetric across x=0)
+  const getThighCenterAbsX = (y: number) =>
+    THREE.MathUtils.lerp(0.090, 0.0785, smoothstep(0.54, 0.78, y));
+  const getThighCenterZ = (y: number) =>
+    THREE.MathUtils.lerp(0.030, 0.035, smoothstep(0.46, 0.70, y)) -
+    0.0075 * smoothstep(0.71, 0.79, y);
+
+  for (let i = 0; i < count; i++) {
+    let x = posAttr.getX(i);
+    let y = posAttr.getY(i);
+    let z = posAttr.getZ(i);
+
+    if (y < 0.44 || y > 1.18) continue;
+
+    let bodyFactor = 1;
+    if (armBoneSet && skinIndexAttr && skinWeightAttr) {
+      let armW = 0;
+      for (let k = 0; k < 4; k++) {
+        if (armBoneSet.has(skinIndexAttr.getComponent(i, k))) {
+          armW += skinWeightAttr.getComponent(i, k);
+        }
+      }
+      bodyFactor = 1 - smoothstep(0.08, 0.55, armW);
+      if (bodyFactor <= 1e-4) continue;
+    }
+    // Extra lateral guard on Mesh_Body above hip level so unskinned/boundary sleeve vertices never shift
+    if (isFleshBody && y > 0.74 && Math.abs(x) > 0.195) continue;
+
+    const origX = x;
+    const origY = y;
+    const origZ = z;
+    const origAbsX = Math.abs(x);
+    const signX = x >= 0 ? 1 : -1;
+
+    // 1. SLIGHT WAIST & LATERAL HIP SLIMMING ON FLESH & UNDERWEAR (prevents poke-through on tight outfits)
+    if (isFleshOrUnderwear && y >= 0.80 && y <= 1.16) {
+      // Waist cinch peaking across y = 0.95..1.05, blending smoothly into underbust/ribs up to y = 1.14
+      const waistBell =
+        smoothstep(0.89, 0.96, y) * (1 - smoothstep(1.045, 1.135, y));
+      const ribBlend =
+        smoothstep(1.05, 1.115, y) * (1 - smoothstep(1.125, 1.165, y));
+      // Lateral upper/mid-hip slimming peaking at waistband (y = 0.90..0.94) & tapering cleanly to 0 at y = 0.81
+      const hipBell =
+        smoothstep(0.805, 0.875, y) * (1 - smoothstep(0.925, 0.995, y));
+
+      const waistCinchX = isBriefs ? 0.082 : 0.068;
+      const hipCinchX = isBriefs ? 0.072 : 0.048;
+      const ribCinchX = isBra || isAnatomicalCore ? 0.042 : 0.0;
+
+      const totalSlimX = Math.min(
+        0.105,
+        (waistCinchX * waistBell + hipCinchX * hipBell + ribCinchX * ribBlend) * bodyFactor
+      );
+      if (totalSlimX > 1e-5) {
+        x *= 1 - totalSlimX;
+      }
+
+      // Subtle Z tuck at waist & anterior lower belly only (never flattens posterior buttocks!)
+      const waistZWeight = waistBell * (1 - 0.55 * smoothstep(-0.02, -0.065, z));
+      const frontPelvisTuck =
+        smoothstep(0.84, 0.92, y) *
+        (1 - smoothstep(0.98, 1.07, y)) *
+        smoothstep(0.02, 0.075, z);
+      const totalSlimZ = (0.042 * waistZWeight + 0.038 * frontPelvisTuck) * bodyFactor;
+      if (totalSlimZ > 1e-5) {
+        z = zAxis + (z - zAxis) * (1 - totalSlimZ);
+      }
+    }
+
+    // 2. FULLER LOWER / BOTTOM BUTTOCKS ("phần mông cho đầy thịt hơn chút ở phần bottom")
+    if (y >= 0.71 && y <= 0.88) {
+      const yBottomGlute =
+        smoothstep(0.712, 0.772, y) * (1 - smoothstep(0.815, 0.872, y));
+      const rearMask = smoothstep(0.018, -0.028, origZ);
+      const gluteW = yBottomGlute * rearMask * bodyFactor;
+
+      if (gluteW > 1e-5) {
+        // Bilateral lower-cheek lobe preserves a natural soft gluteal cleft near x=0 while filling both cheeks
+        const cheekLobe =
+          0.74 +
+          0.26 *
+            smoothstep(0.008, 0.048, origAbsX) *
+            (1 - 0.50 * smoothstep(0.115, 0.160, origAbsX));
+
+        const zAmp = isLongPants
+          ? -0.0145
+          : isDefaultBottom
+            ? -0.0095
+            : -0.0135;
+        z += zAmp * gluteW * cheekLobe;
+
+        // Soft gravity-rounded under-cheek drop at the very bottom of the buttocks
+        const underCheekDropW =
+          smoothstep(0.735, 0.772, y) *
+          (1 - smoothstep(0.798, 0.835, y)) *
+          rearMask *
+          cheekLobe *
+          bodyFactor;
+        const yAmp = isDefaultBottom ? -0.0018 : -0.0036;
+        y += yAmp * underCheekDropW;
+
+        // Subtle lower-outer cheek roundness strictly on the rear lower glutes
+        if (!isDefaultBottom && origAbsX > 0.04) {
+          const outerCheekW =
+            underCheekDropW *
+            smoothstep(0.040, 0.095, origAbsX) *
+            smoothstep(-0.012, -0.045, origZ);
+          x += signX * (isLongPants ? 0.0036 : 0.0028) * outerCheekW;
+        }
+      }
+    }
+
+    // 3. THICKENED UPPER THIGHS ADJOINING BUTTOCKS, TAPERING MONOTONICALLY DOWN TO KNEES
+    if (
+      (isFleshBody || isAnatomicalCore || isLongPants) &&
+      y >= 0.455 &&
+      y <= 0.815 &&
+      origAbsX > 0.003
+    ) {
+      const u = THREE.MathUtils.clamp((y - 0.455) / (0.755 - 0.455), 0, 1);
+      // Strictly monotonic ramp: 0 at knee (y=0.455) -> 1.0 at upper-thigh / glute junction (y=0.755)
+      const upRamp = smoothstep(0.0, 1.0, u) * (0.42 + 0.58 * u);
+      // Hand off cleanly into the lower-buttock sculpt above y=0.74 so they never double-stack
+      const topFade = 1 - smoothstep(0.738, 0.808, y);
+      const thighW = upRamp * topFade * bodyFactor;
+
+      if (thighW > 1e-5) {
+        const cx = signX * getThighCenterAbsX(y);
+        const cz = getThighCenterZ(y);
+        const dx = x - cx;
+        const dz = z - cz;
+        const garmentEase = isLongPants ? 0.015 : 0.0;
+
+        // Posterior hamstring fullness (+17%) blends lushly into the fuller bottom buttocks;
+        // anterior quad (+13%) gives natural upper-thigh curve tapering down to the knee
+        const isPosterior = dz < 0;
+        const zExpand = (isPosterior ? 0.17 : 0.13) + garmentEase;
+        z += dz * zExpand * thighW;
+
+        // Lateral outer thigh (+4.8%) removes the flat upper-thigh indent without creating saddlebags;
+        // medial inner thigh (+14%) fills the inner upper thigh with a strict midline clearance guard
+        const isOuter = signX * dx >= 0;
+        const xExpand = (isOuter ? 0.048 : 0.14) + garmentEase * (isOuter ? 0.85 : 0.65);
+        let nextX = x + dx * xExpand * thighW;
+
+        if (!isOuter) {
+          const minAbsX = isLongPants
+            ? Math.max(0.0022, origAbsX * 0.55)
+            : Math.max(0.0045, origAbsX * 0.60);
+          if (Math.abs(nextX) < minAbsX) {
+            nextX = signX * minAbsX;
+          }
+        }
+        x = nextX;
+      }
+    }
+
+    if (
+      Math.abs(x - origX) > 1e-6 ||
+      Math.abs(y - origY) > 1e-6 ||
+      Math.abs(z - origZ) > 1e-6
+    ) {
+      posAttr.setXYZ(i, x, y, z);
+      modified = true;
+      // Mark glute-to-thigh transition vertices for gentle Taubin smoothing
+      if (y >= 0.47 && y <= 0.86 && !isDefaultBottom) {
+        smoothMask[i] =
+          smoothstep(0.47, 0.54, y) * (1 - smoothstep(0.81, 0.87, y)) * bodyFactor;
+      }
+    }
+  }
+
+  if (!modified) return;
+
+  // Localized volume-preserving Taubin smoothing across the glute-to-thigh join for a seamless organic surface
+  const indexAttr = geom.index;
+  if (indexAttr && (isFleshBody || isAnatomicalCore || isLongPants)) {
+    const smoothVerts: number[] = [];
+    for (let i = 0; i < count; i++) {
+      if (smoothMask[i] > 0.02) smoothVerts.push(i);
+    }
+
+    if (smoothVerts.length > 0) {
+      const inRegion = new Uint8Array(count);
+      for (let k = 0; k < smoothVerts.length; k++) inRegion[smoothVerts[k]] = 1;
+
+      const spatialGroups = new Map<string, number[]>();
+      const vertToCanonical = new Int32Array(count).fill(-1);
+      const canonicalVerts: number[] = [];
+
+      for (let k = 0; k < smoothVerts.length; k++) {
+        const vi = smoothVerts[k];
+        const key = `${Math.round(posAttr.getX(vi) * 2000)}_${Math.round(posAttr.getY(vi) * 2000)}_${Math.round(posAttr.getZ(vi) * 2000)}`;
+        let grp = spatialGroups.get(key);
+        if (!grp) {
+          grp = [vi];
+          spatialGroups.set(key, grp);
+          canonicalVerts.push(vi);
+        } else {
+          grp.push(vi);
+        }
+        vertToCanonical[vi] = grp[0];
+      }
+
+      const neighbors = new Map<number, Set<number>>();
+      for (let t = 0; t < indexAttr.count; t += 3) {
+        const a = indexAttr.getX(t);
+        const b = indexAttr.getX(t + 1);
+        const c = indexAttr.getX(t + 2);
+        if (!inRegion[a] || !inRegion[b] || !inRegion[c]) continue;
+        const ca = vertToCanonical[a];
+        const cb = vertToCanonical[b];
+        const cc = vertToCanonical[c];
+        if (ca < 0 || cb < 0 || cc < 0) continue;
+
+        const addPair = (u: number, v: number) => {
+          if (u === v) return;
+          let su = neighbors.get(u);
+          if (!su) {
+            su = new Set<number>();
+            neighbors.set(u, su);
+          }
+          su.add(v);
+        };
+        addPair(ca, cb);
+        addPair(cb, ca);
+        addPair(cb, cc);
+        addPair(cc, cb);
+        addPair(cc, ca);
+        addPair(ca, cc);
+      }
+
+      const canonicalGroups = new Map<number, number[]>();
+      spatialGroups.forEach((grp) => canonicalGroups.set(grp[0], grp));
+
+      const applyLaplacianStep = (factor: number) => {
+        const nextPos = new Map<number, [number, number, number]>();
+        for (let k = 0; k < canonicalVerts.length; k++) {
+          const cv = canonicalVerts[k];
+          const nb = neighbors.get(cv);
+          if (!nb || nb.size < 3) continue;
+          const w = smoothMask[cv];
+          if (w <= 0.02) continue;
+
+          let ax = 0;
+          let ay = 0;
+          let az = 0;
+          nb.forEach((nv) => {
+            ax += posAttr.getX(nv);
+            ay += posAttr.getY(nv);
+            az += posAttr.getZ(nv);
+          });
+          const invN = 1 / nb.size;
+          const cx = posAttr.getX(cv);
+          const cy = posAttr.getY(cv);
+          const cz = posAttr.getZ(cv);
+          const alpha = factor * w;
+          nextPos.set(cv, [
+            cx + (ax * invN - cx) * alpha,
+            cy + (ay * invN - cy) * alpha,
+            cz + (az * invN - cz) * alpha
+          ]);
+        }
+        nextPos.forEach(([nx, ny, nz], cv) => {
+          const grp = canonicalGroups.get(cv);
+          if (!grp) return;
+          for (let j = 0; j < grp.length; j++) {
+            posAttr.setXYZ(grp[j], nx, ny, nz);
+          }
+        });
+      };
+
+      // 2 gentle Taubin passes (shrink + inflate) preserve volume while polishing glute-thigh seams
+      for (let iter = 0; iter < 2; iter++) {
+        applyLaplacianStep(0.32);
+        applyLaplacianStep(-0.33);
+      }
+    }
+  }
+
+  posAttr.needsUpdate = true;
+  geom.computeVertexNormals();
+  geom.computeBoundingBox();
+  geom.computeBoundingSphere();
+}
+
+

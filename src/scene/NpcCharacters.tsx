@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { soundManager } from '../audio/soundManager';
@@ -12,17 +12,21 @@ import {
   type ResolveChibiPaletteOptions
 } from './ChibiAvatar';
 import {
-  ATRIUM_SHIFT_X,
-  ATRIUM_SHIFT_Z,
   LIVE_NPC_COLLIDERS,
-  resolveObstacleCollision
+  SHOPS_LAYOUT,
+  resolveObstacleCollision,
+  winmartLocalToWorld
 } from './mallLayout';
-import { liveCombatBus } from './combatState';
+import {
+  liveCombatBus,
+  pickRandomGroundPose,
+  computeNpcGroundPose,
+  type NpcGroundPose
+} from './combatState';
 import {
   computeNpcAgileCarDodge,
   liveCarState,
   resolveNpcAgainstCar,
-  spawnDroppedCarKey,
   TUCSON_DIMS
 } from './carState';
 
@@ -43,6 +47,8 @@ type MaleCombatPhase =
   | 'angry_charge'
   | 'stagger_sway'
   | 'floor_pain'
+  | 'kneel_collapse'
+  | 'stagger_fall_still'
   | 'getting_up_calm';
 
 /**
@@ -59,12 +65,12 @@ const MALL_PATROL_SHOPPERS: PatrolShopperArchetype[] = [
     walkSpeed: 0.92,
     pauseSeconds: 1.6,
     waypoints: [
-      [-14.8, -14.8],
-      [-14.8, -5.2],
-      [-14.2, 5.2],
-      [-14.2, 15.0],
-      [-14.8, 5.2],
-      [-14.8, -5.2]
+      [-45.0, -9.2],
+      [-26.0, -9.2],
+      [-10.2, -9.2],
+      [-10.2, 9.2],
+      [-26.0, 9.2],
+      [-45.0, 9.2]
     ],
     startWaypointIndex: 0,
     paletteOpts: {
@@ -80,20 +86,21 @@ const MALL_PATROL_SHOPPERS: PatrolShopperArchetype[] = [
       secondaryBagColor: '#ff85b3'
     }
   },
-  // 2. Atrium Woman (Wavy brown hair, cream/gold horizontal striped belted dress, bright multi-shop bags)
+  // 2. Atrium Woman strolling North-South concourse past Golden Gate BBQ, Fountain & Canifa
   {
     id: 'shopper_striped_dress_lady',
     walkSpeed: 0.92,
     pauseSeconds: 1.6,
     waypoints: [
-      [-9.6, -15.2],
-      [-9.8, -5.4],
-      [-9.5, 5.2],
-      [-9.5, 14.8],
-      [-9.6, 5.2],
-      [-9.8, -5.4]
+      [-8.5, -42.0],
+      [-8.5, -16.0],
+      [-10.5, 0.0],
+      [-8.5, 16.0],
+      [-8.5, 42.0],
+      [-8.5, 16.0],
+      [-10.5, 0.0]
     ],
-    startWaypointIndex: 0,
+    startWaypointIndex: 1,
     paletteOpts: {
       seed: 4102,
       gender: 'female',
@@ -114,16 +121,16 @@ const MALL_PATROL_SHOPPERS: PatrolShopperArchetype[] = [
     walkSpeed: 0.98,
     pauseSeconds: 1.8,
     waypoints: [
-      [13.4, 15.4],
-      [13.4, 6.2],
-      [13.4, -4.8],
-      [13.4, -15.4],
-      [3.6, -15.4],
-      [3.6, -8.8],
-      [13.4, -4.8],
-      [13.4, 6.2]
+      [8.5, 42.0],
+      [8.5, 14.0],
+      [10.8, 0.0],
+      [8.5, -14.0],
+      [8.5, -42.0],
+      [0.0, -42.0],
+      [8.5, -14.0],
+      [8.5, 14.0]
     ],
-    startWaypointIndex: 0,
+    startWaypointIndex: 1,
     paletteOpts: {
       seed: 4205,
       gender: 'female',
@@ -137,19 +144,18 @@ const MALL_PATROL_SHOPPERS: PatrolShopperArchetype[] = [
       propKind: 'bag'
     }
   },
-  // 4. Streetwear Young Woman in Charcoal 'drew' Smiley Tee & SHORT SHORTS ("quần sóc ngắn")
+  // 4. Streetwear Young Woman strolling East Grand Avenue past Escalators & VinFast Showroom
   {
     id: 'shopper_streetwear_drew_smiley',
     walkSpeed: 0.88,
     pauseSeconds: 2.0,
     waypoints: [
-      [8.6, -14.5],
-      [8.6, -3.8],
-      [8.6, 8.4],
-      [-5.4, 8.4],
-      [-6.2, 16.2],
-      [6.2, 16.2],
-      [8.6, 7.2]
+      [12.0, -9.8],
+      [34.0, -9.8],
+      [41.5, -6.5],
+      [41.5, 6.5],
+      [34.0, 9.8],
+      [12.0, 9.8]
     ],
     startWaypointIndex: 1,
     paletteOpts: {
@@ -172,13 +178,10 @@ const MALL_PATROL_SHOPPERS: PatrolShopperArchetype[] = [
     walkSpeed: 0.86,
     pauseSeconds: 2.0,
     waypoints: [
-      [-1.8, 14.2],
-      [-1.8, 7.8],
-      [9.4, 4.4],
-      [9.4, -8.4],
-      [-2.2, -11.4],
-      [-10.8, -6.2],
-      [-10.8, 8.2]
+      [-10.2, 10.2],
+      [10.2, 10.2],
+      [10.2, -10.2],
+      [-10.2, -10.2]
     ],
     startWaypointIndex: 1,
     paletteOpts: {
@@ -193,21 +196,20 @@ const MALL_PATROL_SHOPPERS: PatrolShopperArchetype[] = [
       propKind: 'none'
     }
   },
-  // 6. Young Boy in Red Collared Tee & Blue Denim Shorts
+  // 6. Young Boy strolling North F&B Concourse (Golden Gate BBQ, Lẩu Thái, Kem & Bánh mỳ)
   {
     id: 'shopper_child_boy_red_tee',
     walkSpeed: 0.80,
     pauseSeconds: 2.2,
     waypoints: [
-      [1.2, 16.5],
-      [1.2, 8.8],
-      [11.4, 4.4],
-      [11.4, -8.2],
-      [-0.4, -11.2],
-      [-8.6, -6.0],
-      [-8.6, 8.4]
+      [-38.0, -30.8],
+      [-14.0, -30.8],
+      [14.0, -30.8],
+      [38.0, -30.8],
+      [14.0, -30.8],
+      [-14.0, -30.8]
     ],
-    startWaypointIndex: 0,
+    startWaypointIndex: 1,
     paletteOpts: {
       seed: 4415,
       gender: 'male',
@@ -219,19 +221,18 @@ const MALL_PATROL_SHOPPERS: PatrolShopperArchetype[] = [
       shortsBottom: true
     }
   },
-  // 7. Schoolgirl in White Collar Blouse & Black Pleated Mini Skirt
+  // 7. Schoolgirl strolling South Fashion Concourse (UNIQLO, Canifa, Hair Salon, Vascara)
   {
     id: 'shopper_child_girl_pleated_skirt',
     walkSpeed: 0.80,
     pauseSeconds: 2.2,
     waypoints: [
-      [-2.8, 16.5],
-      [-2.8, 8.8],
-      [6.2, 4.0],
-      [6.2, -8.6],
-      [-4.8, -11.5],
-      [-12.6, -6.2],
-      [-12.6, 8.2]
+      [-42.0, 30.8],
+      [-20.0, 30.8],
+      [-4.0, 30.8],
+      [-4.0, 14.0],
+      [-24.0, 10.8],
+      [-42.0, 10.8]
     ],
     startWaypointIndex: 0,
     paletteOpts: {
@@ -248,22 +249,22 @@ const MALL_PATROL_SHOPPERS: PatrolShopperArchetype[] = [
       balloonColor: '#ff74b8'
     }
   },
-  // 8. Streetwear Male Youth with Eyeglasses in Black Graphic Tee & Shorts (Main Atrium)
+  // 8. Streetwear Male Youth strolling West Entrance Promenade & Tucson Showroom
   {
     id: 'shopper_youth_glasses_mask',
     walkSpeed: 0.94,
     pauseSeconds: 1.7,
     waypoints: [
-      [-5.8, -16.2],
-      [6.2, -16.2],
-      [12.2, -8.8],
-      [12.2, 3.6],
-      [5.8, 16.8],
-      [-5.8, 16.8],
-      [-12.2, 4.2],
-      [-12.2, -9.2]
+      [-47.5, -18.0],
+      [-47.5, -6.5],
+      [-47.5, 6.5],
+      [-47.5, 18.0],
+      [-42.0, 9.5],
+      [-26.0, 9.5],
+      [-26.0, -9.5],
+      [-42.0, -9.5]
     ],
-    startWaypointIndex: 3,
+    startWaypointIndex: 2,
     paletteOpts: {
       seed: 4503,
       gender: 'male',
@@ -277,19 +278,18 @@ const MALL_PATROL_SHOPPERS: PatrolShopperArchetype[] = [
       shortsBottom: true
     }
   },
-  // 9. East Atrium / Vascara Male Shopper (Converted from female -> Male in olive polo & dark backpack)
+  // 9. Vascara (Ô 12) & South Fashion Arcade Male Shopper
   {
     id: 'shopper_vascara_male_backpack',
     walkSpeed: 0.90,
     pauseSeconds: 2.0,
     waypoints: [
-      [16.2, 4.4],
-      [8.6 + ATRIUM_SHIFT_X, 4.8],
-      [8.6 + ATRIUM_SHIFT_X, 11.2],
-      [13.6 + ATRIUM_SHIFT_X, 11.2],
-      [13.6 + ATRIUM_SHIFT_X, 17.2],
-      [8.6 + ATRIUM_SHIFT_X, 14.8],
-      [16.2, 12.2]
+      [-20.5, 30.6],
+      [-20.5, 36.8],
+      [-16.2, 39.2],
+      [-24.2, 39.2],
+      [-24.2, 34.5],
+      [-12.0, 30.6]
     ],
     startWaypointIndex: 0,
     paletteOpts: {
@@ -305,18 +305,18 @@ const MALL_PATROL_SHOPPERS: PatrolShopperArchetype[] = [
       backpackColor: '#353842'
     }
   },
-  // 10. Young Man in Black Polo Shirt browsing Kim Tuấn Minh Jewelry & Atrium
+  // 10. Young Man browsing Ô 7 Đồng hồ & Ô 8 Kim Dung Trang sức & Kim cương
   {
     id: 'shopper_jewelry_male_polo',
     walkSpeed: 0.84,
     pauseSeconds: 2.4,
     waypoints: [
-      [-11.5 - ATRIUM_SHIFT_X, 3.2],
-      [-11.5 - ATRIUM_SHIFT_X, 9.8],
-      [-11.5 - ATRIUM_SHIFT_X, 16.4],
-      [-7.2 - ATRIUM_SHIFT_X, 12.2],
-      [-16.4, 8.6],
-      [-7.2 - ATRIUM_SHIFT_X, 4.8]
+      [20.5, -10.8],
+      [38.5, -10.8],
+      [38.5, -16.5],
+      [42.2, -20.5],
+      [35.2, -20.5],
+      [30.0, -10.8]
     ],
     startWaypointIndex: 0,
     paletteOpts: {
@@ -329,19 +329,19 @@ const MALL_PATROL_SHOPPERS: PatrolShopperArchetype[] = [
       shoeColorOverride: '#1f2229'
     }
   },
-  // 11. Chic Woman in White Blouse & Navy Pleated MINI SKIRT ("váy ngắn") browsing Jewelry & Atrium
+  // 11. Chic Woman browsing Ô 8 Trang sức & North-East Concourse
   {
     id: 'shopper_jewelry_white_tee_lady',
     walkSpeed: 0.85,
     pauseSeconds: 2.4,
     waypoints: [
-      [-7.4 - ATRIUM_SHIFT_X, 6.8],
-      [-11.8 - ATRIUM_SHIFT_X, 13.4],
-      [-11.8 - ATRIUM_SHIFT_X, 5.6],
-      [-16.6, 5.6],
-      [-16.6, 14.2]
+      [29.8, -12.0],
+      [29.8, -30.5],
+      [44.0, -30.5],
+      [44.0, -11.5],
+      [35.5, -11.5]
     ],
-    startWaypointIndex: 3,
+    startWaypointIndex: 0,
     paletteOpts: {
       seed: 4724,
       gender: 'female',
@@ -356,17 +356,18 @@ const MALL_PATROL_SHOPPERS: PatrolShopperArchetype[] = [
       propKind: 'bag'
     }
   },
-  // 12. UNIQLO Fashion Shopper with Eyeglasses, Black Tee & Light Denim SHORT SHORTS ("quần sóc ngắn")
+  // 12. UNIQLO (Ô 9) & Canifa (Ô 10) Fashion Shopper
   {
     id: 'shopper_uniqlo_sage_pants',
     walkSpeed: 0.86,
     pauseSeconds: 2.3,
     waypoints: [
-      [-7.8 - ATRIUM_SHIFT_X, -4.6],
-      [-7.8 - ATRIUM_SHIFT_X, -15.2],
-      [-13.4 - ATRIUM_SHIFT_X, -15.1],
-      [-13.4 - ATRIUM_SHIFT_X, -5.9],
-      [-7.2 - ATRIUM_SHIFT_X, -9.6]
+      [-39.0, 11.2],
+      [-39.0, 18.2],
+      [-35.0, 22.0],
+      [-29.8, 22.0],
+      [-29.8, 11.2],
+      [-20.5, 11.2]
     ],
     startWaypointIndex: 0,
     paletteOpts: {
@@ -382,18 +383,18 @@ const MALL_PATROL_SHOPPERS: PatrolShopperArchetype[] = [
       shortShorts: true
     }
   },
-  // 13. WinMart Male Shopper (Converted from female -> Male in red casual polo & dark chinos with rolling basket)
+  // 13. WinMart (Ô 13, 14) Male Shopper with rolling basket
   {
     id: 'shopper_winmart_male_red_polo',
     walkSpeed: 0.84,
     pauseSeconds: 2.3,
     waypoints: [
-      [-5.6, 15.2 + ATRIUM_SHIFT_Z],
-      [-5.6, 24.5 + ATRIUM_SHIFT_Z],
-      [-5.6, 28.0 + ATRIUM_SHIFT_Z],
-      [-1.4, 28.0 + ATRIUM_SHIFT_Z],
-      [-1.4, 21.2 + ATRIUM_SHIFT_Z],
-      [-5.6, 21.2 + ATRIUM_SHIFT_Z]
+      winmartLocalToWorld(-5.6, 15.2),
+      winmartLocalToWorld(-5.6, 24.5),
+      winmartLocalToWorld(-5.6, 28.0),
+      winmartLocalToWorld(-1.4, 28.0),
+      winmartLocalToWorld(-1.4, 21.2),
+      winmartLocalToWorld(-5.6, 21.2)
     ],
     startWaypointIndex: 0,
     paletteOpts: {
@@ -407,19 +408,19 @@ const MALL_PATROL_SHOPPERS: PatrolShopperArchetype[] = [
       propKind: 'rolling_basket'
     }
   },
-  // 14. WinMart Male Shopper pulling overflowing red rolling basket
+  // 14. WinMart (Ô 13, 14) Male Shopper pulling groceries basket
   {
     id: 'shopper_winmart_male_groceries',
     walkSpeed: 0.86,
     pauseSeconds: 2.2,
     waypoints: [
-      [5.0, 15.2 + ATRIUM_SHIFT_Z],
-      [5.0, 21.2 + ATRIUM_SHIFT_Z],
-      [6.7, 21.2 + ATRIUM_SHIFT_Z],
-      [6.7, 36.0 + ATRIUM_SHIFT_Z],
-      [2.6, 36.0 + ATRIUM_SHIFT_Z],
-      [2.6, 21.2 + ATRIUM_SHIFT_Z],
-      [5.0, 21.2 + ATRIUM_SHIFT_Z]
+      winmartLocalToWorld(5.0, 15.2),
+      winmartLocalToWorld(5.0, 21.2),
+      winmartLocalToWorld(6.7, 21.2),
+      winmartLocalToWorld(6.7, 36.0),
+      winmartLocalToWorld(2.6, 36.0),
+      winmartLocalToWorld(2.6, 21.2),
+      winmartLocalToWorld(5.0, 21.2)
     ],
     startWaypointIndex: 1,
     paletteOpts: {
@@ -435,18 +436,18 @@ const MALL_PATROL_SHOPPERS: PatrolShopperArchetype[] = [
       propKind: 'rolling_basket'
     }
   },
-  // 15. WinMart Deep-Aisle Shopper in cream blouse & SHORT MINI SKIRT ("váy ngắn")
+  // 15. WinMart (Ô 13, 14) Deep-Aisle Female Shopper
   {
     id: 'shopper_winmart_deep_mom',
     walkSpeed: 0.82,
     pauseSeconds: 2.5,
     waypoints: [
-      [-11.4, 16.5 + ATRIUM_SHIFT_Z],
-      [-11.4, 26.5 + ATRIUM_SHIFT_Z],
-      [-11.4, 36.2 + ATRIUM_SHIFT_Z],
-      [-5.6, 36.2 + ATRIUM_SHIFT_Z],
-      [-5.6, 28.0 + ATRIUM_SHIFT_Z],
-      [-11.4, 28.0 + ATRIUM_SHIFT_Z]
+      winmartLocalToWorld(-11.4, 16.5),
+      winmartLocalToWorld(-11.4, 26.5),
+      winmartLocalToWorld(-11.4, 36.2),
+      winmartLocalToWorld(-5.6, 36.2),
+      winmartLocalToWorld(-5.6, 28.0),
+      winmartLocalToWorld(-11.4, 28.0)
     ],
     startWaypointIndex: 1,
     paletteOpts: {
@@ -462,18 +463,18 @@ const MALL_PATROL_SHOPPERS: PatrolShopperArchetype[] = [
       propKind: 'rolling_basket'
     }
   },
-  // 16. WinMart East-Aisle Shopper in sky-blue blouse & SHORT DENIM SHORTS ("quần sóc ngắn")
+  // 16. WinMart (Ô 13, 14) East-Aisle Female Shopper
   {
     id: 'shopper_winmart_east_aisle',
     walkSpeed: 0.88,
     pauseSeconds: 2.1,
     waypoints: [
-      [11.4, 15.4 + ATRIUM_SHIFT_Z],
-      [11.4, 28.0 + ATRIUM_SHIFT_Z],
-      [11.4, 36.2 + ATRIUM_SHIFT_Z],
-      [6.7, 36.2 + ATRIUM_SHIFT_Z],
-      [6.7, 28.0 + ATRIUM_SHIFT_Z],
-      [11.4, 28.0 + ATRIUM_SHIFT_Z]
+      winmartLocalToWorld(11.4, 15.4),
+      winmartLocalToWorld(11.4, 28.0),
+      winmartLocalToWorld(11.4, 36.2),
+      winmartLocalToWorld(6.7, 36.2),
+      winmartLocalToWorld(6.7, 28.0),
+      winmartLocalToWorld(11.4, 28.0)
     ],
     startWaypointIndex: 0,
     paletteOpts: {
@@ -487,6 +488,553 @@ const MALL_PATROL_SHOPPERS: PatrolShopperArchetype[] = [
       shoeColorOverride: '#f2f2f0',
       shortShorts: true,
       propKind: 'rolling_basket'
+    }
+  },
+  // 17. Central Lobby Fountain Ring — Chic Female Shopper (Coral blouse & pleated mini-skirt)
+  {
+    id: 'shopper_lobby_fountain_coral',
+    walkSpeed: 0.94,
+    pauseSeconds: 1.8,
+    waypoints: [
+      [-10.6, -9.2],
+      [10.6, -9.2],
+      [10.6, 9.2],
+      [-10.6, 9.2]
+    ],
+    startWaypointIndex: 0,
+    paletteOpts: {
+      seed: 5101,
+      gender: 'female',
+      hairStyle: 'long_straight',
+      outfitKindOverride: 'skirt_blouse',
+      topColorOverride: '#fb7185',
+      collarColorOverride: '#fff1f2',
+      bottomColorOverride: '#1e293b',
+      shoeColorOverride: '#f8fafc',
+      miniSkirt: true,
+      propKind: 'bag'
+    }
+  },
+  // 18. Central Lobby Fountain Ring — Casual Male Shopper (Mint polo & navy chinos)
+  {
+    id: 'shopper_lobby_fountain_mint_man',
+    walkSpeed: 0.98,
+    pauseSeconds: 1.5,
+    waypoints: [
+      [10.8, 9.4],
+      [-10.8, 9.4],
+      [-10.8, -9.4],
+      [10.8, -9.4]
+    ],
+    startWaypointIndex: 2,
+    paletteOpts: {
+      seed: 5119,
+      gender: 'male',
+      outfitKindOverride: 'male_casual_shirt',
+      topColorOverride: '#5eead4',
+      collarColorOverride: '#ccfbf1',
+      bottomColorOverride: '#1e3a5f',
+      shoeColorOverride: '#ffffff',
+      propKind: 'bag'
+    }
+  },
+  // 19. North Main Hall Promenade (around Sport - Thể thao Pavilion & Restroom Corridor) — Sporty Woman
+  {
+    id: 'shopper_north_sport_hall_woman',
+    walkSpeed: 1.02,
+    pauseSeconds: 1.7,
+    waypoints: [
+      [-9.8, -34.8],
+      [9.8, -34.8],
+      [9.8, -21.5],
+      [-9.8, -21.5]
+    ],
+    startWaypointIndex: 1,
+    paletteOpts: {
+      seed: 5137,
+      gender: 'female',
+      hairStyle: 'high_ponytail',
+      outfitKindOverride: 'skirt_blouse',
+      topColorOverride: '#38bdf8',
+      collarColorOverride: '#f0f9ff',
+      bottomColorOverride: '#f8fafc',
+      shoeColorOverride: '#0ea5e9',
+      shortShorts: true,
+      propKind: 'cup'
+    }
+  },
+  // 20. North Main Hall Outer Loop (East & North of Sport Pavilion) — Athletic Male Visitor
+  {
+    id: 'shopper_north_sport_loop_man',
+    walkSpeed: 0.96,
+    pauseSeconds: 2.0,
+    waypoints: [
+      [10.2, -35.2],
+      [10.2, -52.8],
+      [10.2, -35.2],
+      [10.2, -14.2],
+      [-9.6, -14.2],
+      [-9.6, -34.6]
+    ],
+    startWaypointIndex: 0,
+    paletteOpts: {
+      seed: 5153,
+      gender: 'male',
+      outfitKindOverride: 'male_casual_shirt',
+      topColorOverride: '#f59e0b',
+      collarColorOverride: '#fef3c7',
+      bottomColorOverride: '#334155',
+      shoeColorOverride: '#f1f5f9',
+      propKind: 'bag'
+    }
+  },
+  // 21. South Grand Spine Corridor (Fashion Wing ↔ WinMart) — Pastel Dress Lady
+  {
+    id: 'shopper_south_spine_lavender',
+    walkSpeed: 0.90,
+    pauseSeconds: 1.9,
+    waypoints: [
+      [-10.4, 12.0],
+      [10.4, 12.0],
+      [10.4, 44.0],
+      [-10.4, 44.0]
+    ],
+    startWaypointIndex: 0,
+    paletteOpts: {
+      seed: 5171,
+      gender: 'female',
+      hairStyle: 'wavy_bob',
+      outfitKindOverride: 'skirt_blouse',
+      topColorOverride: '#c4b5fd',
+      collarColorOverride: '#f5f3ff',
+      bottomColorOverride: '#4c1d95',
+      shoeColorOverride: '#ede9fe',
+      miniSkirt: true,
+      propKind: 'bag'
+    }
+  },
+  // 22. South Grand Spine Corridor — Young Male Shopper
+  {
+    id: 'shopper_south_spine_man',
+    walkSpeed: 0.96,
+    pauseSeconds: 1.6,
+    waypoints: [
+      [9.6, 44.5],
+      [9.6, 12.8],
+      [-9.6, 12.8],
+      [-9.6, 44.5]
+    ],
+    startWaypointIndex: 1,
+    paletteOpts: {
+      seed: 5189,
+      gender: 'male',
+      outfitKindOverride: 'male_casual_shirt',
+      topColorOverride: '#e2e8f0',
+      collarColorOverride: '#ffffff',
+      bottomColorOverride: '#475569',
+      shoeColorOverride: '#1e293b',
+      propKind: 'cup'
+    }
+  },
+  // 23. West Fashion Concourse (UNIQLO / Canifa / JR Beauty / Giày Túi Mũ) — Stylish Female Shopper
+  {
+    id: 'shopper_west_fashion_corridor',
+    walkSpeed: 0.91,
+    pauseSeconds: 2.2,
+    waypoints: [
+      [-50.5, 31.2],
+      [-15.5, 31.2],
+      [-15.5, 11.4],
+      [-50.5, 11.4]
+    ],
+    startWaypointIndex: 0,
+    paletteOpts: {
+      seed: 5207,
+      gender: 'female',
+      hairStyle: 'shoulder_layered',
+      outfitKindOverride: 'skirt_blouse',
+      topColorOverride: '#fde047',
+      collarColorOverride: '#fefce8',
+      bottomColorOverride: '#334155',
+      shoeColorOverride: '#ffffff',
+      miniSkirt: true,
+      propKind: 'bag'
+    }
+  },
+  // 24. West Food & Cafe Promenade (BBQ / Highlands / Kem & Bánh mỳ) — Male Stroller
+  {
+    id: 'shopper_west_food_promenade',
+    walkSpeed: 0.93,
+    pauseSeconds: 1.8,
+    waypoints: [
+      [-50.5, -31.6],
+      [-21.5, -31.6],
+      [-21.5, -9.8],
+      [-50.5, -9.8]
+    ],
+    startWaypointIndex: 2,
+    paletteOpts: {
+      seed: 5223,
+      gender: 'male',
+      outfitKindOverride: 'male_casual_shirt',
+      topColorOverride: '#86efac',
+      collarColorOverride: '#dcfce7',
+      bottomColorOverride: '#1e293b',
+      shoeColorOverride: '#f8fafc',
+      propKind: 'bag'
+    }
+  },
+  // 25. East Food & Jewelry Promenade (Lẩu Thái / Pizza / Đồng hồ / Kim Dung) — Elegant Female Shopper
+  {
+    id: 'shopper_east_luxury_promenade',
+    walkSpeed: 0.89,
+    pauseSeconds: 2.1,
+    waypoints: [
+      [15.8, -31.6],
+      [51.0, -31.6],
+      [51.0, -9.8],
+      [15.8, -9.8]
+    ],
+    startWaypointIndex: 0,
+    paletteOpts: {
+      seed: 5241,
+      gender: 'female',
+      hairStyle: 'low_bun',
+      outfitKindOverride: 'skirt_blouse',
+      topColorOverride: '#f9a8d4',
+      collarColorOverride: '#fdf2f8',
+      bottomColorOverride: '#3b0764',
+      shoeColorOverride: '#fce7f3',
+      miniSkirt: true,
+      propKind: 'bag'
+    }
+  },
+  // 26. East Grand Boulevard (Escalator ↔ VinFast Showroom) — Male Visitor
+  {
+    id: 'shopper_east_boulevard_man',
+    walkSpeed: 0.97,
+    pauseSeconds: 1.7,
+    waypoints: [
+      [34.5, -9.2],
+      [52.0, -9.2],
+      [52.0, 9.2],
+      [34.5, 9.2]
+    ],
+    startWaypointIndex: 1,
+    paletteOpts: {
+      seed: 5261,
+      gender: 'male',
+      outfitKindOverride: 'male_casual_shirt',
+      topColorOverride: '#93c5fd',
+      collarColorOverride: '#eff6ff',
+      bottomColorOverride: '#27272a',
+      shoeColorOverride: '#e2e8f0',
+      propKind: 'cup'
+    }
+  },
+  // 27. WinMart Supermarket — Center Grocery Aisle Female Shopper
+  {
+    id: 'shopper_winmart_center_grocery',
+    walkSpeed: 0.86,
+    pauseSeconds: 2.3,
+    waypoints: [
+      winmartLocalToWorld(-1.4, 15.8),
+      winmartLocalToWorld(-1.4, 28.0),
+      winmartLocalToWorld(2.6, 28.0),
+      winmartLocalToWorld(2.6, 15.8)
+    ],
+    startWaypointIndex: 0,
+    paletteOpts: {
+      seed: 5279,
+      gender: 'female',
+      hairStyle: 'high_ponytail',
+      outfitKindOverride: 'skirt_blouse',
+      topColorOverride: '#fed7aa',
+      collarColorOverride: '#fff7ed',
+      bottomColorOverride: '#334155',
+      shoeColorOverride: '#ffffff',
+      shortShorts: true,
+      propKind: 'rolling_basket'
+    }
+  },
+  // 28. WinMart Supermarket — Deep Chiller & Produce Aisle Male Shopper
+  {
+    id: 'shopper_winmart_produce_man',
+    walkSpeed: 0.84,
+    pauseSeconds: 2.4,
+    waypoints: [
+      winmartLocalToWorld(-11.4, 36.2),
+      winmartLocalToWorld(-1.4, 36.2),
+      winmartLocalToWorld(6.7, 36.2),
+      winmartLocalToWorld(6.7, 28.0),
+      winmartLocalToWorld(-1.4, 28.0)
+    ],
+    startWaypointIndex: 1,
+    paletteOpts: {
+      seed: 5297,
+      gender: 'male',
+      outfitKindOverride: 'male_casual_shirt',
+      topColorOverride: '#a7f3d0',
+      collarColorOverride: '#ecfdf5',
+      bottomColorOverride: '#1f2937',
+      shoeColorOverride: '#f1f5f9',
+      propKind: 'rolling_basket'
+    }
+  },
+  // 29. WinMart Supermarket — Front Concourse & Checkout Promenade Shopper
+  {
+    id: 'shopper_winmart_front_concourse',
+    walkSpeed: 0.88,
+    pauseSeconds: 2.0,
+    waypoints: [
+      winmartLocalToWorld(-10.2, 15.5),
+      winmartLocalToWorld(-5.6, 15.5),
+      winmartLocalToWorld(5.0, 15.5),
+      winmartLocalToWorld(10.5, 15.5),
+      winmartLocalToWorld(10.5, 21.2),
+      winmartLocalToWorld(-5.6, 21.2)
+    ],
+    startWaypointIndex: 2,
+    paletteOpts: {
+      seed: 5311,
+      gender: 'female',
+      hairStyle: 'long_straight',
+      outfitKindOverride: 'skirt_blouse',
+      topColorOverride: '#e9d5ff',
+      collarColorOverride: '#faf5ff',
+      bottomColorOverride: '#1e293b',
+      shoeColorOverride: '#f8fafc',
+      miniSkirt: true,
+      propKind: 'rolling_basket'
+    }
+  },
+  // 30. WinMart Supermarket — East Beverages & Snacks Aisle Shopper
+  {
+    id: 'shopper_winmart_beverages_man',
+    walkSpeed: 0.87,
+    pauseSeconds: 2.2,
+    waypoints: [
+      winmartLocalToWorld(6.7, 15.8),
+      winmartLocalToWorld(6.7, 28.0),
+      winmartLocalToWorld(11.4, 28.0),
+      winmartLocalToWorld(11.4, 15.8)
+    ],
+    startWaypointIndex: 0,
+    paletteOpts: {
+      seed: 5333,
+      gender: 'male',
+      outfitKindOverride: 'male_casual_shirt',
+      topColorOverride: '#fca5a5',
+      collarColorOverride: '#fef2f2',
+      bottomColorOverride: '#334155',
+      shoeColorOverride: '#ffffff',
+      wearMask: true,
+      maskColor: '#ffffff',
+      propKind: 'rolling_basket'
+    }
+  },
+  // 31. Elderly Gentleman with Silver Hair, Glasses & Walking Cane (North-East Main Concourse near Sport)
+  {
+    id: 'shopper_elderly_grandpa_concourse',
+    walkSpeed: 0.48,
+    pauseSeconds: 3.4,
+    waypoints: [
+      [11.2, -16.2],
+      [11.2, -4.5],
+      [11.2, 6.2],
+      [18.0, 6.2],
+      [18.0, -9.8]
+    ],
+    startWaypointIndex: 0,
+    paletteOpts: {
+      seed: 6101,
+      gender: 'male',
+      isElderly: true,
+      outfitKindOverride: 'male_casual_shirt',
+      topColorOverride: '#ede4d3',
+      collarColorOverride: '#faf6ee',
+      bottomColorOverride: '#4b5563',
+      shoeColorOverride: '#3b2f2a',
+      wearGlasses: true,
+      propKind: 'cane'
+    }
+  },
+  // 32. Elderly Grandmother with Silver Bun & Walking Cane (Central Atrium & Bakery Promenade)
+  {
+    id: 'shopper_elderly_grandma_atrium',
+    walkSpeed: 0.46,
+    pauseSeconds: 3.6,
+    waypoints: [
+      [-11.2, -11.5],
+      [-11.2, 4.2],
+      [-4.2, 9.2],
+      [6.5, 9.2],
+      [6.5, -11.2]
+    ],
+    startWaypointIndex: 1,
+    paletteOpts: {
+      seed: 6107,
+      gender: 'female',
+      isElderly: true,
+      hairStyle: 'low_bun',
+      outfitKindOverride: 'wrap_dress',
+      topColorOverride: '#cbb6e2',
+      ribbonColorOverride: '#8b6bb5',
+      bottomColorOverride: '#b8a0d4',
+      shoeColorOverride: '#4b3b36',
+      wearGlasses: true,
+      propKind: 'cane'
+    }
+  },
+  // 33. Pregnant Woman in Pastel Mint Maternity Dress (South-West Mall Concourse)
+  {
+    id: 'shopper_pregnant_mom_mint',
+    walkSpeed: 0.58,
+    pauseSeconds: 2.8,
+    waypoints: [
+      [-11.4, -4.5],
+      [-11.4, 11.8],
+      [-2.5, 11.8],
+      [11.4, 11.8],
+      [11.4, 2.5]
+    ],
+    startWaypointIndex: 0,
+    paletteOpts: {
+      seed: 6113,
+      gender: 'female',
+      isPregnant: true,
+      hairStyle: 'shoulder_layered',
+      outfitKindOverride: 'wrap_dress',
+      topColorOverride: '#b8ebd8',
+      ribbonColorOverride: '#5cb89a',
+      bottomColorOverride: '#b8ebd8',
+      shoeColorOverride: '#f8fafc',
+      propKind: 'bag'
+    }
+  },
+  // 34. Pregnant Woman in Soft Peach Maternity Dress (North Atrium near Sport Pavilion)
+  {
+    id: 'shopper_pregnant_mom_peach',
+    walkSpeed: 0.56,
+    pauseSeconds: 2.9,
+    waypoints: [
+      [-9.8, -15.4],
+      [-9.8, -26.5],
+      [9.8, -26.5],
+      [9.8, -15.4]
+    ],
+    startWaypointIndex: 1,
+    paletteOpts: {
+      seed: 6119,
+      gender: 'female',
+      isPregnant: true,
+      hairStyle: 'half_up',
+      outfitKindOverride: 'wrap_dress',
+      topColorOverride: '#ffd3c4',
+      ribbonColorOverride: '#e88b74',
+      bottomColorOverride: '#ffd3c4',
+      shoeColorOverride: '#fef3c7',
+      propKind: 'none'
+    }
+  },
+  // 35. Wheelchair Shopper #1 — Strictly South Concourse & WinMart/Entrance Promenade (Z >= +10.2)
+  // Guaranteed >= 25.4m away from Wheelchair Shopper #2 at all times!
+  {
+    id: 'shopper_wheelchair_man_boulevard',
+    walkSpeed: 0.72,
+    pauseSeconds: 2.6,
+    waypoints: [
+      [11.8, 10.2],
+      [11.8, 22.8],
+      [1.8, 22.8],
+      [-10.4, 21.8],
+      [-10.4, 10.6],
+      [2.0, 10.2]
+    ],
+    startWaypointIndex: 1,
+    paletteOpts: {
+      seed: 6125,
+      gender: 'male',
+      isWheelchair: true,
+      outfitKindOverride: 'male_casual_shirt',
+      topColorOverride: '#3b82f6',
+      collarColorOverride: '#60a5fa',
+      bottomColorOverride: '#1e293b',
+      shoeColorOverride: '#f8fafc',
+      propKind: 'none'
+    }
+  },
+  // 36. Wheelchair Shopper #2 — Strictly North Sport & Escalator Gallery (Z <= -15.2)
+  // Guaranteed >= 25.4m away from Wheelchair Shopper #1 at all times!
+  {
+    id: 'shopper_wheelchair_woman_north',
+    walkSpeed: 0.68,
+    pauseSeconds: 2.8,
+    waypoints: [
+      [-10.2, -15.2],
+      [-10.2, -25.8],
+      [10.2, -25.8],
+      [10.2, -15.2]
+    ],
+    startWaypointIndex: 2,
+    paletteOpts: {
+      seed: 6131,
+      gender: 'female',
+      isWheelchair: true,
+      hairStyle: 'side_lob',
+      outfitKindOverride: 'wide_trousers',
+      topColorOverride: '#fef08a',
+      collarColorOverride: '#fef9c3',
+      bottomColorOverride: '#334155',
+      shoeColorOverride: '#f1f5f9',
+      propKind: 'none'
+    }
+  },
+  // 37. Cheerful Young Boy with Sunny Yellow Balloon near Sport Pavilion
+  {
+    id: 'shopper_kid_boy_sport',
+    walkSpeed: 0.94,
+    pauseSeconds: 2.0,
+    waypoints: [
+      [-8.8, -13.6],
+      [8.8, -13.6],
+      [8.8, -24.5],
+      [-8.8, -24.5]
+    ],
+    startWaypointIndex: 0,
+    paletteOpts: {
+      seed: 6137,
+      gender: 'male',
+      isChild: true,
+      topColorOverride: '#34d399',
+      bottomColorOverride: '#1d4ed8',
+      shoeColorOverride: '#ffffff',
+      propKind: 'balloon',
+      balloonColor: '#facc15'
+    }
+  },
+  // 38. Cheerful Young Girl with Pink Balloon near Bakery & Gelato Shop
+  {
+    id: 'shopper_kid_girl_bakery',
+    walkSpeed: 0.90,
+    pauseSeconds: 2.2,
+    waypoints: [
+      [-11.8, -13.5],
+      [-11.8, -24.0],
+      [-11.8, -8.5],
+      [-21.5, -10.8]
+    ],
+    startWaypointIndex: 0,
+    paletteOpts: {
+      seed: 6143,
+      gender: 'female',
+      isChild: true,
+      hairStyle: 'twin_buns',
+      topColorOverride: '#fbcfe8',
+      bottomColorOverride: '#f472b6',
+      shoeColorOverride: '#ffffff',
+      propKind: 'balloon',
+      balloonColor: '#fb7185'
     }
   }
 ];
@@ -516,10 +1064,25 @@ function normalizeAngle(rad: number): number {
   return a;
 }
 
-function applyDistantNpcVisualSoftening(root: THREE.Object3D, isDistant: boolean) {
+/**
+ * Progressive 3-tier distance layer controller for hallway & atrium NPCs:
+ * - Tier 0 (<= 14m): Full detail — core body + fine handheld props/accessories + shadows + crisp opacity
+ * - Tier 1 (14m–25m): Mid core layer — hides `npc-fine-detail-layer` props/accessories & shadows, gentle fade
+ * - Tier 2 (> 26m): Far culled — hidden completely to save WebGL draw calls & GPU fill rate
+ */
+function applyNpcDistanceLayer(root: THREE.Object3D, tier: 0 | 1 | 2) {
+  const showRoot = tier < 2;
+  if (root.visible !== showRoot) root.visible = showRoot;
+  if (!showRoot) return;
+
+  const isMid = tier === 1;
   root.traverse((obj) => {
+    if (obj.name === 'npc-fine-detail-layer') {
+      obj.visible = !isMid;
+      return;
+    }
     if (!(obj instanceof THREE.Mesh)) return;
-    obj.castShadow = !isDistant;
+    obj.castShadow = !isMid;
     const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
     for (const mat of mats) {
       if (!mat) continue;
@@ -528,9 +1091,9 @@ function applyDistantNpcVisualSoftening(root: THREE.Object3D, isDistant: boolean
           mat.userData.__origOpacity = mat.opacity;
           mat.userData.__origTransparent = mat.transparent;
         }
-        if (isDistant) {
+        if (isMid) {
           mat.transparent = true;
-          mat.opacity = Math.min(mat.userData.__origOpacity as number, 0.56);
+          mat.opacity = Math.min(mat.userData.__origOpacity as number, 0.72);
         } else {
           mat.opacity = mat.userData.__origOpacity as number;
           mat.transparent = mat.userData.__origTransparent as boolean;
@@ -572,10 +1135,13 @@ function PatrollingShopperInstance({
     [config]
   );
 
-  const isCombatMale = palette.gender === 'male' && !palette.isChild;
+  const isProtectedNpc = Boolean(
+    palette.isChild || palette.isElderly || palette.isPregnant || palette.isWheelchair
+  );
+  const isCombatMale = palette.gender === 'male' && !isProtectedNpc;
   const exprTextures = useChibiExpressionTextures(palette);
 
-  const bodyRadius = palette.isChild ? 0.22 : 0.29;
+  const bodyRadius = palette.isWheelchair ? 0.38 : palette.isChild ? 0.22 : 0.29;
   const startIdx = (config.startWaypointIndex ?? 0) % config.waypoints.length;
   const nextIdx = (startIdx + 1) % config.waypoints.length;
   const initPos = config.waypoints[startIdx];
@@ -599,9 +1165,9 @@ function PatrollingShopperInstance({
     appliedExpr: 'neutral' as ChibiExpression,
     nextBlinkAt: 1.8 + index * 0.65,
     blinkUntil: -1,
-    // Distance LOD state
+    // Progressive 3-tier Distance LOD state (0 = near full, 1 = mid core layer, 2 = far culled)
     frameTick: index,
-    isDistantLod: false,
+    lodTier: 0 as 0 | 1 | 2,
     // Male combat state machine
     combatPhase: 'patrol' as MaleCombatPhase,
     combatPhaseStartedAt: -10,
@@ -609,7 +1175,8 @@ function PatrollingShopperInstance({
     combatCooldownUntil: -1,
     hitCount: 0,
     staggerDir: 1 as -1 | 1,
-    staggerReaction: 'head' as 'head' | 'stomach',
+    staggerReaction: 'head' as 'head' | 'stomach' | 'cheek' | 'knee_gut',
+    groundPose: 'curl_up' as NpcGroundPose,
     lastSwingSoundAt: -10,
     fallSoundPlayed: false,
     // Car interaction & crowd panic fleeing state
@@ -623,7 +1190,34 @@ function PatrollingShopperInstance({
   });
 
   useEffect(() => {
+    // When a pooled walking shopper rig migrates from a distant visited area to a newly
+    // approached patrol route, cleanly re-anchor simulation state & transform!
     const s = simRef.current;
+    s.x = initPos[0];
+    s.z = initPos[1];
+    s.rotY = initRotY;
+    s.waypointIdx = nextIdx;
+    s.pauseUntil = -1;
+    s.knockVelX = 0;
+    s.knockVelZ = 0;
+    s.scoldUntil = -1;
+    s.appliedExpr = 'neutral';
+    s.combatPhase = 'patrol';
+    s.hitCount = 0;
+    s.carKnockdownUntil = -1;
+    s.panicUntil = -1;
+    s.lodTier = 0;
+
+    if (groupRef.current) {
+      groupRef.current.position.set(initPos[0], 0, initPos[1]);
+      groupRef.current.rotation.set(0, initRotY, 0);
+      applyNpcDistanceLayer(groupRef.current, 0);
+    }
+    if (rigRefs.current.faceMat) {
+      rigRefs.current.faceMat.map = exprTextures.neutral;
+      rigRefs.current.faceMat.needsUpdate = true;
+    }
+
     LIVE_NPC_COLLIDERS.set(config.id, {
       x: s.x,
       z: s.z,
@@ -637,7 +1231,7 @@ function PatrollingShopperInstance({
         useGameStore.getState().setActiveAngryNpcId(null);
       }
     };
-  }, [config.id, bodyRadius]);
+  }, [config.id, bodyRadius, initPos, initRotY, nextIdx, exprTextures]);
 
   useFrame((state, rawDelta) => {
     const grp = groupRef.current;
@@ -658,28 +1252,45 @@ function PatrollingShopperInstance({
     const toPlayerZ = pz - sim.z;
     const distToPlayer = Math.hypot(toPlayerX, toPlayerZ);
 
-    // Distance LOD: soften & throttle far-away NPCs (unless actively fighting or near driving car)
+    // Progressive 3-tier Distance LOD for hallway/atrium NPCs:
+    // Tier 0 (<= 14m): Full detail + fine accessories/props + shadows + expressions
+    // Tier 1 (14m–25.5m): Core silhouette only (hides fine props/accessories & shadows), 1/3 tick cadence
+    // Tier 2 (> 26.5m): Hidden completely to save GPU draw calls & CPU updates
     const inCombat = isCombatMale && sim.combatPhase !== 'patrol';
     const carDist = Math.hypot(liveCarState.x - sim.x, liveCarState.z - sim.z);
     const nearActiveCar =
-      carDist < 10.5 &&
+      carDist < 15.0 &&
       (Math.abs(liveCarState.speed) > 0.1 ||
         liveCarState.hornActive ||
         t < sim.carKnockdownUntil ||
         t < sim.panicUntil ||
-        t - liveCarState.lastCrowdPanicAt < 3.6);
-    const shouldBeDistant = !inCombat && !nearActiveCar && distToPlayer > (sim.isDistantLod ? 10.8 : 12.2);
-    if (shouldBeDistant !== sim.isDistantLod) {
-      sim.isDistantLod = shouldBeDistant;
-      applyDistantNpcVisualSoftening(grp, shouldBeDistant);
+        t - liveCarState.lastCrowdPanicAt < 4.0);
+
+    let targetTier: 0 | 1 | 2 = 0;
+    if (!inCombat && !nearActiveCar) {
+      const farThreshold = sim.lodTier === 2 ? 25.0 : 27.0;
+      const midThreshold = sim.lodTier >= 1 ? 13.0 : 14.5;
+      if (distToPlayer > farThreshold) {
+        targetTier = 2;
+      } else if (distToPlayer > midThreshold) {
+        targetTier = 1;
+      }
     }
 
-    // Distant NPCs update at 1/3 frame cadence & move slower to reduce CPU/GPU cost
-    if (sim.isDistantLod && sim.frameTick % 3 !== index % 3) {
+    if (targetTier !== sim.lodTier) {
+      sim.lodTier = targetTier;
+      applyNpcDistanceLayer(grp, targetTier);
+    }
+
+    // Far culled NPCs skip rendering & animate only occasionally to preserve route flow
+    if (sim.lodTier === 2) {
+      if (sim.frameTick % 8 !== index % 8) return;
+    } else if (sim.lodTier === 1 && sim.frameTick % 3 !== index % 3) {
+      // Mid-layer NPCs update at 1/3 frame cadence to cut CPU/GPU cost
       return;
     }
 
-    const dt = Math.min(rawDelta * (sim.isDistantLod ? 2.4 : 1.0), 0.085);
+    const dt = Math.min(rawDelta * (sim.lodTier === 2 ? 6.0 : sim.lodTier === 1 ? 2.4 : 1.0), 0.12);
     const nowMs = performance.now();
 
     const prevX = sim.x;
@@ -710,24 +1321,26 @@ function PatrollingShopperInstance({
     // 0. HYUNDAI TUCSON GUARANTEED AGILE DODGING & PANIC SCATTER
     //    ("Xe không thể đâm, cán lên người vì người NPC sẽ luôn né được")
     // =========================================================================
-    const isCarSeated = useGameStore.getState().carBoardingState !== 'outside';
+    const storeState = useGameStore.getState();
+    const isDrivingAnyVehicle = storeState.carBoardingState !== 'outside' || storeState.isRidingScooter;
+    if (isDrivingAnyVehicle) {
+      sim.scoldUntil = -1;
+      LIVE_NPC_COLLIDERS.delete(config.id);
+      if (isCombatMale && sim.combatPhase !== 'patrol') {
+        sim.combatPhase = 'patrol';
+        if (liveCombatBus.activeNpcId === config.id) {
+          liveCombatBus.activeNpcId = null;
+          storeState.setActiveAngryNpcId(null);
+        }
+      }
+      return;
+    }
+    const isCarSeated = storeState.carBoardingState !== 'outside';
     const carSpeed = liveCarState.speed;
     const absCarSpeed = Math.abs(carSpeed);
     const isCarKnockdown = false;
     let isCarDodging = false;
     let isPanicking = false;
-
-    // While player is seated in car, clear any leftover walking scold/combat state (NPCs NEVER talk to or punch the car!)
-    if (isCarSeated) {
-      sim.scoldUntil = -1;
-      if (isCombatMale && sim.combatPhase !== 'patrol') {
-        sim.combatPhase = 'patrol';
-        if (liveCombatBus.activeNpcId === config.id) {
-          liveCombatBus.activeNpcId = null;
-          useGameStore.getState().setActiveAngryNpcId(null);
-        }
-      }
-    }
 
     // A) Proactive agile side-leap evasion whenever the Tucson approaches or comes near
     const dodge = computeNpcAgileCarDodge(
@@ -740,37 +1353,49 @@ function PatrollingShopperInstance({
     );
     if (dodge.dodging) {
       isCarDodging = true;
+      isPanicking = true;
       sim.carDodgeSide = dodge.side > 0 ? 1 : dodge.side < 0 ? -1 : 0;
       sim.x = dodge.x;
       sim.z = dodge.z;
       sim.rotY += normalizeAngle(dodge.yaw - sim.rotY) * Math.min(1, dt * 14.0);
-      if (absCarSpeed > 0.45 && t - sim.lastScreamAt > 2.4 && carDist < 7.5) {
+      if (absCarSpeed > 0.25) {
+        sim.panicUntil = Math.max(sim.panicUntil, t + 2.6 + (index % 3) * 0.45);
+      }
+      if (absCarSpeed > 0.30 && t - sim.lastScreamAt > 2.2 && carDist < 10.5) {
         sim.lastScreamAt = t;
-        soundManager.playCrowdPanicScream(palette.gender === 'male', index + Math.floor(t * 2));
+        soundManager.playCrowdPanicScream(palette.gender === 'male', index + Math.floor(t * 2), palette.isChild);
       }
     } else {
-      // B) Crowd panic scatter & screaming when car speeds, honks, enters shops, or smashes fixtures!
+      // B) Crowd panic scatter & screaming when car approaches, speeds, honks, enters shops, or smashes fixtures!
       const carInsideShop = Math.abs(liveCarState.x) > 9.9 || liveCarState.z > 19.9;
-      const recentCrashPanic = t - liveCarState.lastCrowdPanicAt < 3.6;
+      const recentCrashPanic = t - liveCarState.lastCrowdPanicAt < 4.0;
       const hornBlaring = liveCarState.hornActive || nowMs < liveCarState.hornUntilMs;
+      const carFwdX = Math.sin(liveCarState.yaw) * Math.sign(carSpeed || 1);
+      const carFwdZ = Math.cos(liveCarState.yaw) * Math.sign(carSpeed || 1);
+      const toNpcX = sim.x - liveCarState.x;
+      const toNpcZ = sim.z - liveCarState.z;
+      const aheadProj = toNpcX * carFwdX + toNpcZ * carFwdZ;
+      const inApproachCone = absCarSpeed > 0.22 && aheadProj > -1.5 && aheadProj < 14.0 && carDist < 13.5;
+
       const panicTrigger =
-        carDist < 9.5 &&
-        (absCarSpeed > 0.55 || hornBlaring || recentCrashPanic || (carInsideShop && absCarSpeed > 0.15));
+        inApproachCone ||
+        (carDist < 10.8 &&
+          (absCarSpeed > 0.30 || hornBlaring || recentCrashPanic || (carInsideShop && absCarSpeed > 0.14)));
 
       if (panicTrigger) {
         if (t >= sim.panicUntil) {
-          sim.panicAngleOffset = (((index * 73 + Math.floor(t * 7)) % 100) / 100 - 0.5) * 1.45;
+          sim.panicAngleOffset = (((index * 73 + Math.floor(t * 7)) % 100) / 100 - 0.5) * 1.65;
         }
-        sim.panicUntil = Math.max(sim.panicUntil, t + 2.8 + (index % 3) * 0.55);
+        sim.panicUntil = Math.max(sim.panicUntil, t + 3.0 + (index % 3) * 0.55);
       }
 
-      if (t < sim.panicUntil && carDist < 12.5) {
+      if (t < sim.panicUntil && carDist < 15.5) {
         isPanicking = true;
         isCarDodging = true;
 
-        if (t - sim.lastScreamAt > 2.6 + (index % 4) * 0.55 && carDist < 10.2) {
+        if (t - sim.lastScreamAt > 2.4 + (index % 4) * 0.55 && carDist < 12.0) {
           sim.lastScreamAt = t;
-          soundManager.playCrowdPanicScream(palette.gender === 'male', index + Math.floor(t * 2));
+          soundManager.playCrowdPanicScream(palette.gender === 'male', index + Math.floor(t * 2), palette.isChild);
         }
 
         const awayX = sim.x - liveCarState.x;
@@ -778,7 +1403,7 @@ function PatrollingShopperInstance({
         const baseAngle = Math.atan2(awayX, awayZ) + sim.panicAngleOffset;
         const escX = Math.sin(baseAngle);
         const escZ = Math.cos(baseAngle);
-        const panicSpeed = 3.15 + (index % 3) * 0.28;
+        const panicSpeed = 3.75 + (index % 3) * 0.34;
         const [fleeX, fleeZ] = resolveObstacleCollision(
           sim.x + escX * panicSpeed * dt,
           sim.z + escZ * panicSpeed * dt,
@@ -786,8 +1411,8 @@ function PatrollingShopperInstance({
         );
         sim.x = fleeX;
         sim.z = fleeZ;
-        sim.rotY += normalizeAngle(baseAngle - sim.rotY) * Math.min(1, dt * 11.5);
-      } else if (carDist > 6.2) {
+        sim.rotY += normalizeAngle(baseAngle - sim.rotY) * Math.min(1, dt * 12.5);
+      } else if (carDist > 7.5) {
         sim.carDodgeSide = 0;
       }
     }
@@ -838,7 +1463,7 @@ function PatrollingShopperInstance({
         nowMs - liveCombatBus.attackStartedAtMs >= 135 &&
         nowMs - liveCombatBus.attackStartedAtMs <= 460 &&
         (liveCombatBus.attackTargetNpcId === config.id || liveCombatBus.activeNpcId === config.id) &&
-        distToPlayer < 2.85
+        distToPlayer < 1.45
       ) {
         liveCombatBus.consumedImpactSeq = liveCombatBus.attackSeq;
         const move = liveCombatBus.attackMove;
@@ -847,46 +1472,74 @@ function PatrollingShopperInstance({
 
         const awayX = -dirToPlayerX;
         const awayZ = -dirToPlayerZ;
-        // Require 3 hits ("Đấm" or "Đá") to knock the angry male NPC down onto the floor!
-        // Hit 1 & Hit 2 make him reel backward staggering and clutching his head ("ôm đầu") or stomach ("ôm bụng").
-        const isFloorKnockdown = sim.hitCount >= 3;
+        // Require 3 hits (or 2 hits if a heavy knee strike lands) to knock the angry male NPC down!
+        const isFloorKnockdown = sim.hitCount >= 3 || (move === 'knee' && sim.hitCount >= 2);
 
         if (move === 'kick') {
           soundManager.playKickHit();
+        } else if (move === 'slap') {
+          soundManager.playSlapHit();
+        } else if (move === 'knee') {
+          soundManager.playKneeStrike();
+        } else if (move === 'shove') {
+          soundManager.playShoveImpact();
         } else {
           soundManager.playPunchHit();
         }
 
         if (isFloorKnockdown) {
-          // Only drop the Hyundai Tucson car key when the NPC is knocked down! ("phải đánh ngã mới văng chìa khóa")
-          if (!liveCarState.keyDropped && !liveCarState.keyCollected && !useGameStore.getState().hasCarKey) {
-            spawnDroppedCarKey(sim.x, sim.z, awayX, awayZ);
-            soundManager.playKeyDrop();
-            const gs = useGameStore.getState();
-            gs.setCarKeyDropped(true);
-            gs.setNearbyDroppedCarKey(true);
-            gs.setToast("Chìa khóa xe Hyundai Tucson đã văng ra sàn! Bấm 'Nhặt' để lấy chìa.");
-          }
-
-          // 3rd hit: sent flying back and crashing onto floor, clutching face & curling up in pain!
-          sim.knockVelX = awayX * (move === 'kick' ? 5.0 : 4.4);
-          sim.knockVelZ = awayZ * (move === 'kick' ? 5.0 : 4.4);
-          sim.combatPhase = 'floor_pain';
-          sim.combatPhaseStartedAt = t;
-          sim.combatPhaseEndsAt = t + 4.4;
+          // Car key is exclusively held by the Hyundai Tucson showroom security/sales guard!
           sim.hitCount = 0;
-          window.setTimeout(() => soundManager.playFloorFall(), 150);
-          soundManager.playMalePainCry(index + 3, true);
+          sim.fallSoundPlayed = false;
+          sim.groundPose = pickRandomGroundPose(sim.groundPose);
+
+          // Distinct cinematic knockdowns ending in a randomized ground pose
+          // (co người / ôm đầu / ôm bụng / nằm sấp):
+          if (move === 'knee' || (index + Math.floor(t)) % 2 === 0) {
+            sim.knockVelX = awayX * 1.4;
+            sim.knockVelZ = awayZ * 1.4;
+            sim.combatPhase = 'kneel_collapse';
+            sim.combatPhaseStartedAt = t;
+            sim.combatPhaseEndsAt = t + 8.0; // 3.0s kneeling + 0.45s fall + 4.55s on ground
+            soundManager.playMalePainCry(index + 2, true);
+          } else {
+            sim.knockVelX = awayX * (move === 'kick' ? 3.8 : 3.2);
+            sim.knockVelZ = awayZ * (move === 'kick' ? 3.8 : 3.2);
+            sim.combatPhase = 'stagger_fall_still';
+            sim.combatPhaseStartedAt = t;
+            sim.combatPhaseEndsAt = t + 6.4; // 1.15s unsteady stagger + 0.4s collapse + 4.85s on ground
+            soundManager.playMalePainCry(index + 3, true);
+          }
         } else {
-          // 1st or 2nd hit: reels backward loạng choạng clutching head (punch) or stomach (kick) in pain!
-          sim.staggerReaction = move === 'kick' ? 'stomach' : 'head';
-          sim.knockVelX = awayX * (move === 'kick' ? 3.6 : 3.2);
-          sim.knockVelZ = awayZ * (move === 'kick' ? 3.6 : 3.2);
+          // 1st / 2nd hit: distinct reaction per move (Tát ôm má, Lên gối gập bụng, Đá ôm bụng, Đấm ôm đầu)
+          sim.staggerReaction =
+            move === 'slap'
+              ? 'cheek'
+              : move === 'knee'
+                ? 'knee_gut'
+                : move === 'kick'
+                  ? 'stomach'
+                  : 'head';
+          sim.knockVelX = awayX * (move === 'kick' ? 3.6 : move === 'knee' ? 2.4 : 3.1);
+          sim.knockVelZ = awayZ * (move === 'kick' ? 3.6 : move === 'knee' ? 2.4 : 3.1);
           sim.combatPhase = 'stagger_sway';
           sim.combatPhaseStartedAt = t;
-          sim.combatPhaseEndsAt = t + 1.35;
-          soundManager.playMalePainCry(move === 'kick' ? 1 : 0, false);
+          sim.combatPhaseEndsAt = t + (move === 'knee' ? 1.55 : 1.32);
+          soundManager.playMalePainCry(move === 'kick' || move === 'knee' ? 1 : 0, false);
         }
+      }
+
+      // Trigger floor thud audio at the exact collapse moment for kneel_collapse (3.05s) and stagger_fall_still (1.15s)
+      if (sim.combatPhase === 'kneel_collapse' && !sim.fallSoundPlayed && t - sim.combatPhaseStartedAt >= 3.05) {
+        sim.fallSoundPlayed = true;
+        soundManager.playFloorFall();
+      } else if (
+        sim.combatPhase === 'stagger_fall_still' &&
+        !sim.fallSoundPlayed &&
+        t - sim.combatPhaseStartedAt >= 1.15
+      ) {
+        sim.fallSoundPlayed = true;
+        soundManager.playFloorFall();
       }
 
       // Advance Male Combat State Machine transitions
@@ -908,7 +1561,12 @@ function PatrollingShopperInstance({
         sim.combatPhase = 'angry_charge';
         sim.combatPhaseStartedAt = t;
         sim.combatPhaseEndsAt = t + 10.0;
-      } else if (sim.combatPhase === 'floor_pain' && t >= sim.combatPhaseEndsAt) {
+      } else if (
+        (sim.combatPhase === 'floor_pain' ||
+          sim.combatPhase === 'kneel_collapse' ||
+          sim.combatPhase === 'stagger_fall_still') &&
+        t >= sim.combatPhaseEndsAt
+      ) {
         sim.combatPhase = 'getting_up_calm';
         sim.combatPhaseStartedAt = t;
         sim.combatPhaseEndsAt = t + 0.95;
@@ -923,13 +1581,21 @@ function PatrollingShopperInstance({
         sim.combatCooldownUntil = t + 3.5;
       }
 
-      // Sync active angry male target into liveCombatBus & Zustand so "Đấm" & "Đá" HUD buttons show!
-      const wantsCombatHud =
+      // Keep combat buttons visible through knockback/stagger/falling until NPC actually lies down on the floor!
+      const isFightingThisNpc =
+        liveCombatBus.activeNpcId === config.id ||
+        useGameStore.getState().activeAngryNpcId === config.id;
+      const isStillFallingToFloor =
+        (sim.combatPhase === 'kneel_collapse' && t - sim.combatPhaseStartedAt < 3.05) ||
+        (sim.combatPhase === 'stagger_fall_still' && t - sim.combatPhaseStartedAt < 1.15);
+      const inActiveFightPhase =
         sim.combatPhase === 'angry_charge' ||
-        sim.combatPhase === 'getting_up' ||
+        sim.combatPhase === 'stagger_sway' ||
         sim.combatPhase === 'knockback' ||
-        sim.combatPhase === 'knockdown_initial' ||
-        sim.combatPhase === 'stagger_sway';
+        sim.combatPhase === 'getting_up' ||
+        isStillFallingToFloor;
+      const wantsCombatHud =
+        inActiveFightPhase && distToPlayer <= (isFightingThisNpc ? 2.15 : 1.35);
 
       if (wantsCombatHud) {
         if (liveCombatBus.activeNpcId === null || liveCombatBus.activeNpcId === config.id) {
@@ -947,11 +1613,12 @@ function PatrollingShopperInstance({
     }
 
     // =========================================================================
-    // B. FEMALE & CHILD NPC BEHAVIOR (Original polite front-yield & rear-bump)
+    // B. FEMALE & PROTECTED NPC BEHAVIOR (Polite front-yield; protected NPCs never scold/fight)
     // =========================================================================
     const isRearApproach = frontDot < -0.06;
     if (
       !isCombatMale &&
+      !isProtectedNpc &&
       !isCarSeated &&
       !isCarKnockdown &&
       !isCarDodging &&
@@ -975,7 +1642,7 @@ function PatrollingShopperInstance({
       sim.bumpCooldownUntil = t + 4.35;
       sim.yieldSide = 0;
 
-      soundManager.playNpcBumpReaction(false, index + sim.scoldCount);
+      soundManager.playNpcBumpReaction(palette.gender === 'male', index + sim.scoldCount, palette.isChild);
       sim.scoldCount += 1;
     }
 
@@ -1066,7 +1733,7 @@ function PatrollingShopperInstance({
           sim.rotY += normalizeAngle(desiredYaw - sim.rotY) * Math.min(1, dt * 4.8);
 
           // Distant NPCs move slower ("di chuyển ít hơn")
-          const speedMul = sim.isDistantLod ? 0.42 : 1.0;
+          const speedMul = sim.lodTier >= 1 ? 0.42 : 1.0;
           const step = config.walkSpeed * speedMul * dt;
           const nextX = sim.x + (dxW / distW) * step;
           const nextZ = sim.z + (dzW / distW) * step;
@@ -1078,7 +1745,13 @@ function PatrollingShopperInstance({
     }
 
     // 5. Gentle NPC-to-NPC separation (skipped when lying on floor)
-    if (!isCombatMale || (sim.combatPhase !== 'floor_pain' && sim.combatPhase !== 'knockdown_initial')) {
+    if (
+      !isCombatMale ||
+      (sim.combatPhase !== 'floor_pain' &&
+        sim.combatPhase !== 'kneel_collapse' &&
+        sim.combatPhase !== 'stagger_fall_still' &&
+        sim.combatPhase !== 'knockdown_initial')
+    ) {
       for (const [otherId, other] of LIVE_NPC_COLLIDERS.entries()) {
         if (otherId === config.id) continue;
         const sdx = sim.x - other.x;
@@ -1281,87 +1954,194 @@ function PatrollingShopperInstance({
         elbowPitchR = -1.18;
       }
     } else if (isCombatMale && sim.combatPhase === 'stagger_sway') {
-      // Hit 1 or Hit 2: reels backward loạng choạng clutching HEAD ("ôm đầu") or STOMACH ("ôm bụng") in pain!
+      // Hit 1 or Hit 2: distinct reaction per move (cheek slap, knee gut fold, stomach kick, head punch)
       const elapsed = t - sim.combatPhaseStartedAt;
       const sway = Math.sin(elapsed * 10.5) * Math.exp(-elapsed * 0.95);
       rootY = Math.abs(Math.sin(elapsed * 8.5)) * 0.022;
 
-      if (sim.staggerReaction === 'stomach') {
-        // Kicked in the stomach: stumbles backward, doubles forward clutching belly with BOTH hands ("ôm bụng đau đớn")
+      if (sim.staggerReaction === 'cheek') {
+        // Slapped hard across the cheek: head whips sideways & right hand clutches stinging cheek!
+        torsoPitch = -0.18 + sway * 0.10;
+        torsoRoll = sim.staggerDir * 0.28 + sway * 0.22;
+        torsoYaw = -sim.staggerDir * 0.42;
+        headPitch = -0.12;
+        headYaw = -sim.staggerDir * 0.68;
+        headRoll = sim.staggerDir * 0.28;
+        armPitchR = -1.78;
+        armRollR = 0.22;
+        elbowPitchR = -1.82;
+        armPitchL = -0.35;
+        armRollL = 0.45;
+        elbowPitchL = -0.62;
+      } else if (sim.staggerReaction === 'knee_gut') {
+        // Kneed in the stomach: folds deeply forward grasping solar plexus with knees buckling!
+        rootY = -0.10;
+        torsoPitch = 0.72 + Math.sin(elapsed * 8.5) * 0.10;
+        torsoRoll = sway * 0.18;
+        torsoYaw = sim.staggerDir * 0.10;
+        headPitch = 0.52;
+        headYaw = 0;
+        headRoll = sway * 0.12;
+        armPitchL = -0.82;
+        armRollL = -0.38;
+        elbowPitchL = -1.58;
+        armPitchR = -0.84;
+        armRollR = 0.38;
+        elbowPitchR = -1.60;
+      } else if (sim.staggerReaction === 'stomach') {
+        // Kicked in the stomach: doubles forward clutching belly with BOTH hands
         torsoPitch = 0.42 + Math.sin(elapsed * 7.2) * 0.14;
         torsoRoll = sim.staggerDir * 0.22 + sway * 0.24;
         torsoYaw = sim.staggerDir * 0.18;
         headPitch = 0.34;
         headYaw = -sim.staggerDir * 0.16;
         headRoll = sim.staggerDir * 0.18;
-
-        // Both forearms folded tightly across abdomen/stomach!
         armPitchL = -0.76;
         armRollL = -0.34;
         elbowPitchL = -1.48;
-
         armPitchR = -0.78;
         armRollR = 0.34;
         elbowPitchR = -1.52;
       } else {
-        // Punched in the head/face: leans backward staggering loạng choạng with BOTH hands clutching head/temples ("ôm đầu")
+        // Punched in the head/face: leans backward clutching head/temples
         torsoPitch = -0.34 + Math.sin(elapsed * 6.5) * 0.16;
         torsoRoll = sim.staggerDir * 0.30 + sway * 0.28;
         torsoYaw = sim.staggerDir * 0.24;
         headPitch = -0.28;
         headYaw = -sim.staggerDir * 0.28;
         headRoll = sim.staggerDir * 0.22;
-
-        // Both hands raised up clutching head/temples!
         armPitchL = -1.92 + sway * 0.14;
         armRollL = -0.24;
         elbowPitchL = -1.86;
-
         armPitchR = -1.96 - sway * 0.14;
         armRollR = 0.24;
         elbowPitchR = -1.88;
       }
 
       legPitchL = Math.sin(elapsed * 8.5) * 0.36 - 0.14;
-      calfPitchL = 0.34;
+      calfPitchL = sim.staggerReaction === 'knee_gut' ? 0.62 : 0.34;
       legPitchR = -Math.sin(elapsed * 8.5) * 0.36 + 0.14;
-      calfPitchR = 0.38;
+      calfPitchR = sim.staggerReaction === 'knee_gut' ? 0.65 : 0.38;
+    } else if (isCombatMale && sim.combatPhase === 'kneel_collapse') {
+      // NEW Effect 1: Drops to both knees hunched in agony for 3.0s, then collapses flat on back lying motionless!
+      const elapsed = t - sim.combatPhaseStartedAt;
+      if (elapsed < 3.0) {
+        const dropU = THREE.MathUtils.clamp(elapsed / 0.36, 0, 1);
+        const dropEase = 1 - Math.pow(1 - dropU, 3);
+        const shiver = Math.sin(elapsed * 16.0) * 0.03;
+        const sway = Math.sin(elapsed * 3.8) * 0.05;
+        rootY = THREE.MathUtils.lerp(0, -0.36, dropEase);
+        rootPitch = 0.08 * dropEase;
+        rootRoll = sway * dropEase;
+        torsoPitch = 0.62 * dropEase + shiver;
+        torsoRoll = sway * 0.8;
+        headPitch = 0.45 * dropEase;
+        headYaw = Math.sin(elapsed * 4.5) * 0.14;
+        armPitchL = -0.78 * dropEase;
+        armRollL = -0.34 * dropEase;
+        elbowPitchL = -1.52 * dropEase;
+        armPitchR = -0.80 * dropEase;
+        armRollR = 0.34 * dropEase;
+        elbowPitchR = -1.55 * dropEase;
+        legPitchL = -0.08 * dropEase;
+        calfPitchL = 1.68 * dropEase;
+        legPitchR = -0.05 * dropEase;
+        calfPitchR = 1.68 * dropEase;
+      } else {
+        const fallU = THREE.MathUtils.clamp((elapsed - 3.0) / 0.44, 0, 1);
+        const fallEase = fallU * fallU * (3 - 2 * fallU);
+        const gp = computeNpcGroundPose(sim.groundPose, Math.max(0, elapsed - 3.0), sim.staggerDir, 0);
+        rootY = THREE.MathUtils.lerp(-0.36, gp.rootY, fallEase);
+        rootPitch = THREE.MathUtils.lerp(0.08, gp.rootPitch, fallEase);
+        rootRoll = THREE.MathUtils.lerp(0, gp.rootRoll, fallEase);
+        torsoPitch = THREE.MathUtils.lerp(0.62, gp.torsoPitch, fallEase);
+        torsoYaw = THREE.MathUtils.lerp(0, gp.torsoYaw, fallEase);
+        torsoRoll = THREE.MathUtils.lerp(0, gp.torsoRoll, fallEase);
+        headPitch = THREE.MathUtils.lerp(0.45, gp.headPitch, fallEase);
+        headYaw = THREE.MathUtils.lerp(0, gp.headYaw, fallEase);
+        headRoll = THREE.MathUtils.lerp(0, gp.headRoll, fallEase);
+        armPitchL = THREE.MathUtils.lerp(-0.78, gp.armPitchL, fallEase);
+        armRollL = THREE.MathUtils.lerp(-0.34, gp.armRollL, fallEase);
+        elbowPitchL = THREE.MathUtils.lerp(-1.52, gp.elbowPitchL, fallEase);
+        armPitchR = THREE.MathUtils.lerp(-0.80, gp.armPitchR, fallEase);
+        armRollR = THREE.MathUtils.lerp(0.34, gp.armRollR, fallEase);
+        elbowPitchR = THREE.MathUtils.lerp(-1.55, gp.elbowPitchR, fallEase);
+        legPitchL = THREE.MathUtils.lerp(-0.08, gp.legPitchL, fallEase);
+        calfPitchL = THREE.MathUtils.lerp(1.68, gp.calfPitchL, fallEase);
+        legPitchR = THREE.MathUtils.lerp(-0.05, gp.legPitchR, fallEase);
+        calfPitchR = THREE.MathUtils.lerp(1.68, gp.calfPitchR, fallEase);
+      }
+    } else if (isCombatMale && sim.combatPhase === 'stagger_fall_still') {
+      // NEW Effect 2: Staggers backward unsteadily (~1.15s), then topples over and lies completely motionless!
+      const elapsed = t - sim.combatPhaseStartedAt;
+      if (elapsed < 1.15) {
+        const u = elapsed / 1.15;
+        const wobble = Math.sin(elapsed * 11.0) * (0.28 + u * 0.24);
+        rootY = Math.abs(Math.sin(elapsed * 9.0)) * 0.025;
+        rootPitch = -0.16 - u * 0.28;
+        rootRoll = wobble * 0.35;
+        torsoPitch = -0.25 - u * 0.24;
+        torsoRoll = wobble * 0.55;
+        torsoYaw = Math.cos(elapsed * 7.5) * 0.22;
+        headPitch = -0.22;
+        headRoll = -wobble * 0.35;
+        armPitchL = -1.25 + Math.sin(elapsed * 12) * 0.35;
+        armRollL = 0.58;
+        elbowPitchL = -0.65;
+        armPitchR = -1.25 - Math.sin(elapsed * 12) * 0.35;
+        armRollR = -0.58;
+        elbowPitchR = -0.65;
+        legPitchL = Math.sin(elapsed * 10.5) * 0.42;
+        calfPitchL = 0.38;
+        legPitchR = -Math.sin(elapsed * 10.5) * 0.42;
+        calfPitchR = 0.42;
+      } else {
+        const fallU = THREE.MathUtils.clamp((elapsed - 1.15) / 0.38, 0, 1);
+        const fallEase = 1 - Math.pow(1 - fallU, 3);
+        const gp = computeNpcGroundPose(sim.groundPose, Math.max(0, elapsed - 1.15), sim.staggerDir, 0);
+        rootY = THREE.MathUtils.lerp(0.02, gp.rootY, fallEase);
+        rootPitch = THREE.MathUtils.lerp(-0.44, gp.rootPitch, fallEase);
+        rootRoll = THREE.MathUtils.lerp(sim.staggerDir * 0.14, gp.rootRoll, fallEase);
+        torsoPitch = THREE.MathUtils.lerp(-0.48, gp.torsoPitch, fallEase);
+        torsoYaw = THREE.MathUtils.lerp(0, gp.torsoYaw, fallEase);
+        torsoRoll = THREE.MathUtils.lerp(0, gp.torsoRoll, fallEase);
+        headPitch = THREE.MathUtils.lerp(-0.22, gp.headPitch, fallEase);
+        headYaw = THREE.MathUtils.lerp(0, gp.headYaw, fallEase);
+        headRoll = THREE.MathUtils.lerp(0, gp.headRoll, fallEase);
+        armPitchL = THREE.MathUtils.lerp(-1.25, gp.armPitchL, fallEase);
+        armRollL = THREE.MathUtils.lerp(0.58, gp.armRollL, fallEase);
+        elbowPitchL = THREE.MathUtils.lerp(-0.65, gp.elbowPitchL, fallEase);
+        armPitchR = THREE.MathUtils.lerp(-1.25, gp.armPitchR, fallEase);
+        armRollR = THREE.MathUtils.lerp(-0.58, gp.armRollR, fallEase);
+        elbowPitchR = THREE.MathUtils.lerp(-0.65, gp.elbowPitchR, fallEase);
+        legPitchL = THREE.MathUtils.lerp(0, gp.legPitchL, fallEase);
+        calfPitchL = THREE.MathUtils.lerp(0.38, gp.calfPitchL, fallEase);
+        legPitchR = THREE.MathUtils.lerp(0, gp.legPitchR, fallEase);
+        calfPitchR = THREE.MathUtils.lerp(0.42, gp.calfPitchR, fallEase);
+      }
     } else if (isCombatMale && sim.combatPhase === 'floor_pain') {
-      // 3rd Hit: Crashed cleanly ON TOP of the mall floor (rootY = 0.32m so body/head/shoulders NEVER sink under floor!),
-      // curled up on his side, clutching his face with BOTH hands & trembling in pain!
       const elapsed = t - sim.combatPhaseStartedAt;
       const dropEase = 1 - Math.pow(1 - THREE.MathUtils.clamp(elapsed / 0.28, 0, 1), 3);
-      const writhe = Math.sin(elapsed * 7.4) * 0.07;
-      const tremble = Math.sin(elapsed * 22.0) * 0.025;
-
-      rootY = THREE.MathUtils.lerp(0, 0.32, dropEase);
-      rootRoll = sim.staggerDir * 1.44 * dropEase + writhe * 0.4;
-      rootPitch = -0.05 * dropEase;
-
-      // Curled fetal torso hunch ("co người đau đớn")
-      torsoPitch = 0.54 + writhe * 0.55;
-      torsoYaw = -sim.staggerDir * 0.20;
-      torsoRoll = sim.staggerDir * 0.14 + tremble;
-
-      // Head tucked downward trembling in agony
-      headPitch = 0.32 + tremble * 1.3;
-      headYaw = Math.sin(elapsed * 5.2) * 0.15;
-      headRoll = sim.staggerDir * 0.12;
-
-      // BOTH hands tightly clutching face ("ôm mặt")!
-      armPitchL = -1.78 + tremble;
-      armRollL = -0.30;
-      elbowPitchL = -1.82;
-
-      armPitchR = -1.82 - tremble;
-      armRollR = 0.30;
-      elbowPitchR = -1.85;
-
-      // Both knees drawn tightly up toward chest in fetal pain curl!
-      legPitchL = -1.32 + writhe * 0.7;
-      calfPitchL = 1.72;
-      legPitchR = -1.18 - writhe * 0.5;
-      calfPitchR = 1.62;
+      const gp = computeNpcGroundPose(sim.groundPose, elapsed, sim.staggerDir, 0);
+      rootY = THREE.MathUtils.lerp(0, gp.rootY, dropEase);
+      rootRoll = gp.rootRoll * dropEase;
+      rootPitch = gp.rootPitch * dropEase;
+      torsoPitch = gp.torsoPitch * dropEase;
+      torsoYaw = gp.torsoYaw * dropEase;
+      torsoRoll = gp.torsoRoll * dropEase;
+      headPitch = gp.headPitch * dropEase;
+      headYaw = gp.headYaw * dropEase;
+      headRoll = gp.headRoll * dropEase;
+      armPitchL = gp.armPitchL;
+      armRollL = gp.armRollL;
+      elbowPitchL = gp.elbowPitchL;
+      armPitchR = gp.armPitchR;
+      armRollR = gp.armRollR;
+      elbowPitchR = gp.elbowPitchR;
+      legPitchL = gp.legPitchL;
+      calfPitchL = gp.calfPitchL;
+      legPitchR = gp.legPitchR;
+      calfPitchR = gp.calfPitchR;
     } else if (isScolding) {
       const sinceBump = t - sim.bumpAt;
       const stumbleJolt = sinceBump < 0.30 ? Math.sin((sinceBump / 0.30) * Math.PI) * 0.26 : 0;
@@ -1430,8 +2210,26 @@ function PatrollingShopperInstance({
       const isRightHandBag = palette.propKind === 'bag' || palette.propKind === 'dual_bags';
       const isPushingCart = palette.propKind === 'shopping_cart';
       const isHoldingBalloon = palette.propKind === 'balloon';
+      const isHoldingCane = palette.propKind === 'cane';
 
-      if (isPushingCart) {
+      if (palette.isWheelchair) {
+        // Seated calmly in wheelchair with smooth synchronized rim-pushing arm stroke
+        rootY = 0;
+        legPitchL = -1.44;
+        legPitchR = -1.44;
+        calfPitchL = 1.40;
+        calfPitchR = 1.40;
+        torsoPitch = 0.08 + Math.max(0, s) * 0.06;
+        torsoYaw = 0;
+        torsoRoll = 0;
+        const pushPhase = Math.sin(sim.walkCycle * 0.9);
+        armPitchL = -0.34 - pushPhase * 0.28;
+        armRollL = 0.18;
+        elbowPitchL = -0.58 + pushPhase * 0.22;
+        armPitchR = -0.34 - pushPhase * 0.28;
+        armRollR = -0.18;
+        elbowPitchR = -0.58 + pushPhase * 0.22;
+      } else if (isPushingCart) {
         armPitchL = -0.64;
         armRollL = 0.04;
         elbowPitchL = -0.34;
@@ -1439,10 +2237,14 @@ function PatrollingShopperInstance({
         armRollR = -0.04;
         elbowPitchR = -0.34;
       } else {
-        armPitchL = holdsLeftBag ? -s * 0.07 : -s * 0.30;
-        elbowPitchL = holdsLeftBag ? -0.03 : -0.16 - Math.max(0, s) * 0.16;
+        armPitchL = holdsLeftBag ? -s * 0.07 : palette.isPregnant ? -0.22 : -s * 0.30;
+        elbowPitchL = holdsLeftBag ? -0.03 : palette.isPregnant ? -0.45 : -0.16 - Math.max(0, s) * 0.16;
 
-        if (palette.propKind === 'rolling_basket') {
+        if (isHoldingCane) {
+          armPitchR = -0.38 + s * 0.10;
+          elbowPitchR = -0.42;
+          torsoPitch = 0.09;
+        } else if (palette.propKind === 'rolling_basket') {
           armPitchR = 0.24 + s * 0.02;
           elbowPitchR = -0.14;
         } else if (isHoldingBalloon) {
@@ -1466,12 +2268,24 @@ function PatrollingShopperInstance({
       const isRightHandBag = palette.propKind === 'bag' || palette.propKind === 'dual_bags';
       const isPushingCart = palette.propKind === 'shopping_cart';
       const isHoldingBalloon = palette.propKind === 'balloon';
-      torsoPitch = isYielding ? 0.07 : Math.sin(t * 1.9 + phase) * 0.02;
+      const isHoldingCane = palette.propKind === 'cane';
+      torsoPitch = isYielding ? 0.07 : palette.isElderly ? 0.08 : Math.sin(t * 1.9 + phase) * 0.02;
       torsoRoll = Math.sin(t * 1.1 + phase) * 0.025;
       headYaw = isYielding ? 0 : Math.sin(t * 0.85 + phase) * 0.22;
       headPitch = isYielding ? 0.09 : 0.02 + Math.sin(t * 1.3 + phase) * 0.03;
 
-      if (isPushingCart) {
+      if (palette.isWheelchair) {
+        legPitchL = -1.44;
+        legPitchR = -1.44;
+        calfPitchL = 1.40;
+        calfPitchR = 1.40;
+        armPitchL = -0.36;
+        armRollL = 0.18;
+        elbowPitchL = -0.62;
+        armPitchR = -0.36;
+        armRollR = -0.18;
+        elbowPitchR = -0.62;
+      } else if (isPushingCart) {
         armPitchL = -0.64;
         armRollL = 0.04;
         elbowPitchL = -0.34;
@@ -1479,7 +2293,10 @@ function PatrollingShopperInstance({
         armRollR = -0.04;
         elbowPitchR = -0.34;
       } else {
-        if (palette.propKind === 'rolling_basket') {
+        if (isHoldingCane) {
+          armPitchR = -0.36;
+          elbowPitchR = -0.44;
+        } else if (palette.propKind === 'rolling_basket') {
           armPitchR = 0.24;
           elbowPitchR = -0.14;
         } else if (isHoldingBalloon) {
@@ -1495,6 +2312,9 @@ function PatrollingShopperInstance({
         if (holdsLeftBag) {
           armPitchL = 0.02;
           elbowPitchL = -0.03;
+        } else if (palette.isPregnant) {
+          armPitchL = -0.24;
+          elbowPitchL = -0.52;
         }
       }
     }
@@ -1532,8 +2352,8 @@ function PatrollingShopperInstance({
       rig.rightCalf.rotation.x = THREE.MathUtils.damp(rig.rightCalf.rotation.x, calfPitchR, k, dt);
     }
 
-    // 7. Facial Expression & Natural Blinking
-    if (rig.faceMat) {
+    // 7. Facial Expression & Natural Blinking (active only at Tier 0 close range)
+    if (rig.faceMat && sim.lodTier === 0) {
       if (!isScolding && !inCombat && t >= sim.nextBlinkAt) {
         sim.blinkUntil = t + 0.14;
         sim.nextBlinkAt = t + 2.7 + (index % 3) * 0.85;
@@ -1544,6 +2364,8 @@ function PatrollingShopperInstance({
         isCarKnockdown ||
         (isCombatMale &&
           (sim.combatPhase === 'floor_pain' ||
+            sim.combatPhase === 'kneel_collapse' ||
+            sim.combatPhase === 'stagger_fall_still' ||
             sim.combatPhase === 'stagger_sway' ||
             sim.combatPhase === 'knockdown_initial'))
       ) {
@@ -1689,12 +2511,12 @@ const MALL_FAMILY_GROUPS: FamilyGroupConfig[] = [
     walkSpeed: 0.74,
     pauseSeconds: 2.5,
     waypoints: [
-      [-1.4, 15.6 + ATRIUM_SHIFT_Z],
-      [-1.4, 21.8 + ATRIUM_SHIFT_Z],
-      [2.6, 21.8 + ATRIUM_SHIFT_Z],
-      [2.6, 33.8 + ATRIUM_SHIFT_Z],
-      [-5.4, 33.8 + ATRIUM_SHIFT_Z],
-      [-5.4, 21.8 + ATRIUM_SHIFT_Z]
+      winmartLocalToWorld(-1.4, 15.6),
+      winmartLocalToWorld(-1.4, 21.8),
+      winmartLocalToWorld(2.6, 21.8),
+      winmartLocalToWorld(2.6, 33.8),
+      winmartLocalToWorld(-5.4, 33.8),
+      winmartLocalToWorld(-5.4, 21.8)
     ],
     startWaypointIndex: 0,
     members: [
@@ -1912,6 +2734,11 @@ function FamilyMemberInstance({
     const grp = groupRef.current;
     const rig = rigRefs.current;
     if (!grp || !rig.torso || !rig.head) return;
+    const st = useGameStore.getState();
+    if (st.carBoardingState !== 'outside' || st.isRidingScooter) {
+      LIVE_NPC_COLLIDERS.delete(member.id);
+      return;
+    }
 
     const dt = Math.min(rawDelta, 0.05);
     const t = state.clock.elapsedTime;
@@ -1925,7 +2752,16 @@ function FamilyMemberInstance({
     const targetX = leader.x + rightX * member.offsetRight + fwdX * member.offsetForward;
     const targetZ = leader.z + rightZ * member.offsetRight + fwdZ * member.offsetForward;
 
-    // Agile car dodge so the Hyundai Tucson can NEVER hit any family member
+    // Agile car dodge & panic scatter so family shoppers & kids run away in panic when Tucson approaches
+    const carDist = Math.hypot(liveCarState.x - sim.x, liveCarState.z - sim.z);
+    const absCarSpeed = Math.abs(liveCarState.speed);
+    const carFwdX = Math.sin(liveCarState.yaw) * Math.sign(liveCarState.speed || 1);
+    const carFwdZ = Math.cos(liveCarState.yaw) * Math.sign(liveCarState.speed || 1);
+    const aheadProj = (sim.x - liveCarState.x) * carFwdX + (sim.z - liveCarState.z) * carFwdZ;
+    const familyPanicNear =
+      (absCarSpeed > 0.24 && aheadProj > -1.2 && aheadProj < 13.0 && carDist < 12.5) ||
+      (carDist < 9.5 && (absCarSpeed > 0.35 || liveCarState.hornActive || t - liveCarState.lastCrowdPanicAt < 3.8));
+
     const dodge = computeNpcAgileCarDodge(
       sim.x,
       sim.z,
@@ -1935,13 +2771,32 @@ function FamilyMemberInstance({
       resolveObstacleCollision
     );
     let stepMove = 0;
+    let isFamilyPanicking = false;
 
     if (dodge.dodging) {
+      isFamilyPanicking = true;
       sim.carDodgeSide = dodge.side > 0 ? 1 : dodge.side < 0 ? -1 : 0;
       stepMove = Math.hypot(dodge.x - sim.x, dodge.z - sim.z);
       sim.x = dodge.x;
       sim.z = dodge.z;
       sim.rotY = normalizeAngle(sim.rotY + normalizeAngle(dodge.yaw - sim.rotY) * Math.min(1, dt * 14));
+    } else if (familyPanicNear) {
+      isFamilyPanicking = true;
+      const scatterAngle =
+        Math.atan2(sim.x - liveCarState.x, sim.z - liveCarState.z) + Math.sin(phase * 3.7) * 0.72;
+      const escX = Math.sin(scatterAngle);
+      const escZ = Math.cos(scatterAngle);
+      const sprint = palette.isChild ? 3.55 : 3.85;
+      const [rx, rz] = resolveObstacleCollision(
+        sim.x + escX * sprint * dt,
+        sim.z + escZ * sprint * dt,
+        bodyRadius
+      );
+      const [cx, cz] = resolveNpcAgainstCar(rx, rz, bodyRadius);
+      stepMove = Math.hypot(cx - sim.x, cz - sim.z);
+      sim.x = cx;
+      sim.z = cz;
+      sim.rotY = normalizeAngle(sim.rotY + normalizeAngle(scatterAngle - sim.rotY) * Math.min(1, dt * 12));
     } else {
       const dx = targetX - sim.x;
       const dz = targetZ - sim.z;
@@ -2007,7 +2862,15 @@ function FamilyMemberInstance({
       torsoRoll = Math.sin(t * 1.1 + phase) * 0.02;
     }
 
-    if (isPushingCart) {
+    if (isFamilyPanicking) {
+      torsoPitch = 0.16;
+      armPitchL = -2.35 + Math.sin(t * 14 + phase) * 0.38;
+      armRollL = 0.42;
+      elbowPitchL = -0.35;
+      armPitchR = -2.35 - Math.sin(t * 14 + phase) * 0.38;
+      armRollR = -0.42;
+      elbowPitchR = -0.35;
+    } else if (isPushingCart) {
       armPitchL = -0.64;
       armRollL = 0.04;
       elbowPitchL = -0.34;
@@ -2091,6 +2954,9 @@ function FamilyMemberInstance({
 }
 
 function FamilyGroupController({ group }: { group: FamilyGroupConfig }) {
+  const familyRootRef = useRef<THREE.Group>(null);
+  const lodTierRef = useRef<0 | 1 | 2>(0);
+  const lodCheckRef = useRef(0);
   const startIdx = group.startWaypointIndex % group.waypoints.length;
   const nextIdx = (startIdx + 1) % group.waypoints.length;
   const initPos = group.waypoints[startIdx];
@@ -2111,6 +2977,20 @@ function FamilyGroupController({ group }: { group: FamilyGroupConfig }) {
     const dt = Math.min(rawDelta, 0.05);
     const t = state.clock.elapsedTime;
     const leader = leaderRef.current;
+
+    // Progressive 3-tier distance layering for atrium family groups
+    lodCheckRef.current += dt;
+    if (lodCheckRef.current >= 0.22 && familyRootRef.current) {
+      lodCheckRef.current = 0;
+      const dist = Math.hypot(_playerMotion.x - leader.x, _playerMotion.z - leader.z);
+      const farCut = lodTierRef.current === 2 ? 25.0 : 27.5;
+      const midCut = lodTierRef.current >= 1 ? 13.2 : 14.8;
+      const nextTier: 0 | 1 | 2 = dist > farCut ? 2 : dist > midCut ? 1 : 0;
+      if (nextTier !== lodTierRef.current) {
+        lodTierRef.current = nextTier;
+        applyNpcDistanceLayer(familyRootRef.current, nextTier);
+      }
+    }
 
     if (t < leader.pauseUntil) {
       leader.isMoving = false;
@@ -2142,7 +3022,7 @@ function FamilyGroupController({ group }: { group: FamilyGroupConfig }) {
   });
 
   return (
-    <group name={`family-group-${group.id}`}>
+    <group ref={familyRootRef} name={`family-group-${group.id}`}>
       {group.members.map((member, mIdx) => (
         <FamilyMemberInstance
           key={member.id}
@@ -2155,13 +3035,721 @@ function FamilyGroupController({ group }: { group: FamilyGroupConfig }) {
   );
 }
 
-export function NpcCharacters() {
+interface ShopMirrorNpcSpec {
+  id: string;
+  shopId: 'clothing' | 'canifa' | 'sports' | 'shoes';
+  gender: 'male' | 'female';
+  name: string;
+  browsePos: [number, number];
+  phaseOffset: number;
+  paletteOpts: Omit<ResolveChibiPaletteOptions, 'role'>;
+}
+
+const SHOP_MIRROR_NPCS: ShopMirrorNpcSpec[] = [
+  {
+    id: 'mirror_npc_uniqlo_man',
+    shopId: 'clothing',
+    gender: 'male',
+    name: 'Khách nam soi gương UNIQLO',
+    browsePos: [-40.2, 18.8],
+    phaseOffset: 0,
+    paletteOpts: {
+      seed: 9401,
+      gender: 'male',
+      outfitKindOverride: 'male_casual_shirt',
+      topColorOverride: '#2c4a72',
+      bottomColorOverride: '#3a3e46',
+      shoeColorOverride: '#f4f4f2',
+      propKind: 'none'
+    }
+  },
+  {
+    id: 'mirror_npc_canifa_woman',
+    shopId: 'canifa',
+    gender: 'female',
+    name: 'Khách nữ soi gương CANIFA',
+    browsePos: [-23.2, 24.8],
+    phaseOffset: 6.5,
+    paletteOpts: {
+      seed: 9402,
+      gender: 'female',
+      hairStyle: 'ponytail_neat',
+      outfitKindOverride: 'wide_trousers',
+      topColorOverride: '#f3c7d2',
+      bottomColorOverride: '#284b7a',
+      shoeColorOverride: '#f8fafc',
+      propKind: 'none'
+    }
+  },
+  {
+    id: 'mirror_npc_vascara_woman',
+    shopId: 'shoes',
+    gender: 'female',
+    name: 'Khách nữ soi gương Giày Túi',
+    browsePos: [-21.4, 48.0],
+    phaseOffset: 3.2,
+    paletteOpts: {
+      seed: 9403,
+      gender: 'female',
+      hairStyle: 'long_straight',
+      outfitKindOverride: 'wrap_dress',
+      topColorOverride: '#f5d0d8',
+      bottomColorOverride: '#3b2e42',
+      shoeColorOverride: '#e5c1b5',
+      propKind: 'none'
+    }
+  }
+];
+
+type MirrorNpcPhase =
+  | 'browsing'
+  | 'walk_to_mirror'
+  | 'admiring_mirror'
+  | 'stagger_back'
+  | 'angry_charge'
+  | 'stagger_sway'
+  | 'kneel_collapse'
+  | 'stagger_fall_still'
+  | 'getting_up';
+
+function ShopMirrorNpcInstance({ spec, index }: { spec: ShopMirrorNpcSpec; index: number }) {
+  const shop = useMemo(() => SHOPS_LAYOUT.find((s) => s.id === spec.shopId)!, [spec.shopId]);
+  const groupRef = useRef<THREE.Group>(null);
+  const rigRefs = useRef<ChibiRigRefs>({
+    torso: null,
+    head: null,
+    leftArm: null,
+    leftForearm: null,
+    rightArm: null,
+    rightForearm: null,
+    leftLeg: null,
+    leftCalf: null,
+    rightLeg: null,
+    rightCalf: null,
+    faceMat: null
+  });
+
+  const palette = useMemo(
+    () => resolveChibiPalette({ role: 'customer', ...spec.paletteOpts }),
+    [spec]
+  );
+  const exprTextures = useChibiExpressionTextures(palette);
+
+  const mirrorX = shop.mirrorStandPosition[0];
+  const mirrorZ = shop.mirrorStandPosition[2];
+  const mirrorYaw = shop.mirrorStandFacingY;
+
+  const simRef = useRef({
+    x: mirrorX,
+    z: mirrorZ,
+    rotY: mirrorYaw,
+    phase: 'admiring_mirror' as MirrorNpcPhase,
+    phaseStart: -spec.phaseOffset,
+    phaseEnd: 15.0 + index * 2.5,
+    knockVx: 0,
+    knockVz: 0,
+    walkCycle: index * 1.1,
+    hitCount: 0,
+    staggerDir: 1 as -1 | 1,
+    staggerReaction: 'cheek' as 'head' | 'stomach' | 'cheek' | 'knee_gut',
+    groundPose: 'hold_stomach' as NpcGroundPose,
+    fallSoundPlayed: false,
+    appliedExpr: 'neutral' as ChibiExpression
+  });
+
   useEffect(() => {
+    const npcId = spec.id;
+    // Re-anchor pooled mirror customer rig cleanly when migrating between fashion shops
+    const s = simRef.current;
+    s.x = mirrorX;
+    s.z = mirrorZ;
+    s.rotY = mirrorYaw;
+    s.phase = 'admiring_mirror';
+    s.phaseStart = -spec.phaseOffset;
+    s.phaseEnd = 15.0 + index * 2.5;
+    s.knockVx = 0;
+    s.knockVz = 0;
+    s.hitCount = 0;
+    s.fallSoundPlayed = false;
+    s.appliedExpr = 'neutral';
+
+    if (groupRef.current) {
+      groupRef.current.position.set(mirrorX, 0, mirrorZ);
+      groupRef.current.rotation.set(0, mirrorYaw, 0);
+    }
+    if (rigRefs.current.faceMat) {
+      rigRefs.current.faceMat.map = exprTextures.neutral;
+      rigRefs.current.faceMat.needsUpdate = true;
+    }
+
+    return () => {
+      LIVE_NPC_COLLIDERS.delete(npcId);
+      if (liveCombatBus.nearbyMirrorNpcId === npcId) {
+        liveCombatBus.nearbyMirrorNpcId = null;
+        useGameStore.getState().setNearbyMirrorNpc(null);
+      }
+      if (liveCombatBus.activeNpcId === npcId) {
+        liveCombatBus.activeNpcId = null;
+        useGameStore.getState().setActiveAngryNpcId(null);
+      }
+    };
+  }, [spec.id, spec.phaseOffset, mirrorX, mirrorZ, mirrorYaw, index, exprTextures]);
+
+  useFrame((state, rawDelta) => {
+    const dt = Math.min(rawDelta, 0.05);
+    const t = state.clock.elapsedTime;
+    const nowMs = performance.now();
+    const sim = simRef.current;
+    const group = groupRef.current;
+    if (!group) return;
+
+    const store = useGameStore.getState();
+    if (store.carBoardingState !== 'outside' || store.isRidingScooter) {
+      LIVE_NPC_COLLIDERS.delete(spec.id);
+      return;
+    }
+    const [px, , pz] = store.playerPosition;
+    const dxP = px - sim.x;
+    const dzP = pz - sim.z;
+    const distToPlayer = Math.hypot(dxP, dzP);
+    const dirToPlayerX = distToPlayer > 0.001 ? dxP / distToPlayer : 0;
+    const dirToPlayerZ = distToPlayer > 0.001 ? dzP / distToPlayer : 1;
+
+    // 1. Check incoming "Tát" / "Xô đẩy" while standing at mirror OR combat hits when angry male
+    const canBeSlappedOrShoved =
+      sim.phase === 'admiring_mirror' || sim.phase === 'walk_to_mirror' || sim.phase === 'browsing';
+    const isInFight = sim.phase === 'angry_charge' || sim.phase === 'stagger_sway';
+
+    if (
+      (canBeSlappedOrShoved || isInFight) &&
+      liveCombatBus.attackSeq > liveCombatBus.consumedImpactSeq &&
+      liveCombatBus.attackMove !== null &&
+      nowMs - liveCombatBus.attackStartedAtMs >= 135 &&
+      nowMs - liveCombatBus.attackStartedAtMs <= 460 &&
+      (liveCombatBus.attackTargetNpcId === spec.id ||
+        (isInFight && liveCombatBus.activeNpcId === spec.id) ||
+        (canBeSlappedOrShoved && liveCombatBus.nearbyMirrorNpcId === spec.id)) &&
+      distToPlayer < 2.85
+    ) {
+      liveCombatBus.consumedImpactSeq = liveCombatBus.attackSeq;
+      const move = liveCombatBus.attackMove;
+      const awayX = -dirToPlayerX;
+      const awayZ = -dirToPlayerZ;
+      sim.staggerDir = (sim.hitCount + index) % 2 === 0 ? 1 : -1;
+
+      if (move === 'slap') soundManager.playSlapHit();
+      else if (move === 'shove') soundManager.playShoveImpact();
+      else if (move === 'knee') soundManager.playKneeStrike();
+      else if (move === 'kick') soundManager.playKickHit();
+      else soundManager.playPunchHit();
+
+      if (canBeSlappedOrShoved) {
+        // Slapped or shoved at the shop mirror! Reels backward staggering
+        sim.knockVx = awayX * (move === 'shove' ? 4.4 : 3.2);
+        sim.knockVz = awayZ * (move === 'shove' ? 4.4 : 3.2);
+        sim.staggerReaction = move === 'slap' ? 'cheek' : 'stomach';
+        sim.phase = 'stagger_back';
+        sim.phaseStart = t;
+        sim.phaseEnd = t + 1.18;
+        sim.hitCount = 1;
+        if (spec.gender === 'male') {
+          soundManager.playMaleAngryShout(index + 3);
+          store.setToast('Khách nam bị xô đẩy trước gương nổi giận lao vào đánh! Hãy tự vệ!');
+        } else {
+          soundManager.playStaffSmallScream(index + 1);
+          store.setToast('Khách nữ giật mình lảo đảo lùi ra khỏi gương!');
+        }
+      } else if (spec.gender === 'male') {
+        sim.hitCount += 1;
+        const isKo = sim.hitCount >= 3 || (move === 'knee' && sim.hitCount >= 2);
+        if (isKo) {
+          sim.hitCount = 0;
+          sim.fallSoundPlayed = false;
+          sim.groundPose = pickRandomGroundPose(sim.groundPose);
+          if (move === 'knee' || index % 2 === 0) {
+            sim.knockVx = awayX * 1.4;
+            sim.knockVz = awayZ * 1.4;
+            sim.phase = 'kneel_collapse';
+            sim.phaseStart = t;
+            sim.phaseEnd = t + 7.8;
+          } else {
+            sim.knockVx = awayX * 3.5;
+            sim.knockVz = awayZ * 3.5;
+            sim.phase = 'stagger_fall_still';
+            sim.phaseStart = t;
+            sim.phaseEnd = t + 6.2;
+          }
+          soundManager.playMalePainCry(index + 2, true);
+        } else {
+          sim.staggerReaction =
+            move === 'slap'
+              ? 'cheek'
+              : move === 'knee'
+                ? 'knee_gut'
+                : move === 'kick'
+                  ? 'stomach'
+                  : 'head';
+          sim.knockVx = awayX * 3.0;
+          sim.knockVz = awayZ * 3.0;
+          sim.phase = 'stagger_sway';
+          sim.phaseStart = t;
+          sim.phaseEnd = t + 1.3;
+          soundManager.playMalePainCry(1, false);
+        }
+      }
+    }
+
+    // Floor thud timing
+    if (sim.phase === 'kneel_collapse' && !sim.fallSoundPlayed && t - sim.phaseStart >= 3.05) {
+      sim.fallSoundPlayed = true;
+      soundManager.playFloorFall();
+    } else if (sim.phase === 'stagger_fall_still' && !sim.fallSoundPlayed && t - sim.phaseStart >= 1.15) {
+      sim.fallSoundPlayed = true;
+      soundManager.playFloorFall();
+    }
+
+    // 2. State transitions
+    if (sim.phase === 'admiring_mirror' && t >= sim.phaseEnd) {
+      sim.phase = 'browsing';
+      sim.phaseStart = t;
+      sim.phaseEnd = t + 8.0 + index * 2.0;
+    } else if (sim.phase === 'browsing' && t >= sim.phaseEnd) {
+      // Only return to mirror if player isn't using mirror mode in this shop
+      if (!(store.isMirrorMode && store.mirrorShopId === spec.shopId)) {
+        sim.phase = 'walk_to_mirror';
+        sim.phaseStart = t;
+      } else {
+        sim.phaseEnd = t + 4.0;
+      }
+    } else if (sim.phase === 'stagger_back' && t >= sim.phaseEnd) {
+      if (spec.gender === 'male') {
+        sim.phase = 'angry_charge';
+        sim.phaseStart = t;
+        sim.phaseEnd = t + 12.0;
+        soundManager.playMaleAngryShout(index + 5);
+      } else {
+        sim.phase = 'browsing';
+        sim.phaseStart = t;
+        sim.phaseEnd = t + 12.0;
+      }
+    } else if (sim.phase === 'stagger_sway' && t >= sim.phaseEnd) {
+      sim.phase = 'angry_charge';
+      sim.phaseStart = t;
+      sim.phaseEnd = t + 10.0;
+    } else if (
+      (sim.phase === 'kneel_collapse' || sim.phase === 'stagger_fall_still') &&
+      t >= sim.phaseEnd
+    ) {
+      sim.phase = 'getting_up';
+      sim.phaseStart = t;
+      sim.phaseEnd = t + 1.0;
+    } else if (sim.phase === 'getting_up' && t >= sim.phaseEnd) {
+      sim.phase = 'browsing';
+      sim.phaseStart = t;
+      sim.phaseEnd = t + 12.0;
+    } else if (sim.phase === 'angry_charge' && (t >= sim.phaseEnd || distToPlayer > 7.2)) {
+      sim.phase = 'browsing';
+      sim.phaseStart = t;
+      sim.phaseEnd = t + 9.0;
+    }
+
+    // 3. Movement & velocity damping
+    let movingSpeed = 0;
+    if (Math.abs(sim.knockVx) > 0.02 || Math.abs(sim.knockVz) > 0.02) {
+      const [nx, nz] = resolveObstacleCollision(sim.x + sim.knockVx * dt, sim.z + sim.knockVz * dt, 0.28);
+      sim.x = nx;
+      sim.z = nz;
+      const damp = Math.exp(-5.0 * dt);
+      sim.knockVx *= damp;
+      sim.knockVz *= damp;
+    } else if (sim.phase === 'walk_to_mirror') {
+      const dmx = mirrorX - sim.x;
+      const dmz = mirrorZ - sim.z;
+      const dm = Math.hypot(dmx, dmz);
+      if (dm < 0.14) {
+        sim.x = mirrorX;
+        sim.z = mirrorZ;
+        sim.phase = 'admiring_mirror';
+        sim.phaseStart = t;
+        sim.phaseEnd = t + 16.0;
+      } else {
+        const spd = 1.05;
+        const step = Math.min(dm, spd * dt);
+        const [nx, nz] = resolveObstacleCollision(sim.x + (dmx / dm) * step, sim.z + (dmz / dm) * step, 0.28);
+        sim.x = nx;
+        sim.z = nz;
+        sim.rotY = normalizeAngle(sim.rotY + normalizeAngle(Math.atan2(dmx, dmz) - sim.rotY) * Math.min(1, dt * 6));
+        movingSpeed = spd;
+      }
+    } else if (sim.phase === 'browsing') {
+      const [bx, bz] = spec.browsePos;
+      const dbx = bx - sim.x;
+      const dbz = bz - sim.z;
+      const db = Math.hypot(dbx, dbz);
+      if (db > 0.18) {
+        const spd = 1.0;
+        const step = Math.min(db, spd * dt);
+        const [nx, nz] = resolveObstacleCollision(sim.x + (dbx / db) * step, sim.z + (dbz / db) * step, 0.28);
+        sim.x = nx;
+        sim.z = nz;
+        sim.rotY = normalizeAngle(sim.rotY + normalizeAngle(Math.atan2(dbx, dbz) - sim.rotY) * Math.min(1, dt * 6));
+        movingSpeed = spd;
+      }
+    } else if (sim.phase === 'admiring_mirror') {
+      sim.rotY = normalizeAngle(sim.rotY + normalizeAngle(mirrorYaw - sim.rotY) * Math.min(1, dt * 5));
+    } else if (sim.phase === 'angry_charge') {
+      const targetYaw = Math.atan2(dxP, dzP);
+      sim.rotY = normalizeAngle(sim.rotY + normalizeAngle(targetYaw - sim.rotY) * Math.min(1, dt * 11));
+      if (distToPlayer > 0.96) {
+        const spd = 2.45;
+        const [nx, nz] = resolveObstacleCollision(
+          sim.x + dirToPlayerX * spd * dt,
+          sim.z + dirToPlayerZ * spd * dt,
+          0.28
+        );
+        sim.x = nx;
+        sim.z = nz;
+        movingSpeed = spd;
+      }
+    } else if (sim.phase === 'stagger_back' || sim.phase === 'stagger_sway') {
+      const faceYaw = Math.atan2(dxP, dzP);
+      sim.rotY = normalizeAngle(sim.rotY + normalizeAngle(faceYaw - sim.rotY) * Math.min(1, dt * 9));
+    }
+
+    if (movingSpeed > 0.05) {
+      sim.walkCycle += dt * (movingSpeed * 4.5);
+    }
+
+    // 4. Publish nearby mirror prompt (Tát / Xô đẩy) & male combat HUD strictly within ~1m
+    const canOfferMirrorSlap =
+      sim.phase === 'admiring_mirror' &&
+      !store.isMirrorMode &&
+      !store.isCharacterView &&
+      store.carBoardingState === 'outside' &&
+      !store.isRidingScooter &&
+      store.shopliftPhase === 'none' &&
+      store.activeAngryNpcId === null &&
+      distToPlayer < 1.15;
+
+    if (canOfferMirrorSlap) {
+      if (liveCombatBus.nearbyMirrorNpcId === null || liveCombatBus.nearbyMirrorNpcId === spec.id) {
+        liveCombatBus.nearbyMirrorNpcId = spec.id;
+        liveCombatBus.nearbyMirrorX = sim.x;
+        liveCombatBus.nearbyMirrorZ = sim.z;
+        if (store.nearbyMirrorNpc?.id !== spec.id) {
+          store.setNearbyMirrorNpc({ id: spec.id, shopId: spec.shopId, gender: spec.gender });
+        }
+      }
+    } else if (liveCombatBus.nearbyMirrorNpcId === spec.id) {
+      liveCombatBus.nearbyMirrorNpcId = null;
+      store.setNearbyMirrorNpc(null);
+    }
+
+    const isFightingShopNpc =
+      liveCombatBus.activeNpcId === spec.id || store.activeAngryNpcId === spec.id;
+    const isStillFallingToFloor =
+      (sim.phase === 'kneel_collapse' && t - sim.phaseStart < 3.05) ||
+      (sim.phase === 'stagger_fall_still' && t - sim.phaseStart < 1.15);
+    const wantsCombat =
+      spec.gender === 'male' &&
+      (sim.phase === 'angry_charge' ||
+        sim.phase === 'stagger_sway' ||
+        sim.phase === 'stagger_back' ||
+        isStillFallingToFloor) &&
+      distToPlayer <= (isFightingShopNpc ? 4.2 : 1.85);
+    if (wantsCombat) {
+      if (liveCombatBus.activeNpcId === null || liveCombatBus.activeNpcId === spec.id) {
+        liveCombatBus.activeNpcId = spec.id;
+        liveCombatBus.targetX = sim.x;
+        liveCombatBus.targetZ = sim.z;
+        if (store.activeAngryNpcId !== spec.id) {
+          store.setActiveAngryNpcId(spec.id);
+        }
+      }
+    } else if (liveCombatBus.activeNpcId === spec.id) {
+      liveCombatBus.activeNpcId = null;
+      store.setActiveAngryNpcId(null);
+    }
+
+    if (sim.phase === 'kneel_collapse' || sim.phase === 'stagger_fall_still') {
+      LIVE_NPC_COLLIDERS.delete(spec.id);
+    } else {
+      LIVE_NPC_COLLIDERS.set(spec.id, { x: sim.x, z: sim.z, radius: 0.28, isStaff: false });
+    }
+
+    // 5. Skeletal pose
+    let rootY = 0;
+    let rootPitch = 0;
+    let rootRoll = 0;
+    let torsoPitch = 0;
+    let torsoYaw = 0;
+    let torsoRoll = 0;
+    let headPitch = 0;
+    let headYaw = 0;
+    let headRoll = 0;
+    let armPitchL = 0;
+    let armRollL = 0.08;
+    let elbowL = -0.18;
+    let armPitchR = 0;
+    let armRollR = -0.08;
+    let elbowR = -0.18;
+    let legL = 0;
+    let legR = 0;
+    let calfL = 0;
+    let calfR = 0;
+
+    if (sim.phase === 'admiring_mirror') {
+      // Checking outfit in mirror — gentle side turns & fixing collar/hair
+      torsoYaw = Math.sin(t * 0.9 + index) * 0.22;
+      headYaw = Math.sin(t * 1.15 + index) * 0.16;
+      headPitch = -0.04 + Math.sin(t * 0.7) * 0.04;
+      armPitchR = -0.68 + Math.sin(t * 1.6) * 0.12;
+      elbowR = -1.15;
+      armRollR = -0.14;
+      armPitchL = -0.14;
+      armRollL = 0.24;
+      elbowL = -0.58;
+    } else if (sim.phase === 'stagger_back' || sim.phase === 'stagger_sway') {
+      const elapsed = t - sim.phaseStart;
+      const sway = Math.sin(elapsed * 11.0) * Math.exp(-elapsed * 0.9);
+      torsoPitch = sim.staggerReaction === 'knee_gut' ? 0.68 : -0.26;
+      torsoRoll = sim.staggerDir * 0.26 + sway * 0.25;
+      headYaw = -sim.staggerDir * 0.55;
+      armPitchR = sim.staggerReaction === 'cheek' ? -1.75 : -1.05;
+      elbowR = -1.72;
+      armPitchL = -0.82;
+      elbowL = -1.1;
+      legL = Math.sin(elapsed * 9) * 0.35;
+      legR = -Math.sin(elapsed * 9) * 0.35;
+      calfL = 0.32;
+      calfR = 0.32;
+    } else if (sim.phase === 'angry_charge') {
+      const swing = Math.sin((t - sim.phaseStart) * 8.2);
+      torsoPitch = 0.16;
+      torsoYaw = swing * 0.24;
+      armPitchL = -1.35 + swing * 0.45;
+      elbowL = -1.12;
+      armPitchR = -1.35 - swing * 0.45;
+      elbowR = -1.12;
+      if (movingSpeed > 0.1) {
+        const w = Math.sin(sim.walkCycle);
+        legL = w * 0.55;
+        legR = -w * 0.55;
+        calfL = Math.max(0, -w) * 0.7 + 0.1;
+        calfR = Math.max(0, w) * 0.7 + 0.1;
+      }
+    } else if (sim.phase === 'kneel_collapse') {
+      const elapsed = t - sim.phaseStart;
+      if (elapsed < 3.0) {
+        const dropEase = 1 - Math.pow(1 - THREE.MathUtils.clamp(elapsed / 0.36, 0, 1), 3);
+        rootY = THREE.MathUtils.lerp(0, -0.36, dropEase);
+        torsoPitch = 0.62 * dropEase + Math.sin(elapsed * 16) * 0.03;
+        headPitch = 0.44 * dropEase;
+        armPitchL = -0.78 * dropEase;
+        elbowL = -1.52 * dropEase;
+        armPitchR = -0.80 * dropEase;
+        elbowR = -1.55 * dropEase;
+        calfL = 1.68 * dropEase;
+        calfR = 1.68 * dropEase;
+      } else {
+        const fallEase = THREE.MathUtils.clamp((elapsed - 3.0) / 0.44, 0, 1);
+        const gp = computeNpcGroundPose(sim.groundPose, Math.max(0, elapsed - 3.0), sim.staggerDir, 0);
+        rootY = THREE.MathUtils.lerp(-0.36, gp.rootY, fallEase);
+        rootPitch = THREE.MathUtils.lerp(0.08, gp.rootPitch, fallEase);
+        rootRoll = THREE.MathUtils.lerp(0, gp.rootRoll, fallEase);
+        torsoPitch = THREE.MathUtils.lerp(0.62, gp.torsoPitch, fallEase);
+        torsoYaw = THREE.MathUtils.lerp(0, gp.torsoYaw, fallEase);
+        torsoRoll = THREE.MathUtils.lerp(0, gp.torsoRoll, fallEase);
+        headPitch = THREE.MathUtils.lerp(0.44, gp.headPitch, fallEase);
+        headYaw = THREE.MathUtils.lerp(0, gp.headYaw, fallEase);
+        headRoll = THREE.MathUtils.lerp(0, gp.headRoll, fallEase);
+        armPitchL = THREE.MathUtils.lerp(-0.78, gp.armPitchL, fallEase);
+        armRollL = THREE.MathUtils.lerp(0, gp.armRollL, fallEase);
+        elbowL = THREE.MathUtils.lerp(-1.52, gp.elbowPitchL, fallEase);
+        armPitchR = THREE.MathUtils.lerp(-0.80, gp.armPitchR, fallEase);
+        armRollR = THREE.MathUtils.lerp(0, gp.armRollR, fallEase);
+        elbowR = THREE.MathUtils.lerp(-1.55, gp.elbowPitchR, fallEase);
+        legL = THREE.MathUtils.lerp(0, gp.legPitchL, fallEase);
+        calfL = THREE.MathUtils.lerp(1.68, gp.calfPitchL, fallEase);
+        legR = THREE.MathUtils.lerp(0, gp.legPitchR, fallEase);
+        calfR = THREE.MathUtils.lerp(1.68, gp.calfPitchR, fallEase);
+      }
+    } else if (sim.phase === 'stagger_fall_still') {
+      const elapsed = t - sim.phaseStart;
+      if (elapsed < 1.15) {
+        const wobble = Math.sin(elapsed * 11) * 0.36;
+        rootPitch = -0.22 - (elapsed / 1.15) * 0.24;
+        torsoRoll = wobble;
+        armPitchL = -1.2;
+        armRollL = 0.56;
+        armPitchR = -1.2;
+        armRollR = -0.56;
+        legL = Math.sin(elapsed * 10) * 0.38;
+        legR = -Math.sin(elapsed * 10) * 0.38;
+      } else {
+        const fallEase = THREE.MathUtils.clamp((elapsed - 1.15) / 0.38, 0, 1);
+        const gp = computeNpcGroundPose(sim.groundPose, Math.max(0, elapsed - 1.15), sim.staggerDir, 0);
+        rootY = THREE.MathUtils.lerp(0.02, gp.rootY, fallEase);
+        rootPitch = THREE.MathUtils.lerp(-0.46, gp.rootPitch, fallEase);
+        rootRoll = THREE.MathUtils.lerp(0, gp.rootRoll, fallEase);
+        torsoPitch = THREE.MathUtils.lerp(0, gp.torsoPitch, fallEase);
+        torsoYaw = THREE.MathUtils.lerp(0, gp.torsoYaw, fallEase);
+        torsoRoll = THREE.MathUtils.lerp(0, gp.torsoRoll, fallEase);
+        headPitch = THREE.MathUtils.lerp(0, gp.headPitch, fallEase);
+        headYaw = THREE.MathUtils.lerp(0, gp.headYaw, fallEase);
+        headRoll = THREE.MathUtils.lerp(0, gp.headRoll, fallEase);
+        armPitchL = THREE.MathUtils.lerp(-1.2, gp.armPitchL, fallEase);
+        armRollL = THREE.MathUtils.lerp(0.56, gp.armRollL, fallEase);
+        elbowL = THREE.MathUtils.lerp(0, gp.elbowPitchL, fallEase);
+        armPitchR = THREE.MathUtils.lerp(-1.2, gp.armPitchR, fallEase);
+        armRollR = THREE.MathUtils.lerp(-0.56, gp.armRollR, fallEase);
+        elbowR = THREE.MathUtils.lerp(0, gp.elbowPitchR, fallEase);
+        legL = THREE.MathUtils.lerp(0, gp.legPitchL, fallEase);
+        calfL = THREE.MathUtils.lerp(0, gp.calfPitchL, fallEase);
+        legR = THREE.MathUtils.lerp(0, gp.legPitchR, fallEase);
+        calfR = THREE.MathUtils.lerp(0, gp.calfPitchR, fallEase);
+      }
+    } else if (movingSpeed > 0.05) {
+      const s = Math.sin(sim.walkCycle);
+      legL = s * 0.42;
+      legR = -s * 0.42;
+      calfL = Math.max(0, -s) * 0.52;
+      calfR = Math.max(0, s) * 0.52;
+      armPitchL = -s * 0.34;
+      armPitchR = s * 0.34;
+      rootY = Math.abs(Math.cos(sim.walkCycle)) * 0.018;
+    }
+
+    group.position.set(sim.x, rootY, sim.z);
+    group.rotation.set(rootPitch, sim.rotY, rootRoll);
+
+    const rig = rigRefs.current;
+    const k = 12;
+    if (rig.torso) {
+      rig.torso.rotation.x = THREE.MathUtils.damp(rig.torso.rotation.x, torsoPitch, k, dt);
+      rig.torso.rotation.y = THREE.MathUtils.damp(rig.torso.rotation.y, torsoYaw, k, dt);
+      rig.torso.rotation.z = THREE.MathUtils.damp(rig.torso.rotation.z, torsoRoll, k, dt);
+    }
+    if (rig.head) {
+      rig.head.rotation.x = THREE.MathUtils.damp(rig.head.rotation.x, headPitch, k, dt);
+      rig.head.rotation.y = THREE.MathUtils.damp(rig.head.rotation.y, headYaw, k, dt);
+      rig.head.rotation.z = THREE.MathUtils.damp(rig.head.rotation.z, headRoll, k, dt);
+    }
+    if (rig.leftArm && rig.leftForearm) {
+      rig.leftArm.rotation.x = THREE.MathUtils.damp(rig.leftArm.rotation.x, armPitchL, k, dt);
+      rig.leftArm.rotation.z = THREE.MathUtils.damp(rig.leftArm.rotation.z, armRollL, k, dt);
+      rig.leftForearm.rotation.x = THREE.MathUtils.damp(rig.leftForearm.rotation.x, elbowL, k, dt);
+    }
+    if (rig.rightArm && rig.rightForearm) {
+      rig.rightArm.rotation.x = THREE.MathUtils.damp(rig.rightArm.rotation.x, armPitchR, k, dt);
+      rig.rightArm.rotation.z = THREE.MathUtils.damp(rig.rightArm.rotation.z, armRollR, k, dt);
+      rig.rightForearm.rotation.x = THREE.MathUtils.damp(rig.rightForearm.rotation.x, elbowR, k, dt);
+    }
+    if (rig.leftLeg && rig.leftCalf) {
+      rig.leftLeg.rotation.x = THREE.MathUtils.damp(rig.leftLeg.rotation.x, legL, k, dt);
+      rig.leftCalf.rotation.x = THREE.MathUtils.damp(rig.leftCalf.rotation.x, calfL, k, dt);
+    }
+    if (rig.rightLeg && rig.rightCalf) {
+      rig.rightLeg.rotation.x = THREE.MathUtils.damp(rig.rightLeg.rotation.x, legR, k, dt);
+      rig.rightCalf.rotation.x = THREE.MathUtils.damp(rig.rightCalf.rotation.x, calfR, k, dt);
+    }
+
+    if (rig.faceMat) {
+      let expr: ChibiExpression = 'smile';
+      if (
+        sim.phase === 'kneel_collapse' ||
+        sim.phase === 'stagger_fall_still' ||
+        sim.phase === 'stagger_sway' ||
+        (sim.phase === 'stagger_back' && spec.gender === 'female')
+      ) {
+        expr = 'pain';
+      } else if (sim.phase === 'angry_charge' || (sim.phase === 'stagger_back' && spec.gender === 'male')) {
+        expr = 'angry';
+      }
+      if (expr !== sim.appliedExpr) {
+        sim.appliedExpr = expr;
+        rig.faceMat.map = exprTextures[expr];
+        rig.faceMat.needsUpdate = true;
+      }
+    }
+  });
+
+  return (
+    <group ref={groupRef} name={`mall-shopper-${spec.id}`} position={[mirrorX, 0, mirrorZ]}>
+      <ChibiAvatar
+        palette={palette}
+        initialTexture={exprTextures.neutral}
+        rigRefs={rigRefs}
+      />
+    </group>
+  );
+}
+
+// Separate the strictly 2 disjoint wheelchair NPCs from the spatially pooled walking shoppers
+const WHEELCHAIR_SHOPPERS = MALL_PATROL_SHOPPERS.filter((s) => Boolean(s.paletteOpts.isWheelchair));
+const WALKING_PATROL_SHOPPERS = MALL_PATROL_SHOPPERS.filter((s) => !s.paletteOpts.isWheelchair);
+const WALKING_SHOPPER_BY_ID = new Map(WALKING_PATROL_SHOPPERS.map((s) => [s.id, s]));
+const MIRROR_SHOPPER_BY_ID = new Map(SHOP_MIRROR_NPCS.map((s) => [s.id, s]));
+
+const PATROL_POOL_SIZE = 14;
+const PATROL_MIGRATION_RADIUS_SQ = 38 * 38;
+const MIRROR_POOL_SIZE = 4;
+const MIRROR_MIGRATION_RADIUS_SQ = 38 * 38;
+
+function assignStickyPoolSlots(
+  currentSlots: Array<string | null>,
+  desiredIds: string[],
+  poolSize: number
+): { nextSlots: Array<string | null>; changed: boolean } {
+  const desiredSet = new Set(desiredIds);
+  const nextSlots: Array<string | null> = Array.from({ length: poolSize }, (_, i) => {
+    const cur = currentSlots[i] ?? null;
+    return cur !== null && desiredSet.has(cur) ? cur : null;
+  });
+
+  const assigned = new Set(nextSlots.filter((id): id is string => id !== null));
+  for (const wantId of desiredIds) {
+    if (assigned.has(wantId)) continue;
+    const emptyIdx = nextSlots.findIndex((id) => id === null);
+    if (emptyIdx === -1) break;
+    nextSlots[emptyIdx] = wantId;
+    assigned.add(wantId);
+  }
+
+  let changed = nextSlots.length !== currentSlots.length;
+  if (!changed) {
+    for (let i = 0; i < poolSize; i++) {
+      if (nextSlots[i] !== currentSlots[i]) {
+        changed = true;
+        break;
+      }
+    }
+  }
+  return { nextSlots, changed };
+}
+
+export function NpcCharacters() {
+  const [patrolPoolIds, setPatrolPoolIds] = useState<Array<string | null>>(() =>
+    Array.from({ length: PATROL_POOL_SIZE }, (_, i) => WALKING_PATROL_SHOPPERS[i]?.id ?? null)
+  );
+  const patrolPoolIdsRef = useRef<Array<string | null>>(patrolPoolIds);
+
+  const [mirrorPoolIds, setMirrorPoolIds] = useState<Array<string | null>>(() =>
+    Array.from({ length: MIRROR_POOL_SIZE }, (_, i) => SHOP_MIRROR_NPCS[i]?.id ?? null)
+  );
+  const mirrorPoolIdsRef = useRef<Array<string | null>>(mirrorPoolIds);
+  const lastPoolCheckRef = useRef(-10);
+
+  useEffect(() => {
+    const [c1x, c1z] = winmartLocalToWorld(-4.07, 12.95);
+    const [c2x, c2z] = winmartLocalToWorld(-0.62, 12.95);
+    const [c3x, c3z] = winmartLocalToWorld(2.83, 12.95);
+    const [sgx, sgz] = winmartLocalToWorld(5.35, 13.05);
     const staffColliders: Array<[string, number, number]> = [
-      ['winmart_cashier_1', -4.07, 12.95 + ATRIUM_SHIFT_Z],
-      ['winmart_cashier_2', -0.62, 12.95 + ATRIUM_SHIFT_Z],
-      ['winmart_cashier_3', 2.83, 12.95 + ATRIUM_SHIFT_Z],
-      ['winmart_security_guard', 5.35, 13.05 + ATRIUM_SHIFT_Z]
+      ['winmart_cashier_1', c1x, c1z],
+      ['winmart_cashier_2', c2x, c2z],
+      ['winmart_cashier_3', c3x, c3z],
+      ['winmart_security_guard', sgx, sgz]
     ];
     for (const [id, cx, cz] of staffColliders) {
       LIVE_NPC_COLLIDERS.set(id, { x: cx, z: cz, radius: 0.32, isStaff: true });
@@ -2173,7 +3761,7 @@ export function NpcCharacters() {
     };
   }, []);
 
-  useFrame((_, rawDelta) => {
+  useFrame((state, rawDelta) => {
     const [px, , pz] = useGameStore.getState().playerPosition;
     const dt = Math.max(rawDelta, 1e-4);
     if (!_playerMotion.initialized) {
@@ -2183,25 +3771,97 @@ export function NpcCharacters() {
       _playerMotion.vz = 0;
       _playerMotion.speed = 0;
       _playerMotion.initialized = true;
-      return;
+    } else {
+      const vx = (px - _playerMotion.x) / dt;
+      const vz = (pz - _playerMotion.z) / dt;
+      _playerMotion.vx = _playerMotion.vx * 0.45 + vx * 0.55;
+      _playerMotion.vz = _playerMotion.vz * 0.45 + vz * 0.55;
+      _playerMotion.speed = Math.hypot(_playerMotion.vx, _playerMotion.vz);
+      _playerMotion.x = px;
+      _playerMotion.z = pz;
     }
-    const vx = (px - _playerMotion.x) / dt;
-    const vz = (pz - _playerMotion.z) / dt;
-    _playerMotion.vx = _playerMotion.vx * 0.45 + vx * 0.55;
-    _playerMotion.vz = _playerMotion.vz * 0.45 + vz * 0.55;
-    _playerMotion.speed = Math.hypot(_playerMotion.vx, _playerMotion.vz);
-    _playerMotion.x = px;
-    _playerMotion.z = pz;
+
+    // Periodically migrate fixed customer rig pools from distant visited areas to newly approached areas
+    const t = state.clock.elapsedTime;
+    if (t - lastPoolCheckRef.current < 0.34) return;
+    lastPoolCheckRef.current = t;
+
+    const activeCombatId = liveCombatBus.activeNpcId;
+
+    // 1. Walking hallway & atrium shoppers pool (14 reusable rigs migrating smoothly across all routes)
+    const scoredWalkers = WALKING_PATROL_SHOPPERS.map((shopper) => {
+      const col = LIVE_NPC_COLLIDERS.get(shopper.id);
+      const startWp = shopper.waypoints[(shopper.startWaypointIndex ?? 0) % shopper.waypoints.length];
+      const sx = col ? col.x : startWp[0];
+      const sz = col ? col.z : startWp[1];
+      const d2 = (px - sx) * (px - sx) + (pz - sz) * (pz - sz);
+      const mustKeep = activeCombatId === shopper.id;
+      return { id: shopper.id, d2, score: (mustKeep ? -1e7 : 0) + d2, mustKeep };
+    })
+      .filter((item) => item.mustKeep || item.d2 <= PATROL_MIGRATION_RADIUS_SQ)
+      .sort((a, b) => a.score - b.score);
+
+    const desiredWalkIds = scoredWalkers.slice(0, PATROL_POOL_SIZE).map((w) => w.id);
+    const walkRes = assignStickyPoolSlots(patrolPoolIdsRef.current, desiredWalkIds, PATROL_POOL_SIZE);
+    if (walkRes.changed) {
+      patrolPoolIdsRef.current = walkRes.nextSlots;
+      setPatrolPoolIds(walkRes.nextSlots);
+    }
+
+    // 2. Boutique mirror shoppers pool (2 reusable rigs migrating across UNIQLO / CANIFA / VASCARA)
+    const scoredMirrors = SHOP_MIRROR_NPCS.map((spec) => {
+      const shop = SHOPS_LAYOUT.find((s) => s.id === spec.shopId);
+      const col = LIVE_NPC_COLLIDERS.get(spec.id);
+      const mx = col ? col.x : (shop?.mirrorStandPosition[0] ?? spec.browsePos[0]);
+      const mz = col ? col.z : (shop?.mirrorStandPosition[2] ?? spec.browsePos[1]);
+      const d2 = (px - mx) * (px - mx) + (pz - mz) * (pz - mz);
+      const mustKeep = activeCombatId === spec.id || liveCombatBus.nearbyMirrorNpcId === spec.id;
+      return { id: spec.id, d2, score: (mustKeep ? -1e7 : 0) + d2, mustKeep };
+    })
+      .filter((item) => item.mustKeep || item.d2 <= MIRROR_MIGRATION_RADIUS_SQ)
+      .sort((a, b) => a.score - b.score);
+
+    const desiredMirrorIds = scoredMirrors.slice(0, MIRROR_POOL_SIZE).map((m) => m.id);
+    const mirrorRes = assignStickyPoolSlots(
+      mirrorPoolIdsRef.current,
+      desiredMirrorIds,
+      MIRROR_POOL_SIZE
+    );
+    if (mirrorRes.changed) {
+      mirrorPoolIdsRef.current = mirrorRes.nextSlots;
+      setMirrorPoolIds(mirrorRes.nextSlots);
+    }
   });
 
+  const isDrivingVehicle = useGameStore((s) => s.carBoardingState !== 'outside');
+
   return (
-    <group name="aeonMallPatrollingShoppers">
-      {MALL_PATROL_SHOPPERS.map((shopper, idx) => (
-        <PatrollingShopperInstance key={shopper.id} config={shopper} index={idx} />
+    <group name="aeonMallPatrollingShoppers" visible={!isDrivingVehicle}>
+      {/* Exactly 2 Wheelchair NPCs across the entire mall, on strictly disjoint South & North routes */}
+      {WHEELCHAIR_SHOPPERS.map((shopper, idx) => (
+        <PatrollingShopperInstance key={shopper.id} config={shopper} index={100 + idx} />
       ))}
+
+      {/* Fixed reusable pool of 14 walking shopper rigs migrating seamlessly across zones */}
+      {patrolPoolIds.map((shopperId, slotIdx) => {
+        if (!shopperId) return null;
+        const shopper = WALKING_SHOPPER_BY_ID.get(shopperId);
+        if (!shopper) return null;
+        return <PatrollingShopperInstance key={`walk-pool-${slotIdx}`} config={shopper} index={slotIdx} />;
+      })}
+
+      {/* Family groups with progressive 3-tier distance layering */}
       {MALL_FAMILY_GROUPS.map((family) => (
         <FamilyGroupController key={family.id} group={family} />
       ))}
+
+      {/* Fixed reusable pool of 2 boutique mirror shopper rigs migrating across fashion shops */}
+      {mirrorPoolIds.map((mirrorId, slotIdx) => {
+        if (!mirrorId) return null;
+        const spec = MIRROR_SHOPPER_BY_ID.get(mirrorId);
+        if (!spec) return null;
+        return <ShopMirrorNpcInstance key={`mirror-pool-${slotIdx}`} spec={spec} index={slotIdx} />;
+      })}
     </group>
   );
 }

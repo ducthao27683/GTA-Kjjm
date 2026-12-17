@@ -10,11 +10,11 @@
       "height": 1.535,
       "hairStyle": "long_straight",
       "position": [
-        -22.85,
+        -40.62,
         0.0,
-        -2.65
+        17.55
       ],
-      "rotationY": 2.9,
+      "rotationY": -1.57,
       "filePath": "/models/npcs/staff_clothing_01.glb",
       "greeting": "Xin chào quý khách đến với UNIQLO! Hôm nay cửa hàng mới về BST Áo Polo cổ kem, Áo Thun xanh da trời pastel và Chân váy Midi / Quần Jeans ống suông đủ size S, M, L, chị xem hình chi tiết & thử set này nhé!",
       "outfitSuggestion": {
@@ -35,13 +35,13 @@
       "height": 1.56,
       "hairStyle": "ponytail_neat",
       "position": [
-        -26.85,
+        45.5,
         0.0,
-        4.15
+        -25.85
       ],
-      "rotationY": 0.45,
+      "rotationY": 0.0,
       "filePath": "/models/npcs/staff_sports_01.glb",
-      "greeting": "Kính chào quý khách đến với Boutique Trang sức & Đồng hồ Kim Tuấn Minh! Mời chị chiêm ngưỡng và đeo thử BST Dây Chuyền Vàng Hồng 18K đính kim cương, Đồng Hồ Thụy Sĩ mặt Sapphire cùng Kính Mát Luxury mới nhất ạ!",
+      "greeting": "Kính chào quý khách đến với Kim Dung — Trang Sức & Đá Quý! Mời chị chiêm ngưỡng và thử BST Kim Cương GIA, Vàng 9999, Vàng 18K và Trang Sức Cao Cấp mới nhất ạ!",
       "outfitSuggestion": {
         "title": "Tuyệt Tác Vàng Hồng Kim Cương 18K",
         "description": "Dây Chuyền Vàng Hồng 18K Kim Cương tôn trọn nét sang trọng, thanh tú trên gương mặt và bờ vai.",
@@ -59,13 +59,13 @@
       "height": 1.66,
       "hairStyle": "ponytail_neat",
       "position": [
-        29.65,
+        -45.5,
         0.0,
-        -11.85
+        -25.85
       ],
-      "rotationY": -1.35,
+      "rotationY": 0.0,
       "filePath": "/models/npcs/staff_accessories_01.glb",
-      "greeting": "Highlands Coffee xin chào chị ạ! Không gian mới của quán đang phục vụ Phin Sữa Đá đậm đà, Freeze Trà Xanh mát lạnh, Trà Sen Vàng và Bánh Mì Que nóng giòn, mời chị ghé thưởng thức nhé!",
+      "greeting": "Highlands Coffee xin chào quý khách! Mời chị chọn Cà Phê Phin, PhinDi, Trà Sen Vàng, Freeze Trà Xanh, Bánh Ngọt hay Bánh Mì Que nóng giòn từ menu của quán nhé!",
       "outfitSuggestion": {
         "title": "Dạo Phố Thưởng Thức Highlands",
         "description": "Gợi ý set Áo Thun Xanh Da Trời In Hoa phối Chân Váy Midi thanh lịch ngồi nhâm nhi Phin Sữa Đá.",
@@ -84,19 +84,70 @@
       "height": 1.56,
       "hairStyle": "ponytail_neat",
       "position": [
-        24.45,
+        -15.35,
         0.0,
-        3.25
+        41.65
       ],
-      "rotationY": -0.45,
+      "rotationY": -2.35,
       "filePath": "/models/npcs/staff_shoes_01.glb",
-      "greeting": "Dạ Vascara xin chào chị! Cửa hàng vừa lên kệ BST Túi Xách Tay Đỏ Ruby khóa vàng, Túi Chần Bông Trắng Kem và Giày Cao Gót Stiletto tôn dáng, mời chị chạm thử trước gương nhé!",
+      "greeting": "Dạ shop Giày dép & Túi xách xin chào chị! Cửa hàng vừa lên kệ BST Túi Xách Tay Đỏ Ruby khóa vàng, Túi Chần Bông Trắng Kem và Giày Cao Gót Stiletto tôn dáng, mời chị chọn món vào giỏ hoặc soi gương thử đồ nhé!",
       "outfitSuggestion": {
-        "title": "Combo Quý Cô Thanh Lịch Vascara",
-        "description": "Túi Xách Tay Vascara Đỏ Ruby Khóa Vàng kết hợp Giày Cao Gót Kem Nude thời thượng.",
+        "title": "Combo Quý Cô Thanh Lịch",
+        "description": "Túi Xách Tay Đỏ Ruby Khóa Vàng kết hợp Giày Cao Gót Kem Nude thời thượng.",
         "itemIds": [
           "vascara-bag-crimson-tote",
           "shoe-vascara-pump-nude"
+        ]
+      }
+    },
+    {
+      "id": "staff_canifa_01",
+      "name": "Thu Hà",
+      "role": "staff",
+      "shopId": "canifa",
+      "seed": 3108,
+      "height": 1.56,
+      "hairStyle": "ponytail_neat",
+      "position": [
+        -18.0,
+        0.0,
+        24.55
+      ],
+      "rotationY": 3.1416,
+      "filePath": "/models/npcs/staff_canifa_01.glb",
+      "greeting": "CANIFA xin chào quý khách! Hôm nay cửa hàng ưu đãi Mua 3 Tính Tiền 2 & Giảm đến 50%: Áo khoác phao Ultra Air+, Áo chống nắng Cooling Sunblock Pro UPF50+, Áo Polo Core+ và BST Đồ Len Gia Đình đủ size S, M, L, mời chị chạm kệ hoặc soi gương thử đồ ạ!",
+      "outfitSuggestion": {
+        "title": "Set Năng Động CANIFA Core+ & Sunblock Pro",
+        "description": "Áo Chống Nắng Cooling Sunblock Pro UPF50+ hoặc Áo Len Hồng Phấn Gia Đình phối Quần Jeans Suông CANIFA cực tôn dáng.",
+        "itemIds": [
+          "canifa-sunblock-women-mint",
+          "canifa-jeans-classic-indigo"
+        ]
+      }
+    },
+    {
+      "id": "staff_beauty_01",
+      "name": "Ngọc Hân",
+      "role": "staff",
+      "shopId": "beauty",
+      "seed": 3412,
+      "height": 1.58,
+      "hairStyle": "low_bun",
+      "position": [
+        -49.85,
+        0.0,
+        39.85
+      ],
+      "rotationY": 0.0,
+      "filePath": "/models/npcs/staff_beauty_01.glb",
+      "greeting": "JR Beauty Salon xin chào chị! Salon có đầy đủ khu Cắt tóc, Gội đầu dưỡng sinh, Sấy uốn, Sơn móng tay chân và Đắp mặt nạ. Chị có thể chọn kiểu tóc, kem dưỡng da hoặc màu sơn móng vào giỏ rồi ra Gương Tròn To treo tường để thử kiểu tóc trực tiếp ạ!",
+      "outfitSuggestion": {
+        "title": "Combo Làm Đẹp Chuẩn Hàn JR Beauty",
+        "description": "Tóc Uốn Sóng Lơi Nâu Hạt Dẻ phối Sơn Ombre Hồng Thạch Đính Đá và Mặt Nạ Ngọc Trai Dưỡng Sáng.",
+        "itemIds": [
+          "beauty-hair-wave-chestnut",
+          "beauty-nails-ombre-pink",
+          "beauty-skin-pearl-mask"
         ]
       }
     }

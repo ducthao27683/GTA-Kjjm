@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { useGameStore } from '../store/useGameStore';
 import { liveCarState } from '../scene/carState';
+import { liveScooterState } from '../scene/vinfastState';
+import { liveSportGearState } from '../scene/sportGearState';
 
 const MAX_STICK_RADIUS = 38;
 const DEADZONE = 0.08;
-const MAX_WHEEL_DEG = 135;
 
 export function MobileControls() {
   const isMirrorMode = useGameStore((s) => s.isMirrorMode);
@@ -12,8 +13,24 @@ export function MobileControls() {
   const isShopDrawerOpen = useGameStore((s) => s.isShopDrawerOpen);
   const activeNpcDialog = useGameStore((s) => s.activeNpcDialog);
   const seatedMassageChairId = useGameStore((s) => s.seatedMassageChairId);
+  const seatedCafeSeatId = useGameStore((s) => s.seatedCafeSeatId);
+  const seatedBakerySeatId = useGameStore((s) => s.seatedBakerySeatId);
+  const seatedFountainSeatId = useGameStore((s) => s.seatedFountainSeatId);
+  const seatedBbqSeatId = useGameStore((s) => s.seatedBbqSeatId);
+  const seatedSalonStationId = useGameStore((s) => s.seatedSalonStationId);
+  const bbqMenuOpen = useGameStore((s) => s.bbqMenuOpen);
+  const restroomToiletStallId = useGameStore((s) => s.restroomToiletStallId);
+  const restroomHandWashActive = useGameStore((s) => s.restroomHandWashActive);
+  const restroomKickActive = useGameStore((s) => s.restroomKickActive);
   const carBoardingState = useGameStore((s) => s.carBoardingState);
   const isCarEngineOn = useGameStore((s) => s.isCarEngineOn);
+  const isVinFastModalOpen = useGameStore((s) => s.isVinFastModalOpen);
+  const isSportShopModalOpen = useGameStore((s) => s.isSportShopModalOpen);
+  const isSportMirrorMode = useGameStore((s) => s.isSportMirrorMode);
+  const activeSportGymActivity = useGameStore((s) => s.activeSportGymActivity);
+  const isBakeryMenuOpen = useGameStore((s) => s.isBakeryMenuOpen);
+  const isRidingScooter = useGameStore((s) => s.isRidingScooter);
+  const activeSportGear = useGameStore((s) => s.activeSportGear);
   const setMoveInput = useGameStore((s) => s.setMoveInput);
 
   const baseRef = useRef<HTMLDivElement>(null);
@@ -21,89 +38,51 @@ export function MobileControls() {
   const [knobOffset, setKnobOffset] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
   const [isJoyActive, setIsJoyActive] = useState(false);
 
-  // Interactive translucent steering wheel state (replaces joystick when seated + engine ON)
-  const wheelRef = useRef<HTMLDivElement>(null);
-  const wheelSvgRef = useRef<HTMLDivElement>(null);
-  const wheelPointerIdRef = useRef<number | null>(null);
-  const wheelDragStartXRef = useRef(0);
-  const wheelStartDegRef = useRef(0);
-  const wheelLastAngleRef = useRef(0);
-  const wheelDegRef = useRef(0);
-  const [isWheelActive, setIsWheelActive] = useState(false);
+  // Car shows the unified walking joystick whenever seated + engine ON; hide only during boarding/exiting or engine OFF
+  const isCarLockedOut = carBoardingState !== 'outside' && !(carBoardingState === 'seated' && isCarEngineOn);
 
-  const isInCar = carBoardingState !== 'outside';
-  const showSteeringWheel =
-    carBoardingState === 'seated' &&
-    isCarEngineOn &&
-    !isMirrorMode &&
-    !isCharacterView &&
-    !isShopDrawerOpen &&
-    !activeNpcDialog;
+  const hideJoystick =
+    isMirrorMode ||
+    isSportMirrorMode ||
+    activeSportGymActivity !== 'none' ||
+    isBakeryMenuOpen ||
+    isCharacterView ||
+    isShopDrawerOpen ||
+    activeNpcDialog ||
+    seatedMassageChairId ||
+    seatedCafeSeatId ||
+    seatedBakerySeatId ||
+    seatedFountainSeatId ||
+    seatedBbqSeatId ||
+    seatedSalonStationId ||
+    bbqMenuOpen ||
+    restroomToiletStallId ||
+    restroomHandWashActive ||
+    restroomKickActive ||
+    isCarLockedOut ||
+    isVinFastModalOpen ||
+    isSportShopModalOpen;
 
-  // Reset movement joystick whenever controls hide or player boards/drives the car
+  // Reset movement joystick whenever controls hide
   useEffect(() => {
-    if (
-      isMirrorMode ||
-      isCharacterView ||
-      isShopDrawerOpen ||
-      activeNpcDialog ||
-      seatedMassageChairId ||
-      isInCar
-    ) {
+    if (hideJoystick) {
       joyPointerIdRef.current = null;
       setKnobOffset({ x: 0, y: 0 });
       setIsJoyActive(false);
       setMoveInput(0, 0);
-    }
-  }, [
-    isMirrorMode,
-    isCharacterView,
-    isShopDrawerOpen,
-    activeNpcDialog,
-    seatedMassageChairId,
-    isInCar,
-    setMoveInput
-  ]);
-
-  // Smooth steering wheel return-to-center & keyboard steering visual sync
-  useEffect(() => {
-    if (!showSteeringWheel) {
-      wheelPointerIdRef.current = null;
-      wheelDegRef.current = 0;
-      setIsWheelActive(false);
       liveCarState.steerInput = 0;
-      return;
+      liveScooterState.steerInput = 0;
+      liveSportGearState.steerInput = 0;
     }
-
-    let rafId = 0;
-    const tick = () => {
-      if (wheelPointerIdRef.current === null) {
-        // Spring visual wheel smoothly toward current liveCarState.steerInput (supports keyboard A/D too)
-        const targetDeg = liveCarState.steerInput * MAX_WHEEL_DEG;
-        wheelDegRef.current += (targetDeg - wheelDegRef.current) * 0.24;
-        if (Math.abs(wheelDegRef.current) < 0.35 && Math.abs(targetDeg) < 0.01) {
-          wheelDegRef.current = 0;
-        }
-      }
-      if (wheelSvgRef.current) {
-        wheelSvgRef.current.style.transform = `rotate(${wheelDegRef.current.toFixed(1)}deg)`;
-      }
-      rafId = window.requestAnimationFrame(tick);
-    };
-    rafId = window.requestAnimationFrame(tick);
-
-    return () => {
-      window.cancelAnimationFrame(rafId);
-      wheelPointerIdRef.current = null;
-      liveCarState.steerInput = 0;
-    };
-  }, [showSteeringWheel]);
+  }, [hideJoystick, setMoveInput]);
 
   // Cleanup on unmount
   useEffect(() => {
     return () => {
       setMoveInput(0, 0);
       liveCarState.steerInput = 0;
+      liveScooterState.steerInput = 0;
+      liveSportGearState.steerInput = 0;
       liveCarState.isCameraDragging = false;
     };
   }, [setMoveInput]);
@@ -126,7 +105,6 @@ export function MobileControls() {
     const onWheel = (e: WheelEvent) => {
       if (!(e.target instanceof HTMLCanvasElement)) return;
       e.preventDefault();
-      // Normalize & clamp wheel delta across notched mouse wheels & smooth trackpad pinch (ctrlKey)
       const rawStep = e.ctrlKey ? e.deltaY * 0.008 : e.deltaY * 0.0012;
       const scaleStep = Math.max(-0.16, Math.min(0.16, rawStep));
       useGameStore.getState().adjustCameraZoom(scaleStep);
@@ -155,7 +133,6 @@ export function MobileControls() {
       if (curDist > 8 && lastPinchDist > 8) {
         e.preventDefault();
         const st = useGameStore.getState();
-        // Spreading 2 fingers apart (curDist > lastPinchDist) reduces cameraZoom (< 1 = closer zoom-in!)
         const ratio = lastPinchDist / curDist;
         st.setCameraZoom(st.cameraZoom * ratio);
       }
@@ -172,11 +149,10 @@ export function MobileControls() {
     const onPointerDown = (e: PointerEvent) => {
       if (isPinching || camPointerId !== null) return;
       const st = useGameStore.getState();
-      // Never rotate background scene in Mirror Mode (character turns via the 4 translucent mirror arrows)
       if (st.isMirrorMode) return;
       if (!(e.target instanceof HTMLCanvasElement)) return;
-      // In 360° Character View, allow swiping anywhere on the canvas
-      if (!st.isCharacterView && e.clientX < window.innerWidth * 0.42) return;
+      const fullScreenOrbit = st.isCharacterView || st.activeSportGymActivity !== 'none';
+      if (!fullScreenOrbit && e.clientX < window.innerWidth * 0.42) return;
 
       camPointerId = e.pointerId;
       startX = e.clientX;
@@ -264,7 +240,7 @@ export function MobileControls() {
     setKnobOffset({ x: dx, y: dy });
 
     const normX = dx / MAX_STICK_RADIUS;
-    const normY = -dy / MAX_STICK_RADIUS; // Up = forward (+1)
+    const normY = -dy / MAX_STICK_RADIUS; // Up = forward (+1), Down = backward/reverse (-1)
     const mag = Math.hypot(normX, normY);
 
     if (mag < DEADZONE) {
@@ -302,176 +278,24 @@ export function MobileControls() {
     setMoveInput(0, 0);
   };
 
-  // Translucent Steering Wheel pointer handlers: supports both intuitive rim rotation & horizontal swipe
-  const handleWheelPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (wheelPointerIdRef.current !== null) return;
-    e.stopPropagation();
-    wheelPointerIdRef.current = e.pointerId;
-    try {
-      e.currentTarget.setPointerCapture(e.pointerId);
-    } catch {
-      // Ignore synthetic pointer capture fallback
-    }
-    setIsWheelActive(true);
-    wheelDragStartXRef.current = e.clientX;
-    wheelStartDegRef.current = wheelDegRef.current;
-
-    const el = wheelRef.current;
-    if (el) {
-      const rect = el.getBoundingClientRect();
-      const cx = rect.left + rect.width / 2;
-      const cy = rect.top + rect.height / 2;
-      wheelLastAngleRef.current = Math.atan2(e.clientY - cy, e.clientX - cx);
-    }
-  };
-
-  const handleWheelPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (e.pointerId !== wheelPointerIdRef.current) return;
-    e.stopPropagation();
-    const el = wheelRef.current;
-    if (!el) return;
-
-    const rect = el.getBoundingClientRect();
-    const cx = rect.left + rect.width / 2;
-    const cy = rect.top + rect.height / 2;
-    const dx = e.clientX - cx;
-    const dy = e.clientY - cy;
-    const distFromCenter = Math.hypot(dx, dy);
-
-    let nextDeg = wheelDegRef.current;
-    if (distFromCenter >= 20) {
-      // Smooth angular rotation around the wheel rim
-      const curAngle = Math.atan2(dy, dx);
-      let deltaRad = curAngle - wheelLastAngleRef.current;
-      while (deltaRad > Math.PI) deltaRad -= Math.PI * 2;
-      while (deltaRad < -Math.PI) deltaRad += Math.PI * 2;
-      wheelLastAngleRef.current = curAngle;
-      nextDeg = wheelDegRef.current + (deltaRad * 180) / Math.PI * 1.15;
-    } else {
-      // Near wheel hub: horizontal drag steers intuitively left/right
-      nextDeg = wheelStartDegRef.current + (e.clientX - wheelDragStartXRef.current) * 1.65;
-    }
-
-    nextDeg = Math.max(-MAX_WHEEL_DEG, Math.min(MAX_WHEEL_DEG, nextDeg));
-    wheelDegRef.current = nextDeg;
-    liveCarState.steerInput = Math.max(-1, Math.min(1, nextDeg / MAX_WHEEL_DEG));
-    if (wheelSvgRef.current) {
-      wheelSvgRef.current.style.transform = `rotate(${nextDeg.toFixed(1)}deg)`;
-    }
-  };
-
-  const handleWheelPointerEnd = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (e.pointerId !== wheelPointerIdRef.current) return;
-    e.stopPropagation();
-    wheelPointerIdRef.current = null;
-    setIsWheelActive(false);
-    liveCarState.steerInput = 0;
-  };
-
-  if (showSteeringWheel) {
-    return (
-      <div className="mobile-controls-layer" aria-label="Vô lăng điều khiển xe Hyundai Tucson">
-        <div
-          ref={wheelRef}
-          className={`car-steering-wheel-dock ${isWheelActive ? 'active' : ''}`}
-          data-testid="car-steering-wheel"
-          role="slider"
-          aria-label="Vô lăng xoay bánh xe"
-          aria-valuemin={-100}
-          aria-valuemax={100}
-          aria-valuenow={Math.round(liveCarState.steerInput * 100)}
-          onPointerDown={handleWheelPointerDown}
-          onPointerMove={handleWheelPointerMove}
-          onPointerUp={handleWheelPointerEnd}
-          onPointerCancel={handleWheelPointerEnd}
-        >
-          <div ref={wheelSvgRef} className="car-steering-wheel">
-            <svg viewBox="0 0 128 128" width="128" height="128" aria-hidden="true">
-              {/* Outer translucent steering wheel rim */}
-              <circle
-                cx="64"
-                cy="64"
-                r="52"
-                fill="none"
-                stroke="rgba(255, 255, 255, 0.78)"
-                strokeWidth="12"
-              />
-              <circle
-                cx="64"
-                cy="64"
-                r="52"
-                fill="none"
-                stroke="rgba(18, 28, 46, 0.34)"
-                strokeWidth="6"
-              />
-              {/* 12-o'clock top alignment notch */}
-              <rect
-                x="60"
-                y="6.5"
-                width="8"
-                height="12"
-                rx="3"
-                fill="rgba(255, 255, 255, 0.96)"
-              />
-              {/* Left, right & bottom Tucson 3-spoke arms */}
-              <path
-                d="M 16 60 L 47 62 L 47 72 L 16 70 Z"
-                fill="rgba(255, 255, 255, 0.62)"
-              />
-              <path
-                d="M 112 60 L 81 62 L 81 72 L 112 70 Z"
-                fill="rgba(255, 255, 255, 0.62)"
-              />
-              <path
-                d="M 55 78 L 73 78 L 70 112 L 58 112 Z"
-                fill="rgba(255, 255, 255, 0.62)"
-              />
-              {/* Center hub + subtle Hyundai oval emblem */}
-              <circle
-                cx="64"
-                cy="66"
-                r="20"
-                fill="rgba(18, 28, 48, 0.42)"
-                stroke="rgba(255, 255, 255, 0.78)"
-                strokeWidth="2.5"
-              />
-              <ellipse
-                cx="64"
-                cy="66"
-                rx="11"
-                ry="6.5"
-                fill="none"
-                stroke="rgba(255, 255, 255, 0.92)"
-                strokeWidth="1.8"
-              />
-              <path
-                d="M 59 69.5 L 62 62.5 M 69 62.5 L 66 69.5 M 60.5 66.8 C 63 65.4 65 66.2 67.5 65.2"
-                fill="none"
-                stroke="rgba(255, 255, 255, 0.94)"
-                strokeWidth="1.6"
-                strokeLinecap="round"
-              />
-            </svg>
-          </div>
-        </div>
-      </div>
-    );
-  }
-
-  if (
-    isMirrorMode ||
-    isCharacterView ||
-    isShopDrawerOpen ||
-    activeNpcDialog ||
-    seatedMassageChairId ||
-    isInCar
-  ) {
+  if (hideJoystick) {
     return null;
   }
 
+  const ariaLabel =
+    carBoardingState === 'seated' && isCarEngineOn
+      ? 'Điều khiển xe Hyundai Tucson'
+      : isRidingScooter
+        ? 'Điều khiển xe máy điện VinFast'
+        : activeSportGear === 'patin'
+          ? 'Điều khiển Giầy trượt Patin'
+          : activeSportGear === 'kick_scooter'
+            ? 'Điều khiển Xe Scooter'
+            : 'Điều khiển cảm ứng';
+
   return (
-    <div className="mobile-controls-layer" aria-label="Điều khiển cảm ứng">
-      {/* Left-half Virtual Joystick */}
+    <div className="mobile-controls-layer" aria-label={ariaLabel}>
+      {/* Unified Virtual Joystick for Walking, Car, Motorbike, Patin & Youth Kick Scooter */}
       <div
         ref={baseRef}
         className={`joystick-base ${isJoyActive ? 'active' : ''}`}
@@ -492,4 +316,3 @@ export function MobileControls() {
     </div>
   );
 }
-

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
-import { COLLISION_BOXES, MALL_BOUNDS } from './mallLayout';
+import { COLLISION_BOXES, MALL_BOUNDS, registerExtraPlayerCollider } from './mallLayout';
 import { ATRIUM_MASSAGE_CHAIRS, type MassageChairId } from './massageState';
+import { livePlayerTransform } from './characterRefinement';
 
 export type CarBoardingState =
   | 'outside'
@@ -26,12 +27,12 @@ export interface WallImpactMark {
   nx: number;
   nz: number;
   severity: number; // 0.3..1.0
-  kind: 'wall' | 'column' | 'chair';
+  kind: 'wall' | 'column' | 'chair' | 'fountain';
 }
 
 export interface DynamicPropState {
   id: string;
-  kind: 'plant' | 'stand' | 'fixture';
+  kind: 'plant' | 'stand' | 'fixture' | 'bench' | 'mirror';
   homeX: number;
   homeZ: number;
   x: number;
@@ -44,6 +45,7 @@ export interface DynamicPropState {
   tiltYaw: number; // direction prop fell toward
   spinVel: number;
   bumpHeight: number; // height of fallen prop for wheel-climb suspension tilt
+  mounted?: boolean;
 }
 
 export interface ChairDamageState {
@@ -65,10 +67,10 @@ export const TUCSON_DIMS = {
   maxSteerRad: 0.56, // ~32° max front wheel steering angle
   maxForwardSpeed: 6.2,
   maxReverseSpeed: 3.3,
-  homeX: 0.28,
+  homeX: -35.5,
   homeY: 0.022,
-  homeZ: -0.58,
-  homeYaw: 0.28
+  homeZ: 0.35,
+  homeYaw: -Math.PI * 0.5
 } as const;
 
 /**
@@ -170,38 +172,50 @@ export const liveCarState = {
 export function spawnDroppedCarKey(
   fromX: number,
   fromZ: number,
-  dirX: number,
-  dirZ: number
+  _dirX: number,
+  _dirZ: number
 ): boolean {
   if (liveCarState.keyDropped || liveCarState.keyCollected) return false;
-  const len = Math.hypot(dirX, dirZ) || 1;
-  const nx = dirX / len;
-  const nz = dirZ / len;
-  // Angle slightly sideways so the key lands clearly visible in front of the player
-  const sideX = -nz * 0.36 + nx * 0.93;
-  const sideZ = nx * 0.36 + nz * 0.93;
+  // Aim directly toward a clearly visible landing spot ~0.78m in front of the main player's feet!
+  const px = livePlayerTransform.x;
+  const pz = livePlayerTransform.z;
+  const pYaw = livePlayerTransform.rotY;
+  const targetX = px + Math.sin(pYaw) * 0.78;
+  const targetZ = pz + Math.cos(pYaw) * 0.78;
+
+  const startX = fromX;
+  const startY = 1.08;
+  const startZ = fromZ;
+  // Flight time of parabolic hop with g = -9.8 m/s² from y=1.08 with vy=2.45 -> lands at y=0.05 in ~0.78s
+  const flightTime = 0.78;
+  const vx = (targetX - startX) / flightTime;
+  const vz = (targetZ - startZ) / flightTime;
+
   liveCarState.keyDropped = true;
   liveCarState.keyLanded = false;
-  liveCarState.keyX = fromX + sideX * 0.24;
-  liveCarState.keyY = 1.08;
-  liveCarState.keyZ = fromZ + sideZ * 0.24;
-  liveCarState.keyVx = sideX * 2.15;
-  liveCarState.keyVy = 3.25;
-  liveCarState.keyVz = sideZ * 2.15;
+  liveCarState.keyX = startX;
+  liveCarState.keyY = startY;
+  liveCarState.keyZ = startZ;
+  liveCarState.keyVx = Math.max(-4.5, Math.min(4.5, vx));
+  liveCarState.keyVy = 2.45;
+  liveCarState.keyVz = Math.max(-4.5, Math.min(4.5, vz));
   liveCarState.keySpinY = 0;
   return true;
 }
 
 export function registerDynamicProp(
   id: string,
-  kind: 'plant' | 'stand' | 'fixture',
+  kind: 'plant' | 'stand' | 'fixture' | 'bench' | 'mirror',
   x: number,
   z: number,
   radius: number,
   bumpHeight: number
 ): DynamicPropState {
   const existing = liveCarState.dynamicProps.get(id);
-  if (existing) return existing;
+  if (existing) {
+    existing.mounted = true;
+    return existing;
+  }
   const entry: DynamicPropState = {
     id,
     kind,
@@ -216,7 +230,8 @@ export function registerDynamicProp(
     tiltAngle: 0,
     tiltYaw: 0,
     spinVel: 0,
-    bumpHeight
+    bumpHeight,
+    mounted: true
   };
   liveCarState.dynamicProps.set(id, entry);
   return entry;
@@ -306,6 +321,10 @@ export function resolveNpcAgainstCar(
   nz: number,
   npcRadius = 0.34
 ): [number, number] {
+  // When driving the car or scooter, there is zero collision with NPCs
+  if (liveCarState.boardingState !== 'outside' || liveScooterHazard.active) {
+    return [nx, nz];
+  }
   const [lx, lz] = worldToCarLocal(nx, nz);
   const padX = TUCSON_DIMS.halfWidth + npcRadius + 0.14;
   const padZ = TUCSON_DIMS.halfLength + npcRadius + 0.18;
@@ -334,6 +353,18 @@ export interface NpcDodgeResult {
 }
 
 /**
+ * Lightweight 60fps hazard mirror for the moving VinFast electric scooter so every mall NPC
+ * agilely dodges it automatically without introducing circular module dependencies.
+ */
+export const liveScooterHazard = {
+  active: false,
+  x: 12.0,
+  z: 18.0,
+  yaw: Math.PI,
+  speed: 0
+};
+
+/**
  * Proactive agile car-evasion solver guaranteeing that NO NPC can ever be hit or run over by the Tucson.
  * Detects the car early in its projected path and sidesteps swiftly toward the clearer open flank.
  */
@@ -345,24 +376,94 @@ export function computeNpcAgileCarDodge(
   dt: number,
   clampFn: (x: number, z: number, r: number) => [number, number]
 ): NpcDodgeResult {
+  // While driving a vehicle (car or scooter), atrium NPCs are hidden and there is zero NPC collision
+  if (liveCarState.boardingState !== 'outside' || liveScooterHazard.active) {
+    return { dodging: false, x: nx, z: nz, yaw: 0, side: preferredSide };
+  }
   const carSpeed = liveCarState.speed;
   const absSpeed = Math.abs(carSpeed);
   const [clx, clz] = worldToCarLocal(nx, nz);
   const carCos = Math.cos(liveCarState.yaw);
   const carSin = Math.sin(liveCarState.yaw);
 
-  // Compute safe clearance corridor ahead of the car's travel direction (or around car if very close)
+  // Compute wide panic-evasion corridor ahead of the car's travel direction (NPCs scatter early!)
   const travelDir = absSpeed > 0.08 ? Math.sign(carSpeed) : 1;
   const aheadDist = clz * travelDir;
-  const safeHalfW = TUCSON_DIMS.halfWidth + bodyRadius + 0.95;
-  const lookAhead = 2.6 + absSpeed * 1.15;
+  const safeHalfW = TUCSON_DIMS.halfWidth + bodyRadius + (absSpeed > 0.25 ? 2.15 : 1.05);
+  const lookAhead = absSpeed > 0.25 ? 4.4 + absSpeed * 1.65 : 2.6 + absSpeed * 1.15;
 
   const insideDangerZone =
     Math.abs(clx) < safeHalfW &&
-    ((absSpeed > 0.08 && aheadDist > -TUCSON_DIMS.halfLength - 0.65 && aheadDist < TUCSON_DIMS.halfLength + lookAhead) ||
-      (Math.abs(clz) < TUCSON_DIMS.halfLength + bodyRadius + 0.55 && Math.abs(clx) < TUCSON_DIMS.halfWidth + bodyRadius + 0.55));
+    ((absSpeed > 0.10 && aheadDist > -TUCSON_DIMS.halfLength - 0.85 && aheadDist < TUCSON_DIMS.halfLength + lookAhead) ||
+      (absSpeed > 0.08 && Math.abs(clz) < TUCSON_DIMS.halfLength + bodyRadius + 0.85 && Math.abs(clx) < TUCSON_DIMS.halfWidth + bodyRadius + 0.85) ||
+      (Math.abs(clz) < TUCSON_DIMS.halfLength + bodyRadius + 0.08 && Math.abs(clx) < TUCSON_DIMS.halfWidth + bodyRadius + 0.08));
 
   if (!insideDangerZone) {
+    // Also check agile evasion against the moving VinFast electric scooter so NPCs always dodge it cleanly
+    if (liveScooterHazard.active) {
+      const scSpeed = liveScooterHazard.speed;
+      const scAbs = Math.abs(scSpeed);
+      const sdx = nx - liveScooterHazard.x;
+      const sdz = nz - liveScooterHazard.z;
+      const scCos = Math.cos(liveScooterHazard.yaw);
+      const scSin = Math.sin(liveScooterHazard.yaw);
+      const slx = sdx * scCos - sdz * scSin;
+      const slz = sdx * scSin + sdz * scCos;
+      const scTravel = scAbs > 0.12 ? Math.sign(scSpeed) : 1;
+      const scAhead = slz * scTravel;
+      const scHalfW = 0.44 + bodyRadius + 0.72;
+      const scHalfL = 0.96;
+      const scLook = 2.0 + scAbs * 0.95;
+
+      const inScooterDanger =
+        Math.abs(slx) < scHalfW &&
+        ((scAbs > 0.12 && scAhead > -scHalfL - 0.5 && scAhead < scHalfL + scLook) ||
+          (scAbs > 0.08 && Math.abs(slz) < scHalfL + bodyRadius + 0.42 && Math.abs(slx) < 0.44 + bodyRadius + 0.42));
+
+      if (inScooterDanger) {
+        let sSide = preferredSide !== 0 ? preferredSide : slx >= 0 ? 1 : -1;
+        const scCandA = clampFn(nx + scCos * sSide * 0.95, nz - scSin * sSide * 0.95, bodyRadius);
+        const scCandB = clampFn(nx - scCos * sSide * 0.95, nz + scSin * sSide * 0.95, bodyRadius);
+        const sGainA = Math.hypot(scCandA[0] - nx, scCandA[1] - nz);
+        const sGainB = Math.hypot(scCandB[0] - nx, scCandB[1] - nz);
+        if (sGainA < 0.36 && sGainB > sGainA + 0.2) {
+          sSide = -sSide;
+        }
+        const latX = scCos * sSide;
+        const latZ = -scSin * sSide;
+        const awayLen = Math.hypot(sdx, sdz) || 1;
+        const mixX = latX * 0.84 + (sdx / awayLen) * 0.34;
+        const mixZ = latZ * 0.84 + (sdz / awayLen) * 0.34;
+        const mixLen = Math.hypot(mixX, mixZ) || 1;
+        const escX = mixX / mixLen;
+        const escZ = mixZ / mixLen;
+        const scUrg = THREE.MathUtils.clamp(1 - Math.max(0, scAhead - scHalfL) / scLook, 0, 1);
+        const scSprint = 3.0 + scAbs * 0.82 + scUrg * 1.9;
+        let [sNextX, sNextZ] = clampFn(nx + escX * scSprint * dt, nz + escZ * scSprint * dt, bodyRadius);
+
+        // Hard separation so the scooter can never pass through the NPC
+        const nsdx = sNextX - liveScooterHazard.x;
+        const nsdz = sNextZ - liveScooterHazard.z;
+        const nslx = nsdx * scCos - nsdz * scSin;
+        const nslz = nsdx * scSin + nsdz * scCos;
+        const padX = 0.42 + bodyRadius + 0.14;
+        const padZ = scHalfL + bodyRadius + 0.14;
+        if (Math.abs(nslx) < padX && Math.abs(nslz) < padZ) {
+          const pushLx = nslx >= 0 ? padX : -padX;
+          const wx = liveScooterHazard.x + pushLx * scCos + nslz * scSin;
+          const wz = liveScooterHazard.z - pushLx * scSin + nslz * scCos;
+          [sNextX, sNextZ] = clampFn(wx, wz, bodyRadius);
+        }
+
+        return {
+          dodging: true,
+          x: sNextX,
+          z: sNextZ,
+          yaw: Math.atan2(escX, escZ),
+          side: sSide
+        };
+      }
+    }
     return { dodging: false, x: nx, z: nz, yaw: 0, side: preferredSide };
   }
 
@@ -390,7 +491,7 @@ export function computeNpcAgileCarDodge(
   const escZ = mixZ / mixLen;
 
   const proximityUrgency = THREE.MathUtils.clamp(1 - Math.max(0, aheadDist - TUCSON_DIMS.halfLength) / lookAhead, 0, 1);
-  const sprintSpeed = 3.2 + absSpeed * 0.85 + proximityUrgency * 2.2;
+  const sprintSpeed = 3.75 + absSpeed * 0.92 + proximityUrgency * 2.35;
 
   let [nextX, nextZ] = clampFn(nx + escX * sprintSpeed * dt, nz + escZ * sprintSpeed * dt, bodyRadius);
 
@@ -434,37 +535,87 @@ export interface HardCollisionResult {
   normalX: number;
   normalZ: number;
   zone: CarDamageZone;
-  kind: 'wall' | 'column' | 'chair' | 'glass_door' | 'cabinet' | 'counter' | 'bar';
+  kind: 'wall' | 'column' | 'chair' | 'glass_door' | 'cabinet' | 'counter' | 'bar' | 'fountain';
   chairId?: MassageChairId;
 }
 
 /**
  * Heavy solid structures that STOP the Hyundai Tucson dead:
- * - Outer walls, partition walls, columns/piers, showcase backdrop wall, massage chairs, ATM Cash Corner
+ * - Outer walls, partition walls, columns/piers, central fountain, showcase backdrop wall, massage chairs, ATM Cash Corner
  * - Large heavy cabinets ("tủ đồ to"), checkout counters ("quầy thu ngân"), and bars ("bar")!
  * Light shop tables, benches, racks, promo wire bins, potted plants, totems & bollards remain knockable!
  */
 export function isHardObstacleBox(id: string): boolean {
   if (
     id === 'tucson-backdrop' ||
+    id === 'vinfast-showroom-backdrop' ||
     id === 'atm-cash-corner' ||
+    // Note: central-fountain-basin is handled by exact circular rim check (FOUNTAIN_RIM_RADIUS = 4.48m)
+    // so diagonal square AABB corners NEVER create invisible 1.8m walls around the round fountain!
+    // Large restaurant, cafe & bakery counters, freezers, bars, booths & WC walls/stalls
+    id === 'bbq-buffet-counter' ||
+    id === 'bbq-icecream-freezer' ||
+    id === 'bbq-drink-station' ||
+    id.startsWith('bbq-booth-') ||
+    id.startsWith('wc-') ||
+    id === 'hotpot-sauce-bar' ||
+    id === 'pizza-oven-counter' ||
+    id === 'bakery-gelato-counter' ||
+    id === 'bakery-ne-fridge' ||
+    id === 'bakery-west-breadtalk' ||
+    id === 'bakery-sakura-island' ||
+    // Watch & Eyewear boutique large cabinets, counters, vitrines & optical islands
+    id === 'watch-north-counter' ||
+    id === 'watch-north-eyewear-cabinet' ||
+    id === 'watch-east-crimson-cabinet' ||
+    id === 'watch-sales-bar' ||
+    id.startsWith('watch-vitrine-') ||
+    id.startsWith('watch-optical-island-') ||
+    id.startsWith('watch-island-') ||
+    // Beauty Salon large reception desk, cutting island, shampoo/facial rooms & partitions
+    id === 'salon-reception' ||
+    id === 'salon-wash-row' ||
+    id === 'beauty-reception-desk' ||
+    id === 'beauty-cutting-island' ||
+    id === 'beauty-perm-zone' ||
+    id === 'beauty-shampoo-partition' ||
+    id === 'beauty-shampoo-beds' ||
+    id === 'beauty-facial-beds' ||
+    id === 'beauty-waiting-sofa' ||
+    id === 'beauty-manicure-table' ||
+    id === 'beauty-pedicure-chairs' ||
+    // CANIFA large wall cabinets/rails, checkout counter & window platforms (small tables & sock stands remain knockable!)
+    id === 'canifa-west-wall-rails' ||
+    id === 'canifa-counter-south' ||
+    id === 'canifa-family-podium' ||
+    id.startsWith('canifa-window-') ||
+    // Sport Pavilion heavy central C-ring hub & display plinths (mirror & apparel rack remain knockable!)
+    id.startsWith('sport-center-hub-') ||
+    id === 'sport-se-scooter-plinth' ||
+    id === 'sport-sw-patin-plinth' ||
+    id === 'sport-gym-rack' ||
+    id === 'sport-treadmill' ||
+    // Mall walls, columns, piers & massage chairs
     id.startsWith('wall-') ||
     id.startsWith('pier-') ||
+    id.startsWith('atrium-concrete-col-') ||
     id.startsWith('arcade-wall-') ||
     id.startsWith('atrium-massage-chair-') ||
     // Checkout counters & Bar ("quầy thu ngân, bar")
     id === 'counter-clothing' ||
     id === 'highlands-espresso-bar' ||
+    id === 'highlands-main-bar' ||
     id === 'highlands-banquette' ||
+    id === 'highlands-west-banquette' ||
     id === 'vascara-pos-counter' ||
-    id.startsWith('winmart-checkout-') ||
+    id.startsWith('winmart-') ||
     // Large heavy cabinets, tall gondolas, chillers, freezers & jewelry/glass showcase cabinets ("tủ đồ to")
     id.startsWith('jewelry-l-counter') ||
+    id.startsWith('jewelry-center-circular-') ||
+    id === 'jewelry-vip-lounge' ||
     id === 'jewelry-eyewear-cabinet' ||
     id.startsWith('uniqlo-front-glass-showcase') ||
-    id.startsWith('winmart-wall-') ||
-    id.startsWith('winmart-sanaky-') ||
-    id.startsWith('winmart-gondola-')
+    id.startsWith('shoe-arch-')
   ) {
     return true;
   }
@@ -474,18 +625,23 @@ export function isHardObstacleBox(id: string): boolean {
 /**
  * Dynamic fixture IDs that correspond to heavy solid counters/cabinets/bars and must stay grounded
  * (handled as hard car-stopping obstacles rather than flying props).
+ * Small stands, racks, tables, baskets, mannequins & fitting mirrors remain knockable/shatterable!
  */
 export function isSolidHeavyFixtureId(propId: string): boolean {
   return (
-    propId.startsWith('wm-checkout-') ||
-    propId.startsWith('wm-freezer-') ||
-    propId.startsWith('wm-gondola-') ||
+    (propId.startsWith('wm-') && !propId.startsWith('wm-basket-')) ||
     propId === 'vascara-pos-counter' ||
     propId.startsWith('jewelry-l-counter') ||
+    propId.startsWith('jewelry-center-circular-') ||
     propId === 'jewelry-eyewear-cabinet' ||
     propId.startsWith('uniqlo-front-glass-showcase') ||
     propId === 'highlands-espresso-bar' ||
-    propId === 'counter-clothing'
+    propId === 'highlands-main-bar' ||
+    propId === 'counter-clothing' ||
+    propId.startsWith('shoe-arch-') ||
+    propId === 'canifa-counter-south' ||
+    propId === 'watch-north-eyewear-cabinet' ||
+    propId === 'watch-east-crimson-cabinet'
   );
 }
 
@@ -592,16 +748,20 @@ export function castHeadlightRayToWall(
 }
 
 const CAR_TEST_POINTS: Array<{ lx: number; lz: number; zone: CarDamageZone; r: number }> = [
-  { lx: 0.72, lz: 2.02, zone: 'frontLeft', r: 0.28 },
-  { lx: 0.0, lz: 2.06, zone: 'frontCenter', r: 0.28 },
-  { lx: -0.72, lz: 2.02, zone: 'frontRight', r: 0.28 },
-  { lx: 0.72, lz: -2.02, zone: 'rearLeft', r: 0.28 },
-  { lx: 0.0, lz: -2.06, zone: 'rearCenter', r: 0.28 },
-  { lx: -0.72, lz: -2.02, zone: 'rearRight', r: 0.28 },
-  { lx: 0.74, lz: 0.75, zone: 'frontLeft', r: 0.26 },
-  { lx: -0.74, lz: 0.75, zone: 'frontRight', r: 0.26 },
-  { lx: 0.74, lz: -0.75, zone: 'rearLeft', r: 0.26 },
-  { lx: -0.74, lz: -0.75, zone: 'rearRight', r: 0.26 }
+  { lx: 0.68, lz: 1.98, zone: 'frontLeft', r: 0.22 },
+  { lx: 0.0, lz: 2.02, zone: 'frontCenter', r: 0.22 },
+  { lx: -0.68, lz: 1.98, zone: 'frontRight', r: 0.22 },
+  { lx: 0.68, lz: -1.98, zone: 'rearLeft', r: 0.22 },
+  { lx: 0.0, lz: -2.02, zone: 'rearCenter', r: 0.22 },
+  { lx: -0.68, lz: -1.98, zone: 'rearRight', r: 0.22 },
+  { lx: 0.70, lz: 0.72, zone: 'frontLeft', r: 0.21 },
+  { lx: -0.70, lz: 0.72, zone: 'frontRight', r: 0.21 },
+  { lx: 0.70, lz: -0.72, zone: 'rearLeft', r: 0.21 },
+  { lx: -0.70, lz: -0.72, zone: 'rearRight', r: 0.21 },
+  // Interior spine probes sized strictly within the car body width
+  { lx: 0.0, lz: 1.02, zone: 'frontCenter', r: 0.46 },
+  { lx: 0.0, lz: 0.0, zone: 'frontCenter', r: 0.54 },
+  { lx: 0.0, lz: -1.02, zone: 'rearCenter', r: 0.46 }
 ];
 
 /**
@@ -634,6 +794,7 @@ export function testCarHardObstacles(
       const ov = minX - (wx - r);
       if (ov > maxOverlap) {
         maxOverlap = ov;
+        const hitMainGlassEntrance = Math.abs(wz) < 4.75;
         bestHit = {
           hit: true,
           pushX: ov,
@@ -643,7 +804,7 @@ export function testCarHardObstacles(
           normalX: 1,
           normalZ: 0,
           zone: pt.zone,
-          kind: 'wall'
+          kind: hitMainGlassEntrance ? 'glass_door' : 'wall'
         };
       }
     } else if (wx + r > maxX) {
@@ -668,7 +829,6 @@ export function testCarHardObstacles(
       const ov = minZ - (wz - r);
       if (ov > maxOverlap) {
         maxOverlap = ov;
-        const hitMainGlassEntrance = Math.abs(wx) < 4.75;
         bestHit = {
           hit: true,
           pushX: 0,
@@ -678,7 +838,7 @@ export function testCarHardObstacles(
           normalX: 0,
           normalZ: 1,
           zone: pt.zone,
-          kind: hitMainGlassEntrance ? 'glass_door' : 'wall'
+          kind: 'wall'
         };
       }
     } else if (wz + r > maxZ) {
@@ -741,8 +901,9 @@ export function testCarHardObstacles(
 
         if (ov > maxOverlap) {
           maxOverlap = ov;
+          const isFountain = box.id === 'central-fountain-basin';
           const isChair = box.id.startsWith('atrium-massage-chair-');
-          const isCol = box.id.startsWith('pier-');
+          const isCol = box.id.startsWith('pier-') || box.id.startsWith('atrium-concrete-col-');
           const isBar = box.id === 'highlands-espresso-bar';
           const isCounter =
             box.id === 'counter-clothing' ||
@@ -752,9 +913,8 @@ export function testCarHardObstacles(
             box.id.startsWith('jewelry-l-counter') ||
             box.id === 'jewelry-eyewear-cabinet' ||
             box.id.startsWith('uniqlo-front-glass-showcase') ||
-            box.id.startsWith('winmart-wall-') ||
-            box.id.startsWith('winmart-sanaky-') ||
-            box.id.startsWith('winmart-gondola-') ||
+            box.id.startsWith('shoe-arch-') ||
+            (box.id.startsWith('winmart-') && !box.id.startsWith('winmart-checkout-')) ||
             box.id === 'highlands-banquette' ||
             box.id === 'atm-cash-corner';
           const chairId = isChair
@@ -769,20 +929,51 @@ export function testCarHardObstacles(
             normalX: nx,
             normalZ: nz,
             zone: pt.zone,
-            kind: isChair
-              ? 'chair'
-              : isBar
-                ? 'bar'
-                : isCounter
-                  ? 'counter'
-                  : isCabinet
-                    ? 'cabinet'
-                    : isCol
-                      ? 'column'
-                      : 'wall',
+            kind: isFountain
+              ? 'fountain'
+              : isChair
+                ? 'chair'
+                : isBar
+                  ? 'bar'
+                  : isCounter
+                    ? 'counter'
+                    : isCabinet
+                      ? 'cabinet'
+                      : isCol
+                        ? 'column'
+                        : 'wall',
             chairId
           };
         }
+      }
+    }
+  }
+
+  // Circular Central Fountain marble basin rim collision (radius 4.48m centered at (0, 0))
+  const FOUNTAIN_RIM_RADIUS = 4.48;
+  for (const pt of CAR_TEST_POINTS) {
+    const wx = candX + pt.lx * cosY + pt.lz * sinY;
+    const wz = candZ - pt.lx * sinY + pt.lz * cosY;
+    const dist = Math.hypot(wx, wz);
+    const minD = FOUNTAIN_RIM_RADIUS + pt.r;
+    if (dist < minD) {
+      const ov = minD - dist;
+      if (ov > maxOverlap) {
+        maxOverlap = ov;
+        const inv = dist > 1e-4 ? 1 / dist : 1;
+        const nx = wx * inv;
+        const nz = wz * inv;
+        bestHit = {
+          hit: true,
+          pushX: nx * ov,
+          pushZ: nz * ov,
+          impactX: nx * FOUNTAIN_RIM_RADIUS,
+          impactZ: nz * FOUNTAIN_RIM_RADIUS,
+          normalX: nx,
+          normalZ: nz,
+          zone: pt.zone,
+          kind: 'fountain'
+        };
       }
     }
   }
@@ -869,15 +1060,74 @@ export function recordHardImpact(hit: HardCollisionResult, impactSpeed: number, 
     liveCarState.wallImpacts.push({
       id: ++liveCarState.wallImpactSeq,
       x: hit.impactX + hit.normalX * 0.018,
-      y: hit.kind === 'chair' ? 0.56 : 0.76,
+      y: hit.kind === 'chair' ? 0.56 : hit.kind === 'fountain' ? 0.58 : 0.76,
       z: hit.impactZ + hit.normalZ * 0.018,
       nx: hit.normalX,
       nz: hit.normalZ,
       severity,
-      kind: hit.kind === 'chair' ? 'chair' : hit.kind === 'column' ? 'column' : 'wall'
+      kind:
+        hit.kind === 'fountain'
+          ? 'fountain'
+          : hit.kind === 'chair'
+            ? 'chair'
+            : hit.kind === 'column'
+              ? 'column'
+              : 'wall'
     });
     if (liveCarState.wallImpacts.length > 24) {
       liveCarState.wallImpacts.shift();
     }
   }
 }
+
+// Solid player collision against the parked Hyundai Tucson SUV + all live dynamic props
+// (34 corridor potted plants, showroom totems/bollards, freestanding mirrors, and light shop fixtures)
+registerExtraPlayerCollider((inX, inZ, radius, skipBoxId) => {
+  let x = inX;
+  let z = inZ;
+
+  if (liveCarState.boardingState === 'outside') {
+    [x, z] = resolvePlayerAgainstCar(x, z, radius);
+  }
+
+  for (const prop of liveCarState.dynamicProps.values()) {
+    if (prop.mounted === false) continue;
+    if (prop.kind === 'bench') continue;
+    if (isSolidHeavyFixtureId(prop.id)) continue;
+    if (
+      skipBoxId &&
+      (prop.id === skipBoxId ||
+        skipBoxId === `highlands-chair-${prop.id}` ||
+        prop.id.startsWith(skipBoxId))
+    ) {
+      continue;
+    }
+
+    let propR = prop.radius;
+    if (prop.knocked) {
+      propR = Math.min(prop.radius, 0.36);
+    } else if (prop.kind === 'mirror') {
+      propR = Math.min(prop.radius, 0.42);
+    } else if (prop.kind === 'fixture') {
+      propR = prop.id.startsWith('hl-seat-') ? 0.23 : Math.min(prop.radius, 0.46);
+    }
+
+    const dx = x - prop.x;
+    const dz = z - prop.z;
+    const minD = radius + propR;
+    const dSq = dx * dx + dz * dz;
+    if (dSq < minD * minD) {
+      if (dSq > 1e-6) {
+        const d = Math.sqrt(dSq);
+        const push = minD - d;
+        x += (dx / d) * push;
+        z += (dz / d) * push;
+      } else {
+        x += minD;
+      }
+    }
+  }
+
+  return [x, z];
+});
+

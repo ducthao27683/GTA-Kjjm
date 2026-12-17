@@ -17,8 +17,8 @@ export interface MassageChairSpec {
 }
 
 /**
- * 5 Luxury Sculpted Massage Chairs relocated to the Left side of the Main Entrance
- * (North-West Atrium Wall, facing +Z into the grand atrium).
+ * 5 Luxury Sculpted Massage Chairs ("Hàng 5 ghế mát-xa") along the West perimeter wall
+ * just North of Cửa chính (5m), facing +X into the grand concourse.
  * Chairs 2 & 4 are peacefully occupied by reclining NPC guests enjoying active Zero-G massage!
  */
 export const ATRIUM_MASSAGE_CHAIRS: MassageChairSpec[] = [
@@ -26,17 +26,17 @@ export const ATRIUM_MASSAGE_CHAIRS: MassageChairSpec[] = [
     id: 'chair-1',
     label: 'Ghế mát xa 1',
     finish: 'toshiko-obsidian',
-    position: [-15.2, 0.016, -19.05],
-    rotationY: 0,
-    standExitPosition: [-15.2, 0, -17.65]
+    position: [-60.8, 0.016, -19.5],
+    rotationY: Math.PI / 2,
+    standExitPosition: [-59.15, 0, -19.5]
   },
   {
     id: 'chair-2',
     label: 'Ghế mát xa 2',
     finish: 'kingsport-burgundy',
-    position: [-13.1, 0.016, -19.05],
-    rotationY: 0,
-    standExitPosition: [-13.1, 0, -17.65],
+    position: [-60.8, 0.016, -17.3],
+    rotationY: Math.PI / 2,
+    standExitPosition: [-59.15, 0, -17.3],
     occupiedByNpc: true,
     npcSeed: 7301,
     npcGender: 'female'
@@ -45,17 +45,17 @@ export const ATRIUM_MASSAGE_CHAIRS: MassageChairSpec[] = [
     id: 'chair-3',
     label: 'Ghế mát xa 3',
     finish: 'toshiko-obsidian',
-    position: [-11.0, 0.016, -19.05],
-    rotationY: 0,
-    standExitPosition: [-11.0, 0, -17.65]
+    position: [-60.8, 0.016, -15.1],
+    rotationY: Math.PI / 2,
+    standExitPosition: [-59.15, 0, -15.1]
   },
   {
     id: 'chair-4',
     label: 'Ghế mát xa 4',
     finish: 'kingsport-burgundy',
-    position: [-8.9, 0.016, -19.05],
-    rotationY: 0,
-    standExitPosition: [-8.9, 0, -17.65],
+    position: [-60.8, 0.016, -12.9],
+    rotationY: Math.PI / 2,
+    standExitPosition: [-59.15, 0, -12.9],
     occupiedByNpc: true,
     npcSeed: 7308,
     npcGender: 'male'
@@ -64,9 +64,9 @@ export const ATRIUM_MASSAGE_CHAIRS: MassageChairSpec[] = [
     id: 'chair-5',
     label: 'Ghế mát xa 5',
     finish: 'toshiko-obsidian',
-    position: [-6.8, 0.016, -19.05],
-    rotationY: 0,
-    standExitPosition: [-6.8, 0, -17.65]
+    position: [-60.8, 0.016, -10.7],
+    rotationY: Math.PI / 2,
+    standExitPosition: [-59.15, 0, -10.7]
   }
 ];
 
@@ -94,9 +94,21 @@ export function getMassageChairById(id: string | null): MassageChairSpec | null 
   return ATRIUM_MASSAGE_CHAIRS.find((c) => c.id === id) ?? null;
 }
 
+export interface ActiveChairYank {
+  chairId: MassageChairId;
+  startedAtMs: number;
+  durationMs: number;
+  chairX: number;
+  chairZ: number;
+  chairRotY: number;
+  npcGender: 'male' | 'female';
+  npcSeed: number;
+  fallSfxPlayed: boolean;
+}
+
 /**
- * Shared 60fps mutable bus synchronizing exact chair recline angle & gentle vibration
- * between SculptedMassageChair and PlayerCharacter with zero React re-render overhead.
+ * Shared 60fps mutable bus synchronizing exact chair recline angle, gentle vibration,
+ * and NPC chair-ejection ("Lôi ra") animation between SculptedMassageChair and PlayerCharacter.
  */
 export const liveMassageState = {
   seatedChairId: null as string | null,
@@ -104,5 +116,7 @@ export const liveMassageState = {
   vibeX: 0,
   vibeY: 0,
   vibeZ: 0,
-  isRunning: false
+  isRunning: false,
+  ejectedChairIds: new Set<string>(),
+  activeYank: null as ActiveChairYank | null
 };

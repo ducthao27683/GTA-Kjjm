@@ -1,12 +1,26 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
+import { useGameStore } from '../store/useGameStore';
 import { livePlayerTransform } from './characterRefinement';
 import { ATRIUM_MASSAGE_CHAIRS } from './massageState';
 import { SculptedMassageChair } from './MassageChairModel';
 import { HyundaiTucsonShowroomAndVehicle } from './HyundaiTucsonModel';
+import { VinFastShowroom } from './VinFastShowroom';
 import { AtmCashCorner } from './AtmCashCorner';
+import { CentralAtriumFeatures } from './CentralAtriumFeatures';
+import { BlueprintNewShops, RelocatedShopsGlassEnclosures } from './BlueprintNewShops';
 import { liveCarState, registerDynamicProp } from './carState';
+import { PHOTO_ASSETS } from './mallTextures';
+import {
+  ShopZoneStreamGroup,
+  useActiveMallFloor,
+  useStreamingPosterTexture
+} from './MallLodEngine';
+import {
+  createLocalCachedProceduralTexture,
+  markSharedGpuAsset
+} from './staticModelLocalCache';
 
 export type Box = [x: number, y: number, z: number, width: number, height: number, depth: number];
 
@@ -23,86 +37,96 @@ export function mallTexture(width: number, height: number, paint: (ctx: CanvasRe
 }
 
 export function createOakPanel() {
-  return mallTexture(256, 512, (ctx) => {
-    const base = ctx.createLinearGradient(0, 0, 256, 0);
-    base.addColorStop(0, '#9d693c');
-    base.addColorStop(0.45, '#cd9b65');
-    base.addColorStop(1, '#ae7847');
-    ctx.fillStyle = base;
-    ctx.fillRect(0, 0, 256, 512);
-    for (let i = 0; i < 240; i++) {
-      const x = (i * 137.43) % 256;
-      ctx.strokeStyle = i % 3 === 0 ? '#f0c89742' : '#5b341829';
-      ctx.lineWidth = 0.45 + (i % 5) * 0.23;
-      ctx.beginPath();
-      ctx.moveTo(x, 0);
-      ctx.bezierCurveTo(x + Math.sin(i) * 14, 160, x - Math.sin(i) * 10, 330, x + Math.sin(i) * 4, 512);
-      ctx.stroke();
+  const tex = createLocalCachedProceduralTexture(
+    'atrium_oak_panel_v1',
+    256,
+    512,
+    (ctx) => {
+      const base = ctx.createLinearGradient(0, 0, 256, 0);
+      base.addColorStop(0, '#9d693c');
+      base.addColorStop(0.45, '#cd9b65');
+      base.addColorStop(1, '#ae7847');
+      ctx.fillStyle = base;
+      ctx.fillRect(0, 0, 256, 512);
+      for (let i = 0; i < 240; i++) {
+        const x = (i * 137.43) % 256;
+        ctx.strokeStyle = i % 3 === 0 ? '#f0c89742' : '#5b341829';
+        ctx.lineWidth = 0.45 + (i % 5) * 0.23;
+        ctx.beginPath();
+        ctx.moveTo(x, 0);
+        ctx.bezierCurveTo(x + Math.sin(i) * 14, 160, x - Math.sin(i) * 10, 330, x + Math.sin(i) * 4, 512);
+        ctx.stroke();
+      }
+      ctx.fillStyle = '#5a3c2888';
+      ctx.fillRect(0, 0, 2, 512);
+    },
+    (t) => {
+      t.anisotropy = 4;
     }
-    ctx.fillStyle = '#5a3c2888';
-    ctx.fillRect(0, 0, 2, 512);
-  });
+  );
+  return markSharedGpuAsset(tex);
 }
-
 
 export function createDarkPatternedStonePotTexture() {
-  const tex = mallTexture(512, 256, (ctx) => {
-    // Deep charcoal-basalt stone base ("chậu bằng đá thẫm màu có hoa văn")
-    const bg = ctx.createLinearGradient(0, 0, 0, 256);
-    bg.addColorStop(0, '#2c3038');
-    bg.addColorStop(0.5, '#20232a');
-    bg.addColorStop(1, '#16181d');
-    ctx.fillStyle = bg;
-    ctx.fillRect(0, 0, 512, 256);
+  const tex = createLocalCachedProceduralTexture(
+    'atrium_stone_pot_v1',
+    512,
+    256,
+    (ctx) => {
+      const bg = ctx.createLinearGradient(0, 0, 0, 256);
+      bg.addColorStop(0, '#2c3038');
+      bg.addColorStop(0.5, '#20232a');
+      bg.addColorStop(1, '#16181d');
+      ctx.fillStyle = bg;
+      ctx.fillRect(0, 0, 512, 256);
 
-    // Natural stone mineral speckles
-    for (let i = 0; i < 900; i++) {
-      const sx = (i * 73.7) % 512;
-      const sy = (i * 41.3) % 256;
-      ctx.fillStyle = i % 2 === 0 ? 'rgba(96, 104, 118, 0.22)' : 'rgba(10, 12, 15, 0.32)';
-      ctx.fillRect(sx, sy, 2.2, 2.2);
+      for (let i = 0; i < 900; i++) {
+        const sx = (i * 73.7) % 512;
+        const sy = (i * 41.3) % 256;
+        ctx.fillStyle = i % 2 === 0 ? 'rgba(96, 104, 118, 0.22)' : 'rgba(10, 12, 15, 0.32)';
+        ctx.fillRect(sx, sy, 2.2, 2.2);
+      }
+
+      for (const by of [38, 66, 186, 214]) {
+        ctx.fillStyle = '#4e5563';
+        ctx.fillRect(0, by, 512, 4);
+        ctx.fillStyle = '#0e1014';
+        ctx.fillRect(0, by + 4, 512, 3);
+      }
+
+      for (let x = 0; x < 512; x += 64) {
+        const cx = x + 32;
+        const cy = 126;
+        ctx.strokeStyle = '#626b7a';
+        ctx.lineWidth = 3.2;
+        ctx.beginPath();
+        ctx.moveTo(cx, cy - 36);
+        ctx.lineTo(cx + 24, cy);
+        ctx.lineTo(cx, cy + 36);
+        ctx.lineTo(cx - 24, cy);
+        ctx.closePath();
+        ctx.stroke();
+
+        ctx.strokeStyle = '#48505e';
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.arc(cx, cy, 13, 0, Math.PI * 2);
+        ctx.stroke();
+
+        ctx.fillStyle = '#6b7485';
+        ctx.beginPath();
+        ctx.arc(cx, cy, 4.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    },
+    (t) => {
+      t.wrapS = THREE.RepeatWrapping;
+      t.wrapT = THREE.ClampToEdgeWrapping;
+      t.anisotropy = 4;
     }
-
-    // Carved upper & lower horizontal stone relief bands
-    for (const by of [38, 66, 186, 214]) {
-      ctx.fillStyle = '#4e5563';
-      ctx.fillRect(0, by, 512, 4);
-      ctx.fillStyle = '#0e1014';
-      ctx.fillRect(0, by + 4, 512, 3);
-    }
-
-    // Intricate carved geometric diamond & lotus-scroll stone relief motifs around the belly
-    for (let x = 0; x < 512; x += 64) {
-      const cx = x + 32;
-      const cy = 126;
-      ctx.strokeStyle = '#626b7a';
-      ctx.lineWidth = 3.2;
-      ctx.beginPath();
-      ctx.moveTo(cx, cy - 36);
-      ctx.lineTo(cx + 24, cy);
-      ctx.lineTo(cx, cy + 36);
-      ctx.lineTo(cx - 24, cy);
-      ctx.closePath();
-      ctx.stroke();
-
-      ctx.strokeStyle = '#48505e';
-      ctx.lineWidth = 2.2;
-      ctx.beginPath();
-      ctx.arc(cx, cy, 13, 0, Math.PI * 2);
-      ctx.stroke();
-
-      // Inner carved stone rosette dot
-      ctx.fillStyle = '#6b7485';
-      ctx.beginPath();
-      ctx.arc(cx, cy, 4.5, 0, Math.PI * 2);
-      ctx.fill();
-    }
-  });
-  tex.wrapS = THREE.RepeatWrapping;
-  tex.wrapT = THREE.ClampToEdgeWrapping;
-  return tex;
+  );
+  return markSharedGpuAsset(tex);
 }
-
 
 export function createRetailEnvironment() {
   const env = mallTexture(512, 256, (ctx) => {
@@ -173,63 +197,360 @@ export function ArchitectureBoxes({
         depthWrite={opacity === 1}
         emissive={glow ? color : '#000000'}
         emissiveIntensity={glow}
+        toneMapped={glow < 1.5}
       />
     </instancedMesh>
   );
 }
 
-const decks: Box[] = [],
-  oak: Box[] = [],
-  rail: Box[] = [],
-  glass: Box[] = [],
-  cove: Box[] = [],
-  lamps: Box[] = [];
-for (const floor of [4.76, 7.65]) {
-  for (const side of [-1, 1]) {
-    decks.push([side * 27.25, floor, 0, 13.7, 0.34, 40.7]);
-    rail.push([side * 20.44, floor + 1.38, 0, 0.055, 0.055, 40.4]);
-    cove.push([side * 20.45, floor - 0.195, 0, 0.06, 0.025, 40.4]);
-    for (let i = 0; i < 25; i++) {
-      const z = -18.48 + i * 1.54;
-      oak.push([side * 20.42, floor + 0.4, z, 0.13, 0.57, 1.515]);
-      rail.push([side * 20.44, floor + 1.02, z - 0.74, 0.058, 0.76, 0.055]);
-      glass.push([side * 20.44, floor + 1.02, z, 0.034, 0.69, 1.46]);
-      lamps.push([side * 20.87, floor - 0.176, z, 0.16, 0.022, 0.13]);
+type CeilingDisc = [x: number, y: number, z: number, radius: number, height: number];
+
+function ArchitectureCeilingDiscs({
+  discs,
+  color,
+  roughness = 0.25,
+  metalness = 0.1,
+  glow = 0
+}: {
+  discs: CeilingDisc[];
+  color: string;
+  roughness?: number;
+  metalness?: number;
+  glow?: number;
+}) {
+  const ref = useRef<THREE.InstancedMesh>(null);
+  useLayoutEffect(() => {
+    const mesh = ref.current;
+    if (!mesh) return;
+    const transform = new THREE.Object3D();
+    discs.forEach(([x, y, z, radius, height], i) => {
+      transform.position.set(x, y, z);
+      transform.scale.set(radius, height, radius);
+      transform.updateMatrix();
+      mesh.setMatrixAt(i, transform.matrix);
+    });
+    mesh.instanceMatrix.needsUpdate = true;
+    mesh.computeBoundingSphere();
+  }, [discs]);
+  return (
+    <instancedMesh ref={ref} args={[undefined, undefined, discs.length]}>
+      <cylinderGeometry args={[1, 1, 1, 18]} />
+      <meshStandardMaterial
+        color={color}
+        roughness={roughness}
+        metalness={metalness}
+        emissive={glow ? color : '#000000'}
+        emissiveIntensity={glow}
+        toneMapped={glow < 1.5}
+      />
+    </instancedMesh>
+  );
+}
+
+// ============================================================================
+// RESTRUCTURED 108m × 108m GROUND FLOOR BLUEPRINT ARCHITECTURE (TẦNG 1 AEON MALL)
+// - UNIFIED FLOOR 2 CEILING SLAB (Y = 4.95m, h = 0.44m -> underside 4.73m, top deck 5.17m):
+//   Covers North/South outer shops & corridors, West/East perimeter walkways & entrances,
+//   West Hyundai Tucson Car Showcase, West Elevator Protrusion around shaft, East Escalator
+//   Landing, and all matrix corridors — ready for Floor 2 shop design!
+// - OPEN ATRIUM VOIDS (THÔNG TẦNG): ONLY Central Fountain Plaza/Cross-Hall + Inner Shops
+//   adjoining the Cross-Hall (Ô 3 Highlands, Ô 4 Bakery, Ô 7 Watch, Ô 8 Jewelry,
+//   Ô 9 Uniqlo, Ô 10 Canifa, and North Half of WinMart Z ∈ [13, 28])!
+// - 1.0m Glass Balustrades ("lan can kính cao 1m") + Warm Oak Fascia + Cove LEDs along all void edges!
+// ============================================================================
+const decks: Box[] = [];
+const oak: Box[] = [];
+const rail: Box[] = [];
+const glass: Box[] = [];
+const cove: Box[] = [];
+const lamps: Box[] = [];
+const gypsumTrim: Box[] = [];
+const recessedLedStrips: Box[] = [];
+const roundLampBezels: CeilingDisc[] = [];
+const roundLampLenses: CeilingDisc[] = [];
+const skylightTrusses: Box[] = [];
+
+const FLOOR2_Y = 5.65;
+const FLOOR2_H = 0.44; // Thick structural Floor 2 slab (underside Y = 5.43, top deck Y = 5.87)
+
+function addSlabRect(x1: number, x2: number, z1: number, z2: number, y = FLOOR2_Y, h = FLOOR2_H) {
+  decks.push([(x1 + x2) * 0.5, y, (z1 + z2) * 0.5, Math.abs(x2 - x1), h, Math.abs(z2 - z1)]);
+}
+
+/**
+ * Adds a crisp 1.0m glass balustrade + oak slab fascia + brushed metallic-grey handrail
+ * + underside warm cove LED along any axis-aligned Floor 2/3 void edge.
+ */
+function addBalustradeEdge(
+  axis: 'x' | 'z',
+  fixedCoord: number,
+  from: number,
+  to: number,
+  floorY = FLOOR2_Y,
+  slabH = FLOOR2_H
+) {
+  const minC = Math.min(from, to);
+  const maxC = Math.max(from, to);
+  const span = maxC - minC;
+  if (span < 0.25) return;
+  const mid = (minC + maxC) * 0.5;
+  const topY = floorY + slabH * 0.5;
+  const botY = floorY - slabH * 0.5;
+  const glassH = 1.0; // Exact 1.0m glass balustrade height
+  const glassY = topY + glassH * 0.5;
+  const railTopY = topY + glassH + 0.03;
+
+  // Continuous fascia, top handrail, base shoe & warm underside cove LED
+  if (axis === 'x') {
+    oak.push([mid, floorY, fixedCoord, span, slabH, 0.14]);
+    rail.push([mid, railTopY, fixedCoord, span, 0.055, 0.065]);
+    rail.push([mid, topY + 0.04, fixedCoord, span, 0.08, 0.08]);
+    cove.push([mid, botY - 0.02, fixedCoord, span, 0.032, 0.07]);
+  } else {
+    oak.push([fixedCoord, floorY, mid, 0.14, slabH, span]);
+    rail.push([fixedCoord, railTopY, mid, 0.065, 0.055, span]);
+    rail.push([fixedCoord, topY + 0.04, mid, 0.08, 0.08, span]);
+    cove.push([fixedCoord, botY - 0.02, mid, 0.07, 0.032, span]);
+  }
+
+  // Segmented 1.0m tempered glass panes + metallic-grey vertical stanchions
+  const segCount = Math.max(1, Math.round(span / 3.6));
+  const step = span / segCount;
+  for (let i = 0; i < segCount; i++) {
+    const cMid = minC + (i + 0.5) * step;
+    const cPost = minC + i * step;
+    if (axis === 'x') {
+      glass.push([cMid, glassY, fixedCoord, Math.max(0.15, step - 0.08), glassH, 0.035]);
+      rail.push([cPost, glassY, fixedCoord, 0.055, glassH + 0.04, 0.055]);
+    } else {
+      glass.push([fixedCoord, glassY, cMid, 0.035, glassH, Math.max(0.15, step - 0.08)]);
+      rail.push([fixedCoord, glassY, cPost, 0.055, glassH + 0.04, 0.055]);
     }
   }
-  // North 1st-floor ceiling & 2nd-floor balcony sits cleanly right above the AEON MALL signboard (Y = 5.12),
-  // while the 3rd-level skybridge wraps both North and South ends (South 1st-floor stays open for WinMart grand arch)
-  const endList: Array<-1 | 1> = floor > 6.0 ? [-1, 1] : [-1];
-  const endFloorY = floor > 6.0 ? floor : 5.12;
-  for (const end of endList) {
-    decks.push([0, endFloorY, end * 19.15, 41.15, 0.34, 2.55]);
-    rail.push([0, endFloorY + 1.38, end * 17.92, 40.92, 0.055, 0.055]);
-    cove.push([0, endFloorY - 0.195, end * 17.92, 40.92, 0.025, 0.06]);
-    for (let i = 0; i < 27; i++) {
-      const x = -19.5 + i * 1.5;
-      oak.push([x, endFloorY + 0.4, end * 17.92, 1.475, 0.57, 0.13]);
-      glass.push([x, endFloorY + 1.02, end * 17.92, 1.43, 0.69, 0.034]);
-      rail.push([x - 0.73, endFloorY + 1.02, end * 17.92, 0.055, 0.76, 0.058]);
-      lamps.push([x, endFloorY - 0.176, end * 18.65, 0.18, 0.024, 0.18]);
-      lamps.push([x, endFloorY - 0.176, end * 19.58, 0.18, 0.024, 0.18]);
-    }
+  // End stanchion
+  if (axis === 'x') {
+    rail.push([maxC, glassY, fixedCoord, 0.055, glassH + 0.04, 0.055]);
+  } else {
+    rail.push([fixedCoord, glassY, maxC, 0.055, glassH + 0.04, 0.055]);
   }
 }
-const skylight: Box[] = Array.from({ length: 20 }, (_, i) => [0, 10.62, -19 + i * 2, 42.4, 0.14, 0.08]);
-const planters: Box[] = [-1, 1].flatMap((side) =>
-  [4.76, 7.65].map<Box>((floor) => [side * 20.98, floor + 0.43, -16.85, 0.6, 0.49, 1.46])
-);
+
+// ── 1. UNIFIED FLOOR 2 CEILING & DECK SLABS (Y = 5.65m, thickness 0.44m, 126m × 126m Mall with 10m Walkways) ──
+// A. North Unified Slab (Z ∈ [-63.1, -28]): North 10m perimeter walkway, BBQ+WC, Lẩu Thái, Pizza & 10m North inter-shop walkway
+addSlabRect(-63.1, 63.1, -63.1, -28.0);
+// B. South Unified Slab (Z ∈ [+28, +63.1]): South 10m perimeter walkway, Hair Salon, Giày dép & Túi xách, South WinMart & 10m South walkway
+addSlabRect(-63.1, 63.1, 28.0, 63.1);
+// C. West 10m Perimeter Slab (X ∈ [-63.1, -53.0], Z ∈ [-28, +28]): West Main Entrance, Massage Lounge, ATM & West 10m walkway
+addSlabRect(-63.1, -53.0, -28.0, 28.0);
+// D. East 10m Perimeter Slab (X ∈ [+53.0, +63.1], Z ∈ [-28, +28]): VinFast Showroom, East Exit & East 10m walkway
+addSlabRect(53.0, 63.1, -28.0, 28.0);
+// E. West Car-Showcase Slab (X ∈ [-53.0, -28.0], Z ∈ [-13.0, +13.0]): Ceiling above Hyundai Tucson Showroom & West Grand Avenue
+addSlabRect(-53.0, -28.0, -13.0, 13.0);
+// F. West Elevator Protrusion Slab wrapping Twin Glass Elevator Shaft (X ∈ [-20.85, -16.15], Z ∈ [-2.55, +2.55])
+addSlabRect(-28.0, -20.85, -4.4, 4.4);
+addSlabRect(-20.85, -16.15, -4.4, -2.55);
+addSlabRect(-20.85, -16.15, 2.55, 4.4);
+addSlabRect(-16.15, -13.9, -4.4, 4.4);
+// G. East Escalator Landing Slab (X ∈ [+30.55, +53.0], Z ∈ [-13.0, +13.0]): Flush with Escalator top landing at X = +30.55
+addSlabRect(30.55, 53.0, -13.0, 13.0);
+// H. Vertical 10m Inter-Shop Corridor Ceilings (between Inner Shops, forming the spacious 10m walkway grid!)
+addSlabRect(-38.0, -28.0, -28.0, -13.0); // West-North 10m corridor (Highlands ↔ Bakery)
+addSlabRect(-38.0, -28.0, 13.0, 28.0); // West-South 10m corridor (Uniqlo ↔ Canifa)
+addSlabRect(28.0, 38.0, -28.0, -13.0); // East-North 10m corridor (Watch ↔ Kim Dung)
+addSlabRect(48.5, 53.0, 13.0, 28.0); // Bridge between WinMart East wall and East 10m walkway
+
+// ── 1B. FLOOR 2 1.0m GLASS BALUSTRADES AROUND EVERY OPEN ATRIUM VOID EDGE ──
+// Void 1: Ô 3 Highlands (X ∈ [-53.0, -38.0], Z ∈ [-28.0, -13.0])
+addBalustradeEdge('x', -28.0, -53.0, -38.0);
+addBalustradeEdge('x', -13.0, -53.0, -38.0);
+addBalustradeEdge('z', -53.0, -28.0, -13.0);
+addBalustradeEdge('z', -38.0, -28.0, -13.0);
+
+// Void 2: Ô 9 Uniqlo (X ∈ [-53.0, -38.0], Z ∈ [+13.0, +28.0])
+addBalustradeEdge('x', 13.0, -53.0, -38.0);
+addBalustradeEdge('x', 28.0, -53.0, -38.0);
+addBalustradeEdge('z', -53.0, 13.0, 28.0);
+addBalustradeEdge('z', -38.0, 13.0, 28.0);
+
+// Void 3: Ô 8 Kim Dung Jewelry (X ∈ [+38.0, +53.0], Z ∈ [-28.0, -13.0])
+addBalustradeEdge('x', -28.0, 38.0, 53.0);
+addBalustradeEdge('x', -13.0, 38.0, 53.0);
+addBalustradeEdge('z', 38.0, -28.0, -13.0);
+addBalustradeEdge('z', 53.0, -28.0, -13.0);
+
+// Void 4: Main Central Cross-Atrium + Ô 4 Bakery + Ô 7 Watch + Ô 10 Canifa + North Half of WinMart
+addBalustradeEdge('x', -28.0, -28.0, 28.0);
+addBalustradeEdge('z', -28.0, -28.0, -4.4);
+addBalustradeEdge('x', -4.4, -28.0, -13.9);
+addBalustradeEdge('z', -13.9, -4.4, 4.4);
+addBalustradeEdge('x', 4.4, -28.0, -13.9);
+addBalustradeEdge('z', -28.0, 4.4, 28.0);
+addBalustradeEdge('x', 28.0, -28.0, 48.5);
+addBalustradeEdge('z', 48.5, 13.0, 28.0);
+addBalustradeEdge('x', 13.0, 30.55, 48.5);
+addBalustradeEdge('z', 30.55, 2.65, 13.0);
+addBalustradeEdge('z', 30.55, -13.0, -2.65);
+addBalustradeEdge('x', -13.0, 28.0, 30.55);
+addBalustradeEdge('z', 28.0, -28.0, -13.0);
+
+// ── 1C. BRIGHT GYPSUM PLASTER COFFERS, RECESSED LINEAR LEDs & CIRCULAR DOWNLIGHTS ON FLOOR 2 UNDERSIDE ──
+const ceilUndersideY = FLOOR2_Y - FLOOR2_H * 0.5; // Y = 5.43m
+const gypsumY = ceilUndersideY - 0.042;
+const recessedLedY = ceilUndersideY - 0.016;
+const bezelY = ceilUndersideY - 0.012;
+const lensY = ceilUndersideY - 0.022;
+
+function addRoundCeilingLight(x: number, z: number, radius = 0.24) {
+  roundLampBezels.push([x, bezelY, z, radius + 0.055, 0.022]);
+  roundLampLenses.push([x, lensY, z, radius, 0.016]);
+}
+
+/**
+ * Adds a sculpted rectangular gypsum plaster ceiling coffer frame ("hoa văn thạch cao")
+ * with glowing linear LED strips tucked cleanly inside its perimeter groove!
+ */
+function addGypsumCofferBay(cx: number, cz: number, w: number, d: number) {
+  const frameT = 0.22;
+  const frameH = 0.08;
+  const halfW = w * 0.5;
+  const halfD = d * 0.5;
+  gypsumTrim.push([cx, gypsumY, cz - halfD, w + frameT, frameH, frameT]);
+  gypsumTrim.push([cx, gypsumY, cz + halfD, w + frameT, frameH, frameT]);
+  gypsumTrim.push([cx - halfW, gypsumY, cz, frameT, frameH, Math.max(0.2, d - frameT)]);
+  gypsumTrim.push([cx + halfW, gypsumY, cz, frameT, frameH, Math.max(0.2, d - frameT)]);
+
+  const ledInset = frameT * 0.62;
+  const ledW = Math.max(0.4, w - ledInset * 2);
+  const ledD = Math.max(0.4, d - ledInset * 2);
+  const ledT = 0.072;
+  recessedLedStrips.push([cx, recessedLedY, cz - halfD + ledInset, ledW, 0.024, ledT]);
+  recessedLedStrips.push([cx, recessedLedY, cz + halfD - ledInset, ledW, 0.024, ledT]);
+  recessedLedStrips.push([cx - halfW + ledInset, recessedLedY, cz, ledT, 0.024, ledD]);
+  recessedLedStrips.push([cx + halfW - ledInset, recessedLedY, cz, ledT, 0.024, ledD]);
+}
+
+// 1) North & South 10m outer perimeter corridors (Z = ±58.0, width 10m)
+// Coffer bays centered at x = -50..+50 step 12.5 (w = 10.2 -> edges at x ± 5.1, z ± 2.1).
+// Place 3 round downlights cleanly centered inside each bay (clearance >= 2.1m from every LED strip!).
+for (let x = -50.0; x <= 50.0; x += 12.5) {
+  addGypsumCofferBay(x, -58.0, 10.2, 4.2);
+  addGypsumCofferBay(x, 58.0, 10.2, 4.2);
+  for (const dx of [-2.8, 0.0, 2.8]) {
+    addRoundCeilingLight(x + dx, -58.0, 0.26);
+    addRoundCeilingLight(x + dx, 58.0, 0.26);
+  }
+}
+
+// 2) North & South 10m inter-shop horizontal corridors (Z = ±33.0, width 10m!)
+// Coffer bays centered at x = -48..+48 step 12.0 (w = 9.6 -> edges at x ± 4.8, z ± 2.1).
+// Place 3 round downlights cleanly centered inside each bay (clearance >= 2.1m from every LED strip!).
+for (let x = -48.0; x <= 48.0; x += 12.0) {
+  addGypsumCofferBay(x, -33.0, 9.6, 4.2);
+  addGypsumCofferBay(x, 33.0, 9.6, 4.2);
+  for (const dx of [-2.6, 0.0, 2.6]) {
+    addRoundCeilingLight(x + dx, -33.0, 0.25);
+    addRoundCeilingLight(x + dx, 33.0, 0.25);
+  }
+}
+
+// 3) West & East 10m perimeter walkways (X = ±58.0, width 10m)
+// Coffer bays centered at z = -44..+44 step 11.0 (w = 4.2, d = 9.0 -> edges at x ± 2.1, z ± 4.5).
+// Place 2 round downlights cleanly centered inside each bay + clear corner intersections.
+for (let z = -44.0; z <= 44.0; z += 11.0) {
+  addGypsumCofferBay(-58.0, z, 4.2, 9.0);
+  addGypsumCofferBay(58.0, z, 4.2, 9.0);
+  for (const dz of [-2.2, 2.2]) {
+    addRoundCeilingLight(-58.0, z + dz, 0.26);
+    addRoundCeilingLight(58.0, z + dz, 0.26);
+  }
+}
+for (const cz of [-58.0, -52.5, 52.5, 58.0]) {
+  addRoundCeilingLight(-58.0, cz, 0.26);
+  addRoundCeilingLight(58.0, cz, 0.26);
+}
+
+// 4) Hyundai Tucson Car Showcase Ceiling (X ∈ [-53.0, -28.0], Z ∈ [-13.0, +13.0])
+// Outer bay edges: x = -50.3 / -30.7, z = ±9.8. Inner bay edges: x = -45.4 / -35.6, z = ±5.2.
+addGypsumCofferBay(-40.5, 0.0, 19.6, 19.6);
+addGypsumCofferBay(-40.5, 0.0, 9.8, 10.4);
+// Inner bay downlights (clearance >= 2.2m from inner LED border)
+addRoundCeilingLight(-40.5, 0.0, 0.27);
+for (const cx of [-42.9, -38.1]) {
+  for (const cz of [-2.6, 2.6]) {
+    addRoundCeilingLight(cx, cz, 0.27);
+  }
+}
+// Outer ring downlights centered cleanly between inner & outer LED frames (clearance >= 2.1m!)
+for (const cz of [-7.5, -2.5, 2.5, 7.5]) {
+  addRoundCeilingLight(-47.85, cz, 0.26);
+  addRoundCeilingLight(-33.15, cz, 0.26);
+}
+for (const cx of [-43.2, -40.5, -37.8]) {
+  addRoundCeilingLight(cx, -7.5, 0.26);
+  addRoundCeilingLight(cx, 7.5, 0.26);
+}
+
+// 5) East Escalator Landing Ceiling (X ∈ [+30.55, +53.0], Z ∈ [-13.0, +13.0])
+// Bays at (41.8, ±7.8, 16.5, 7.2) -> X edges 33.55 / 50.05, Z edges ±4.2 / ±11.4.
+addGypsumCofferBay(41.8, -7.8, 16.5, 7.2);
+addGypsumCofferBay(41.8, 7.8, 16.5, 7.2);
+for (const cx of [36.3, 40.0, 43.6, 47.3]) {
+  addRoundCeilingLight(cx, -7.8, 0.25);
+  addRoundCeilingLight(cx, 7.8, 0.25);
+}
+for (const cx of [36.3, 41.8, 47.3]) {
+  addRoundCeilingLight(cx, 0.0, 0.25);
+}
+
+// 6) West Elevator Protrusion Ceiling & 10m Vertical Inter-Shop Corridors (X = ±33.0)
+for (const ex of [-25.6, -22.8, -15.0]) {
+  addRoundCeilingLight(ex, -2.8, 0.22);
+  addRoundCeilingLight(ex, 2.8, 0.22);
+}
+// Vertical corridor bays at z = ±20.5 (w = 4.4, d = 11.8 -> Z edges ±14.6 / ±26.4)
+addGypsumCofferBay(-33.0, -20.5, 4.4, 11.8);
+addGypsumCofferBay(33.0, -20.5, 4.4, 11.8);
+for (const vz of [-23.5, -20.5, -17.5]) {
+  addRoundCeilingLight(-33.0, vz, 0.25);
+  addRoundCeilingLight(33.0, vz, 0.25);
+}
+addGypsumCofferBay(-33.0, 20.5, 4.4, 11.8);
+for (const vz of [17.5, 20.5, 23.5]) {
+  addRoundCeilingLight(-33.0, vz, 0.25);
+}
+
+// ── 2. FLOOR 3 PERIMETER BALCONY RING (Y = 10.65m, 6m wide perimeter gallery framing soaring skylight) ──
+const FLOOR3_Y = 10.65;
+const FLOOR3_H = 0.40;
+addSlabRect(-63.1, 63.1, -63.1, -57.0, FLOOR3_Y, FLOOR3_H);
+addSlabRect(-63.1, 63.1, 57.0, 63.1, FLOOR3_Y, FLOOR3_H);
+addSlabRect(-63.1, -57.0, -57.0, 57.0, FLOOR3_Y, FLOOR3_H);
+addSlabRect(57.0, 63.1, -57.0, 57.0, FLOOR3_Y, FLOOR3_H);
+addBalustradeEdge('x', -57.0, -57.0, 57.0, FLOOR3_Y, FLOOR3_H);
+addBalustradeEdge('x', 57.0, -57.0, 57.0, FLOOR3_Y, FLOOR3_H);
+addBalustradeEdge('z', -57.0, -57.0, 57.0, FLOOR3_Y, FLOOR3_H);
+addBalustradeEdge('z', 57.0, -57.0, 57.0, FLOOR3_Y, FLOOR3_H);
+
+// 4. Soaring Y = 16.2m Skylight Roof Steel Truss Grid spanning the open 126m × 126m atrium
+for (let t = -56; t <= 56; t += 8) {
+  skylightTrusses.push([0, 16.02, t, 126.0, 0.26, 0.18]);
+  skylightTrusses.push([t, 16.02, 0, 0.18, 0.26, 126.0]);
+}
+
+// Separate Floor 2 vs Floor 3 balustrade arrays for Floor-Aware LOD (simplify opposite floor!)
+const floor2Oak = oak.filter((b) => b[1] < 8.0);
+const floor3Oak = oak.filter((b) => b[1] >= 8.0);
+const floor2Rail = rail.filter((b) => b[1] < 8.0);
+const floor3Rail = rail.filter((b) => b[1] >= 8.0);
+const floor2Glass = glass.filter((b) => b[1] < 8.0);
+const floor3Glass = glass.filter((b) => b[1] >= 8.0);
+const floor2Cove = cove.filter((b) => b[1] < 8.0);
+const floor3Cove = cove.filter((b) => b[1] >= 8.0);
 
 // Pre-allocated scratch helpers for zero-GC LED animation
 const _ledObj = new THREE.Object3D();
 const _ledColor = new THREE.Color();
 
-/**
- * Official Magenta AEON Signboard Texture backed by the user-attached logo image
- * (`/assets/aistudio/IMG_a74fcfd5-59e6-4ad3-a7c7-c7b60371d431_1bc48a70.jpg`).
- * Immediately draws a matching crisp magenta AEON logo vector fallback and seamlessly
- * upgrades to the exact cropped attached logo bitmap once loaded (zero white outer border).
- */
 function createOfficialAeonSignboardTexture(): THREE.CanvasTexture {
   const cw = 1536;
   const ch = 256;
@@ -246,7 +567,6 @@ function createOfficialAeonSignboardTexture(): THREE.CanvasTexture {
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText('AEON', cw * 0.5, ch * 0.53);
-    // Signature luminous pink-white elliptical AEON ring around E-O
     ctx.strokeStyle = '#f287c8';
     ctx.lineWidth = 10;
     ctx.beginPath();
@@ -260,47 +580,19 @@ function createOfficialAeonSignboardTexture(): THREE.CanvasTexture {
   tex.anisotropy = 4;
   tex.needsUpdate = true;
 
-  if (typeof Image !== 'undefined') {
-    const img = new Image();
-    img.crossOrigin = 'anonymous';
-    img.onload = () => {
-      // Crop cleanly inside the magenta rectangle of the attached AEON logo asset
-      // (removing the light-grey outer margin so the rich magenta signboard fills edge-to-edge)
-      const sx = Math.round(img.naturalWidth * 0.175);
-      const sy = Math.round(img.naturalHeight * 0.270);
-      const sw = Math.round(img.naturalWidth * 0.650);
-      const sh = Math.round(img.naturalHeight * 0.460);
-
-      // Fill entire banner with exact sampled magenta from the attached image
-      ctx.fillStyle = '#a8117e';
-      ctx.fillRect(0, 0, cw, ch);
-
-      // Draw cropped official AEON logo proportionally centered inside the wide entrance fascia
-      const targetH = ch * 0.90;
-      const targetW = targetH * (sw / sh);
-      const dx = (cw - targetW) * 0.5;
-      const dy = (ch - targetH) * 0.5;
-      ctx.drawImage(img, sx, sy, sw, sh, dx, dy, targetW, targetH);
-      tex.needsUpdate = true;
-    };
-    img.src = '/assets/aistudio/IMG_a74fcfd5-59e6-4ad3-a7c7-c7b60371d431_1bc48a70.jpg';
-  }
-
   return tex;
 }
 
-/**
- * Iconic Official AEON Signboard with luminous magenta face matching the attached AEON logo
- * and crisp white chasing LED bulbs running continuously around the outer border.
- */
 export function AeonMallChasingLedSign({
   position,
+  rotation = [0, 0, 0],
   width = 9.24,
   height = 1.22,
   depth = 0.18,
   doubleSided = false
 }: {
   position: [number, number, number];
+  rotation?: [number, number, number];
   width?: number;
   height?: number;
   depth?: number;
@@ -317,28 +609,23 @@ export function AeonMallChasingLedSign({
     };
   }, [signTex]);
 
-  // Build evenly spaced perimeter bulb coordinates clockwise around the sign border
   const perimeterBulbs = useMemo(() => {
     const mx = width * 0.5 - 0.10;
     const my = height * 0.5 - 0.09;
     const step = 0.26;
     const pts: Array<[number, number]> = [];
 
-    // Top edge: left -> right
     const nx = Math.max(6, Math.round((mx * 2) / step));
     for (let i = 0; i < nx; i++) {
       pts.push([-mx + (i / nx) * (mx * 2), my]);
     }
-    // Right edge: top -> bottom
     const ny = Math.max(3, Math.round((my * 2) / step));
     for (let i = 0; i < ny; i++) {
       pts.push([mx, my - (i / ny) * (my * 2)]);
     }
-    // Bottom edge: right -> left
     for (let i = 0; i < nx; i++) {
       pts.push([mx - (i / nx) * (mx * 2), -my]);
     }
-    // Left edge: bottom -> top
     for (let i = 0; i < ny; i++) {
       pts.push([-mx, -my + (i / ny) * (my * 2)]);
     }
@@ -384,8 +671,7 @@ export function AeonMallChasingLedSign({
   });
 
   return (
-    <group position={position} name="aeonMallChasingLedSign">
-      {/* Brushed silver architectural outer trim & official AEON magenta signboard cabinet */}
+    <group position={position} rotation={rotation} name="aeonMallChasingLedSign">
       <mesh castShadow>
         <boxGeometry args={[width + 0.08, height + 0.08, depth - 0.02]} />
         <meshStandardMaterial color="#d8dde6" roughness={0.22} metalness={0.86} />
@@ -394,22 +680,16 @@ export function AeonMallChasingLedSign({
         <boxGeometry args={[width, height, depth]} />
         <meshStandardMaterial color="#a8117e" roughness={0.28} metalness={0.10} />
       </mesh>
-
-      {/* Official Magenta AEON Logo Banner Face (matching attached image) */}
       <mesh position={[0, 0, depth * 0.5 + 0.008]}>
         <planeGeometry args={[width - 0.06, height - 0.06]} />
         <meshBasicMaterial map={signTex} toneMapped={false} />
       </mesh>
-
-      {/* Rear Official AEON Logo Banner Face when double-sided */}
       {doubleSided && (
         <mesh position={[0, 0, -(depth * 0.5 + 0.008)]} rotation={[0, Math.PI, 0]}>
           <planeGeometry args={[width - 0.06, height - 0.06]} />
           <meshBasicMaterial map={signTex} toneMapped={false} />
         </mesh>
       )}
-
-      {/* Chasing & twinkling white LED bulbs running around the sign perimeter */}
       <instancedMesh
         ref={frontLedRef}
         args={[undefined, undefined, perimeterBulbs.length]}
@@ -418,7 +698,6 @@ export function AeonMallChasingLedSign({
         <sphereGeometry args={[1, 10, 8]} />
         <meshBasicMaterial color="#ffffff" toneMapped={false} />
       </instancedMesh>
-
       {doubleSided && (
         <instancedMesh
           ref={backLedRef}
@@ -433,16 +712,6 @@ export function AeonMallChasingLedSign({
   );
 }
 
-
-
-/**
- * Lush Composite Indoor Ornamental Potted Plant in a Dark Patterned Stone Pot
- * ("Chậu cây cảnh để ngẫu nhiên và chậu bằng đá thẫm màu có hoa văn")
- */
-/**
- * High-resolution procedural botanical leaf textures (albedo + alpha cutout + raised vein bump map)
- * for nearby indoor ornamental potted plants (Fiddle-Leaf Fig / Tropical Foliage).
- */
 interface BotanicalLeafBundle {
   colorMap: THREE.CanvasTexture;
   alphaMap: THREE.CanvasTexture;
@@ -478,22 +747,19 @@ function getSharedBotanicalLeafBundle(): BotanicalLeafBundle {
 
   const traceLeafShape = (ctx: CanvasRenderingContext2D) => {
     ctx.beginPath();
-    ctx.moveTo(256, 470); // petiole base
+    ctx.moveTo(256, 470);
     ctx.bezierCurveTo(188, 430, 82, 345, 78, 224);
-    ctx.bezierCurveTo(74, 128, 162, 54, 256, 28); // pointed apex
+    ctx.bezierCurveTo(74, 128, 162, 54, 256, 28);
     ctx.bezierCurveTo(350, 54, 438, 128, 434, 224);
     ctx.bezierCurveTo(430, 345, 324, 430, 256, 470);
     ctx.closePath();
   };
 
-  // Alpha silhouette
   traceLeafShape(aCtx);
   aCtx.fillStyle = '#ffffff';
   aCtx.fill();
-  // Short petiole stem at bottom
   aCtx.fillRect(249, 464, 14, 44);
 
-  // Leaf color base with organic tropical gradient & edge shading
   cCtx.fillStyle = '#2d5c33';
   cCtx.fillRect(0, 0, size, size);
   cCtx.save();
@@ -508,7 +774,6 @@ function getSharedBotanicalLeafBundle(): BotanicalLeafBundle {
   cCtx.fillStyle = baseGrad;
   cCtx.fillRect(0, 0, size, size);
 
-  // Subtle sunlit radial highlight & natural mottled leaf cells
   for (let i = 0; i < 42; i++) {
     const mx = 110 + ((i * 89) % 292);
     const my = 75 + ((i * 137) % 340);
@@ -520,13 +785,11 @@ function getSharedBotanicalLeafBundle(): BotanicalLeafBundle {
     cCtx.fillRect(mx - mr, my - mr, mr * 2, mr * 2);
   }
 
-  // Soft darker leaf margin bevel
   traceLeafShape(cCtx);
   cCtx.strokeStyle = 'rgba(24, 54, 28, 0.55)';
   cCtx.lineWidth = 14;
   cCtx.stroke();
 
-  // Central pale-lime midrib + raised bump
   const drawMidrib = (ctx: CanvasRenderingContext2D, stroke: string, widthBase: number) => {
     ctx.strokeStyle = stroke;
     ctx.lineCap = 'round';
@@ -540,7 +803,6 @@ function getSharedBotanicalLeafBundle(): BotanicalLeafBundle {
   drawMidrib(cCtx, '#b5df8f', 3.0);
   drawMidrib(bCtx, '#f0f0f0', 9.0);
 
-  // 8 pairs of curved branching lateral veins + fine tertiary veinlets
   for (let i = 0; i < 8; i++) {
     const t = i / 7;
     const y0 = 428 - t * 320;
@@ -561,7 +823,6 @@ function getSharedBotanicalLeafBundle(): BotanicalLeafBundle {
       cCtx.quadraticCurveTo(cx1, cy1, ex, ey);
       cCtx.stroke();
 
-      // Recessed shadow beside each vein for Blender-like depth
       cCtx.strokeStyle = 'rgba(24, 58, 28, 0.34)';
       cCtx.lineWidth = w * 0.9;
       cCtx.beginPath();
@@ -579,7 +840,6 @@ function getSharedBotanicalLeafBundle(): BotanicalLeafBundle {
   }
   cCtx.restore();
 
-  // Petiole stem color
   cCtx.fillStyle = '#5e7e42';
   cCtx.fillRect(249, 464, 14, 44);
 
@@ -593,20 +853,22 @@ function getSharedBotanicalLeafBundle(): BotanicalLeafBundle {
   const bumpMap = new THREE.CanvasTexture(bCan);
   bumpMap.colorSpace = THREE.NoColorSpace;
 
-  // Gently arched & cupped 3D leaf blade geometry (pivot at base Y = 0, extends along +Z)
   const geo = new THREE.PlaneGeometry(0.24, 0.38, 4, 6);
   const pos = geo.attributes.position;
   for (let i = 0; i < pos.count; i++) {
-    const x = pos.getX(i); // -0.12 .. +0.12
-    const y = pos.getY(i); // -0.19 .. +0.19
-    const u = (y + 0.19) / 0.38; // 0 at stem base -> 1 at leaf tip
+    const x = pos.getX(i);
+    const y = pos.getY(i);
+    const u = (y + 0.19) / 0.38;
     const zOut = u * 0.38;
-    // Graceful downward botanical arch along length + subtle V-cupping across width
     const yArch = Math.sin(u * Math.PI * 0.85) * 0.068 - u * u * 0.082 + Math.abs(x) * 0.16;
     pos.setXYZ(i, x, yArch, zOut);
   }
   geo.computeVertexNormals();
 
+  markSharedGpuAsset(colorMap);
+  markSharedGpuAsset(alphaMap);
+  markSharedGpuAsset(bumpMap);
+  markSharedGpuAsset(geo);
   cachedBotanicalLeafBundle = { colorMap, alphaMap, bumpMap, bladeGeo: geo };
   return cachedBotanicalLeafBundle;
 }
@@ -625,8 +887,8 @@ function IndoorOrnamentalPlant({
   isActiveZone?: boolean;
 }) {
   const leafBundle = useMemo(getSharedBotanicalLeafBundle, []);
-  const [isNearDetail, setIsNearDetail] = useState(true);
-  const nearRef = useRef(true);
+  const [isNearDetail, setIsNearDetail] = useState(false);
+  const nearRef = useRef(false);
   const plantRootRef = useRef<THREE.Group>(null);
   const propId = `atrium-plant-${seed}`;
 
@@ -641,14 +903,12 @@ function IndoorOrnamentalPlant({
     const dt = Math.min(rawDelta, 0.05);
     const prop = liveCarState.dynamicProps.get(propId);
 
-    // Animate topple / knock-over physics if struck by the Hyundai Tucson
     if (prop && plantRootRef.current) {
       if (prop.knocked) {
         prop.x += prop.vx * dt;
         prop.z += prop.vz * dt;
-        // Keep knocked plants within 2x wider expanded atrium bounds
-        prop.x = THREE.MathUtils.clamp(prop.x, -20.0, 20.0);
-        prop.z = THREE.MathUtils.clamp(prop.z, -19.8, 19.8);
+        prop.x = THREE.MathUtils.clamp(prop.x, -61.5, 61.5);
+        prop.z = THREE.MathUtils.clamp(prop.z, -61.5, 61.5);
         const drag = Math.exp(-4.6 * dt);
         prop.vx *= drag;
         prop.vz *= drag;
@@ -673,7 +933,7 @@ function IndoorOrnamentalPlant({
     const pz = prop ? prop.z : position[2];
     const dx = livePlayerTransform.x - px;
     const dz = livePlayerTransform.z - pz;
-    const near = dx * dx + dz * dz < 10.5 * 10.5;
+    const near = dx * dx + dz * dz < 16.0 * 16.0;
     if (near !== nearRef.current) {
       nearRef.current = near;
       setIsNearDetail(near);
@@ -689,7 +949,7 @@ function IndoorOrnamentalPlant({
     }> = [];
     const tints = ['#ffffff', '#eaf6e4', '#d8ecd0', '#f4fae8'];
     for (let i = 0; i < 18; i++) {
-      const tier = Math.floor(i / 6); // 0 = lower spread, 1 = mid crown, 2 = upper fresh leaves
+      const tier = Math.floor(i / 6);
       const ang = (i / 6) * Math.PI * 2 + tier * 0.58 + seed * 0.7;
       const stemR = 0.02 + tier * 0.014;
       const y = 0.66 + tier * 0.21 + (i % 3) * 0.045;
@@ -707,25 +967,26 @@ function IndoorOrnamentalPlant({
 
   return (
     <group ref={plantRootRef} position={position} scale={scale} name="indoorOrnamentalPlant">
-      {/* Sculpted Dark Patterned Stone Pot */}
       <mesh position={[0, 0.24, 0]} castShadow={isNearDetail} receiveShadow>
         <cylinderGeometry args={[0.27, 0.195, 0.48, isNearDetail ? 24 : 10]} />
         <meshStandardMaterial map={stonePotMap} color="#ffffff" roughness={0.62} metalness={0.08} />
       </mesh>
+      {/* Dark black organic soil bed & root-collar earth mound always visible under trunk at all LOD distances */}
+      <mesh position={[0, 0.481, 0]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
+        <circleGeometry args={[0.254, isNearDetail ? 20 : 10]} />
+        <meshStandardMaterial color="#17110c" roughness={0.96} />
+      </mesh>
+      <mesh position={[0, 0.488, 0]}>
+        <cylinderGeometry args={[0.068, 0.145, 0.024, isNearDetail ? 14 : 8]} />
+        <meshStandardMaterial color="#110c08" roughness={0.98} />
+      </mesh>
       {isNearDetail && (
-        <>
-          <mesh position={[0, 0.475, 0]} rotation={[Math.PI / 2, 0, 0]}>
-            <torusGeometry args={[0.268, 0.024, 10, 24]} />
-            <meshStandardMaterial color="#353a44" roughness={0.54} metalness={0.14} />
-          </mesh>
-          <mesh position={[0, 0.455, 0]} rotation={[-Math.PI / 2, 0, 0]}>
-            <circleGeometry args={[0.248, 18]} />
-            <meshStandardMaterial color="#2f221b" roughness={0.92} />
-          </mesh>
-        </>
+        <mesh position={[0, 0.478, 0]} rotation={[Math.PI / 2, 0, 0]}>
+          <torusGeometry args={[0.268, 0.024, 10, 24]} />
+          <meshStandardMaterial color="#353a44" roughness={0.54} metalness={0.14} />
+        </mesh>
       )}
 
-      {/* Multi-stem indoor woody trunks */}
       <mesh position={[0, 0.72, 0]} rotation={[0.04, 0, -0.05]} castShadow={isNearDetail}>
         <cylinderGeometry args={[0.022, 0.034, 0.62, isNearDetail ? 10 : 6]} />
         <meshStandardMaterial color="#6e4e37" roughness={0.78} />
@@ -743,7 +1004,6 @@ function IndoorOrnamentalPlant({
         </>
       )}
 
-      {/* High-detail veined botanical leaf blades when near; lightweight low-poly crown when far */}
       {isNearDetail ? (
         <group name="detailedBotanicalLeaves">
           {detailedFronds.map((lf, idx) => (
@@ -786,26 +1046,253 @@ function IndoorOrnamentalPlant({
   );
 }
 
-
 /**
- * Architectural Potted Plant Placement strictly aligned to Wall Corners ("góc tường")
- * and Structural Column Bases ("chân cột") — never scattered in open walkways!
+ * Architectural Potted Plants placed snugly against shop edges & corners along all
+ * 10m perimeter walkways and 10m inter-shop corridors (leaving every walkway center open & clear;
+ * all registered in liveCarState.dynamicProps so the Hyundai Tucson can smash & topple them!).
  */
 const ATRIUM_POTTED_PLANTS: Array<{
   pos: [number, number, number];
   scale: number;
   seed: number;
 }> = [
-  // North-West & North-East glass entrance wall corners (góc tường cửa chính, expanded atrium)
-  { pos: [-19.26, 0, -19.9], scale: 1.04, seed: 1 },
-  { pos: [19.26, 0, -19.9], scale: 1.02, seed: 2 },
-  // West & East 1m central titanium-wood divider column bases (chân cột giữa sảnh)
-  { pos: [-19.62, 0, 0.0], scale: 1.0, seed: 3 },
-  { pos: [19.62, 0, 0.0], scale: 1.0, seed: 4 },
-  // South-West & South-East WinMart portal column/wall corners (góc tường & chân cột cạnh WinMart)
-  { pos: [-19.68, 0, 19.84], scale: 1.06, seed: 5 },
-  { pos: [19.68, 0, 19.84], scale: 1.05, seed: 6 }
+  // North perimeter walkway — snug along North corners/edges of BBQ, WC, Lẩu Thái & Pizza (Z = -53.68)
+  { pos: [-46.1, 0, -53.68], scale: 1.06, seed: 1 },
+  { pos: [-13.4, 0, -53.68], scale: 1.04, seed: 2 },
+  { pos: [13.4, 0, -53.68], scale: 1.06, seed: 3 },
+  { pos: [27.6, 0, -53.68], scale: 1.06, seed: 4 },
+  { pos: [38.4, 0, -53.68], scale: 1.06, seed: 11 },
+  { pos: [52.6, 0, -53.68], scale: 1.06, seed: 12 },
+
+  // West perimeter walkway — snug along West corners/edges of Highlands, Uniqlo & Beauty Salon (X = -53.68)
+  { pos: [-53.68, 0, -27.5], scale: 1.06, seed: 9 },
+  { pos: [-53.68, 0, -13.5], scale: 1.06, seed: 10 },
+  { pos: [-53.68, 0, 13.5], scale: 1.06, seed: 13 },
+  { pos: [-53.68, 0, 27.5], scale: 1.06, seed: 14 },
+  { pos: [-53.68, 0, 38.5], scale: 1.06, seed: 15 },
+  { pos: [-53.68, 0, 52.5], scale: 1.06, seed: 16 },
+
+  // South perimeter walkway — snug along South corners/edges of Beauty Salon, Giày dép & WinMart
+  { pos: [-38.4, 0, 53.68], scale: 1.06, seed: 5 },
+  { pos: [-27.6, 0, 53.68], scale: 1.06, seed: 6 },
+  { pos: [-13.4, 0, 53.68], scale: 1.06, seed: 17 },
+  { pos: [13.6, 0, 49.18], scale: 1.06, seed: 18 },
+  { pos: [48.1, 0, 49.18], scale: 1.06, seed: 29 },
+
+  // East perimeter walkway — snug along East corners/edges of Pizza, Kim Dung Jewelry & WinMart
+  { pos: [53.68, 0, -38.5], scale: 1.06, seed: 30 },
+  { pos: [53.68, 0, -27.5], scale: 1.06, seed: 31 },
+  { pos: [53.68, 0, -13.5], scale: 1.06, seed: 32 },
+  { pos: [49.18, 0, 13.6], scale: 1.06, seed: 33 },
+  { pos: [49.18, 0, 31.5], scale: 1.06, seed: 34 },
+
+  // Inter-shop corridors — tucked tightly at shop corners (never blocking the center of 10m corridors!)
+  { pos: [-37.32, 0, -27.4], scale: 1.04, seed: 19 },
+  { pos: [-28.68, 0, -13.6], scale: 1.04, seed: 20 },
+  { pos: [-46.85, 0, -38.5], scale: 1.04, seed: 25 },
+  { pos: [28.68, 0, -27.4], scale: 1.04, seed: 21 },
+  { pos: [37.32, 0, -13.6], scale: 1.04, seed: 22 },
+  { pos: [28.68, 0, -38.5], scale: 1.04, seed: 26 },
+  { pos: [37.32, 0, -38.5], scale: 1.04, seed: 28 },
+  { pos: [-37.32, 0, 13.6], scale: 1.04, seed: 23 },
+  { pos: [-28.68, 0, 27.4], scale: 1.04, seed: 24 },
+  { pos: [-37.32, 0, 38.5], scale: 1.04, seed: 27 },
+  { pos: [-28.68, 0, 38.5], scale: 1.04, seed: 35 },
+  { pos: [-12.35, 0, -27.4], scale: 1.02, seed: 36 },
+  { pos: [12.35, 0, -27.4], scale: 1.02, seed: 37 },
+  { pos: [-12.35, 0, 27.4], scale: 1.02, seed: 38 },
+
+  // Snugly beside the Floor 2 Escalator Bridge metallic-grey steel columns
+  { pos: [40.6, 0, -3.72], scale: 1.02, seed: 7 },
+  { pos: [40.6, 0, 3.72], scale: 1.02, seed: 8 }
 ];
+
+interface CorridorArtSpec {
+  pos: [number, number, number];
+  rotY: number;
+  width: number;
+  height: number;
+  imageUrl: string;
+}
+
+const CORRIDOR_GALLERY_PAINTINGS: CorridorArtSpec[] = [
+  // North 10m perimeter wall gallery (Z = -62.78, facing +Z)
+  { pos: [-44.0, 2.55, -62.78], rotY: 0, width: 3.4, height: 2.1, imageUrl: PHOTO_ASSETS.bbqHotpot },
+  { pos: [-22.0, 2.55, -62.78], rotY: 0, width: 3.4, height: 2.1, imageUrl: PHOTO_ASSETS.highlandsCoffee },
+  { pos: [22.0, 2.55, -62.78], rotY: 0, width: 3.4, height: 2.1, imageUrl: PHOTO_ASSETS.pizzaPasta },
+  { pos: [44.0, 2.55, -62.78], rotY: 0, width: 3.4, height: 2.1, imageUrl: PHOTO_ASSETS.jewelryDiamond },
+  // South 10m perimeter wall gallery (Z = +62.78, facing -Z)
+  { pos: [-44.0, 2.55, 62.78], rotY: Math.PI, width: 3.4, height: 2.1, imageUrl: PHOTO_ASSETS.hairSalon },
+  { pos: [-22.0, 2.55, 62.78], rotY: Math.PI, width: 3.4, height: 2.1, imageUrl: PHOTO_ASSETS.vascaraLuxury },
+  { pos: [22.0, 2.55, 62.78], rotY: Math.PI, width: 3.4, height: 2.1, imageUrl: PHOTO_ASSETS.uniqloLightbox },
+  { pos: [44.0, 2.55, 62.78], rotY: Math.PI, width: 3.4, height: 2.1, imageUrl: PHOTO_ASSETS.canifaLookbook },
+  // West 10m perimeter wall gallery (X = -62.78, facing +X)
+  { pos: [-62.78, 2.55, -42.0], rotY: Math.PI / 2, width: 3.2, height: 2.0, imageUrl: PHOTO_ASSETS.bakeryGelato },
+  { pos: [-62.78, 2.55, 42.0], rotY: Math.PI / 2, width: 3.2, height: 2.0, imageUrl: PHOTO_ASSETS.uniqloTotem },
+  // East 10m perimeter wall gallery (X = +62.78, facing -X)
+  { pos: [62.78, 2.55, -42.0], rotY: -Math.PI / 2, width: 3.2, height: 2.0, imageUrl: PHOTO_ASSETS.watchEyewear },
+  { pos: [62.78, 2.55, 24.0], rotY: -Math.PI / 2, width: 3.2, height: 2.0, imageUrl: PHOTO_ASSETS.canifaSale },
+  { pos: [62.78, 2.55, 44.0], rotY: -Math.PI / 2, width: 3.2, height: 2.0, imageUrl: PHOTO_ASSETS.vascaraLuxury }
+];
+
+function CorridorSconcePainting({ spec }: { spec: CorridorArtSpec }) {
+  const tex = useStreamingPosterTexture(
+    spec.imageUrl,
+    spec.pos[0],
+    spec.pos[1],
+    spec.pos[2],
+    1,
+    '#d9cfc2'
+  );
+  const sconceW = Math.min(1.65, spec.width * 0.56);
+  const sconceY = spec.height * 0.5 + 0.24;
+
+  return (
+    <group position={spec.pos} rotation={[0, spec.rotY, 0]}>
+      {/* Warm brushed champagne-gold gallery frame */}
+      <mesh position={[0, 0, 0.03]}>
+        <boxGeometry args={[spec.width + 0.16, spec.height + 0.16, 0.06]} />
+        <meshStandardMaterial color="#c8a86b" roughness={0.28} metalness={0.76} />
+      </mesh>
+      {/* Crisp ivory matting border */}
+      <mesh position={[0, 0, 0.062]}>
+        <planeGeometry args={[spec.width + 0.05, spec.height + 0.05]} />
+        <meshStandardMaterial color="#f8f5ef" roughness={0.62} />
+      </mesh>
+      {/* Illuminated art canvas */}
+      <mesh position={[0, 0, 0.068]}>
+        <planeGeometry args={[spec.width - 0.14, spec.height - 0.14]} />
+        <meshStandardMaterial
+          map={tex}
+          color="#ffffff"
+          emissive="#fff6e0"
+          emissiveMap={tex}
+          emissiveIntensity={0.28}
+          roughness={0.34}
+        />
+      </mesh>
+      {/* Warm brass picture-light wall sconce illuminating the painting from above */}
+      <group position={[0, sconceY, 0.02]}>
+        <mesh position={[0, 0, 0.02]}>
+          <boxGeometry args={[0.26, 0.08, 0.04]} />
+          <meshStandardMaterial color="#c8a86b" roughness={0.26} metalness={0.82} />
+        </mesh>
+        {([-0.08, 0.08] as const).map((ax, i) => (
+          <mesh key={i} position={[ax, 0.01, 0.14]} rotation={[Math.PI / 2, 0, 0]}>
+            <cylinderGeometry args={[0.012, 0.012, 0.24, 8]} />
+            <meshStandardMaterial color="#c8a86b" roughness={0.26} metalness={0.82} />
+          </mesh>
+        ))}
+        <mesh position={[0, 0.02, 0.26]} rotation={[0, 0, Math.PI / 2]}>
+          <cylinderGeometry args={[0.026, 0.026, sconceW, 12]} />
+          <meshStandardMaterial color="#d4b472" roughness={0.24} metalness={0.84} />
+        </mesh>
+        <mesh position={[0, -0.004, 0.255]}>
+          <boxGeometry args={[sconceW - 0.08, 0.018, 0.032]} />
+          <meshStandardMaterial color="#fff8e1" emissive="#ffd97d" emissiveIntensity={3.0} toneMapped={false} />
+        </mesh>
+        {/* Soft warm downwash light cone glow across upper half of painting */}
+        <mesh position={[0, -spec.height * 0.28, 0.055]}>
+          <planeGeometry args={[spec.width * 0.96, spec.height * 0.62]} />
+          <meshBasicMaterial
+            color="#ffefc2"
+            transparent
+            opacity={0.14}
+            depthWrite={false}
+            blending={THREE.AdditiveBlending}
+          />
+        </mesh>
+      </group>
+    </group>
+  );
+}
+
+// Expanded +3m vehicle showroom bounds & West service zone bounds for 20m spatial streaming
+const TUCSON_EXPANDED_BOUNDS = { minX: -45.5, maxX: -25.5, minZ: -8.5, maxZ: 8.5 };
+const VINFAST_EXPANDED_BOUNDS = { minX: 38.0, maxX: 53.0, minZ: -11.5, maxZ: 11.5 };
+const MASSAGE_ZONE_BOUNDS = { minX: -62.2, maxX: -58.5, minZ: -21.0, maxZ: -9.0 };
+const ATM_ZONE_BOUNDS = { minX: -62.4, maxX: -58.5, minZ: 9.0, maxZ: 21.0 };
+
+/** Lightweight distant basic silhouette for Hyundai Tucson showroom (>20m or other floor). */
+function TucsonBasicShowroomShell() {
+  return (
+    <group name="tucson-basic-shell" position={[-35.5, 0, 0.35]}>
+      <mesh position={[0, 0.04, 0]}>
+        <boxGeometry args={[12.5, 0.08, 9.2]} />
+        <meshBasicMaterial color="#d4d8df" />
+      </mesh>
+      <mesh position={[0, 1.55, -4.3]}>
+        <boxGeometry args={[7.8, 3.0, 0.28]} />
+        <meshBasicMaterial color="#162d54" />
+      </mesh>
+      {/* Basic SUV body silhouette */}
+      <mesh position={[0, 0.72, 0.4]}>
+        <boxGeometry args={[4.5, 0.78, 1.85]} />
+        <meshBasicMaterial color="#e8edf3" />
+      </mesh>
+      <mesh position={[-0.25, 1.28, 0.4]}>
+        <boxGeometry args={[2.55, 0.52, 1.62]} />
+        <meshBasicMaterial color="#273244" />
+      </mesh>
+    </group>
+  );
+}
+
+/** Lightweight distant basic silhouette for VinFast electric scooter showroom (>20m or other floor). */
+function VinFastBasicShowroomShell() {
+  return (
+    <group name="vinfast-basic-shell" position={[46.6, 0, 0]}>
+      <mesh position={[0, 0.04, 0]}>
+        <boxGeometry args={[7.8, 0.08, 14.5]} />
+        <meshBasicMaterial color="#d9dde4" />
+      </mesh>
+      <mesh position={[3.6, 1.8, 0]}>
+        <boxGeometry args={[0.26, 3.5, 11.2]} />
+        <meshBasicMaterial color="#27374d" />
+      </mesh>
+      {([-3.8, 0, 3.8] as const).map((sz) => (
+        <mesh key={sz} position={[-0.6, 0.62, sz]}>
+          <boxGeometry args={[1.7, 0.92, 0.65]} />
+          <meshBasicMaterial color={sz === 0 ? '#dc2626' : sz < 0 ? '#e5e7eb' : '#1d4ed8'} />
+        </mesh>
+      ))}
+    </group>
+  );
+}
+
+/** Lightweight distant basic silhouette for West Massage Lounge (>20m or other floor). */
+function MassageLoungeBasicShell() {
+  return (
+    <group name="massage-lounge-basic-shell" position={[-60.6, 0, -15.1]}>
+      <mesh position={[0, 0.015, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+        <planeGeometry args={[2.25, 11.2]} />
+        <meshBasicMaterial color="#e6dfd5" />
+      </mesh>
+      {([-4.2, -2.1, 0, 2.1, 4.2] as const).map((dz) => (
+        <mesh key={dz} position={[0, 0.56, dz]}>
+          <boxGeometry args={[1.1, 1.05, 0.85]} />
+          <meshBasicMaterial color="#6d5d53" />
+        </mesh>
+      ))}
+    </group>
+  );
+}
+
+/** Lightweight distant basic silhouette for ATM Cash Corner (>20m or other floor). */
+function AtmCornerBasicShell() {
+  return (
+    <group name="atm-corner-basic-shell" position={[-61.6, 0, 15.0]}>
+      <mesh position={[0, 1.45, 0]}>
+        <boxGeometry args={[1.1, 2.85, 9.6]} />
+        <meshBasicMaterial color="#1e4d3d" />
+      </mesh>
+      <mesh position={[0.58, 2.55, 0]}>
+        <boxGeometry args={[0.14, 0.52, 9.2]} />
+        <meshBasicMaterial color="#0f766e" />
+      </mesh>
+    </group>
+  );
+}
 
 export function AtriumArchitecture({
   env,
@@ -816,6 +1303,13 @@ export function AtriumArchitecture({
 }) {
   const oakMap = useMemo(createOakPanel, []);
   const stonePotMap = useMemo(createDarkPatternedStonePotTexture, []);
+  const activeFloor = useActiveMallFloor();
+  const carBoardingState = useGameStore((s) => s.carBoardingState);
+  const hasCarKey = useGameStore((s) => s.hasCarKey);
+  const isRidingScooter = useGameStore((s) => s.isRidingScooter);
+  const vinFastUnlocked = useGameStore((s) => s.vinFastUnlocked);
+  const vinFastPurchasedColor = useGameStore((s) => s.vinFastPurchasedColor);
+  const seatedMassageChairId = useGameStore((s) => s.seatedMassageChairId);
 
   useEffect(
     () => () => {
@@ -827,52 +1321,112 @@ export function AtriumArchitecture({
 
   return (
     <group name="atriumArchitecture">
-      <ArchitectureBoxes boxes={decks} color="#f0e7d9" />
-      <ArchitectureBoxes boxes={oak} color="#ffffff" map={oakMap} roughness={0.54} />
-      <ArchitectureBoxes boxes={rail} color="#383534" metalness={0.46} roughness={0.3} />
-      <ArchitectureBoxes boxes={glass} color="#91b9b5" roughness={0.16} opacity={0.27} />
-      <ArchitectureBoxes boxes={cove} color="#ffd39d" glow={1.9} />
-      <ArchitectureBoxes boxes={lamps} color="#fff2db" glow={2.4} />
-      <ArchitectureBoxes boxes={planters} color="#474641" roughness={0.87} />
-      {isActiveZone &&
-        planters.map(([x, y, z]) => (
-          <group key={`${x}-${y}`} position={[x, y + 0.32, z]}>
-            {[-0.45, -0.16, 0.17, 0.47].map((leaf, index) => (
-              <mesh
-                key={leaf}
-                position={[((index % 2) - 0.5) * 0.18, 0.12, leaf]}
-                rotation={[0.42 * (index - 1.4), 0, 0.26 * ((index % 2) - 0.5)]}
-                scale={[0.24, 0.43, 0.24]}
-              >
-                <sphereGeometry args={[1, 8, 7]} />
-                <meshStandardMaterial color={index % 2 ? '#667750' : '#526143'} roughness={0.82} />
-              </mesh>
-            ))}
-          </group>
+      {/* 1. UNIFIED FLOOR 2 CEILING SLAB & FLOOR 3 PERIMETER GALLERY + FLOOR-AWARE BALUSTRADES */}
+      <group name="floor2-ceiling-slabs">
+        {decks.map(([x, y, z, w, h, d], idx) => (
+          <mesh
+            key={`deck-slab-${idx}`}
+            name={`floor2-ceiling-slab-${idx}`}
+            position={[x, y, z]}
+            receiveShadow
+          >
+            <boxGeometry args={[w, h, d]} />
+            <meshStandardMaterial
+              color="#faf5ec"
+              emissive="#f6efe2"
+              emissiveIntensity={0.28}
+              roughness={0.56}
+              metalness={0}
+            />
+          </mesh>
         ))}
-      {/* Fully Enclosed Indoor Mall Coffered Ceiling & Warm Frosted Luminous Diffuser Panels (no open outdoor sky inside!) */}
-      <ArchitectureBoxes boxes={skylight} color="#cfc7bc" metalness={0.18} roughness={0.48} />
-      <mesh position={[0, 10.74, 0]}>
-        <boxGeometry args={[68.6, 0.22, 41.4]} />
-        <meshStandardMaterial color="#f2ece3" roughness={0.72} />
-      </mesh>
-      {/* Warm Soft Backlit Atrium Ceiling Light Coffer Panels (2x wider atrium span) */}
-      {([-16.2, -11.6, -7.0, -2.4, 2.4, 7.0, 11.6, 16.2] as const).map((cz) => (
-        <mesh key={`ceil-panel-${cz}`} position={[0, 10.60, cz]} rotation={[Math.PI / 2, 0, 0]}>
-          <planeGeometry args={[36.4, 3.1]} />
-          <meshStandardMaterial
-            color="#fffcf5"
-            emissive="#fff6e5"
-            emissiveIntensity={0.62}
-            roughness={0.35}
-          />
+        {/* Floor 1 ceiling coffers, recessed LED channels & downlights: only detailed when standing on Floor 1! */}
+        {activeFloor === 1 && (
+          <>
+            <ArchitectureBoxes boxes={gypsumTrim} color="#ffffff" roughness={0.44} glow={0.18} />
+            <ArchitectureBoxes boxes={recessedLedStrips} color="#fff7e2" glow={2.35} />
+            <ArchitectureCeilingDiscs discs={roundLampBezels} color="#e5e7eb" roughness={0.32} metalness={0.45} />
+            <ArchitectureCeilingDiscs discs={roundLampLenses} color="#fffaf0" glow={2.65} />
+          </>
+        )}
+      </group>
+      {/* Floor 2 void balustrade (visible from Floor 1 & Floor 2) */}
+      <ArchitectureBoxes boxes={floor2Oak} color="#ffffff" map={oakMap} roughness={0.54} />
+      <ArchitectureBoxes boxes={floor2Rail} color="#b8c2ce" metalness={0.82} roughness={0.22} />
+      <ArchitectureBoxes boxes={floor2Glass} color="#91b9b5" roughness={0.16} opacity={0.27} />
+      <ArchitectureBoxes boxes={floor2Cove} color="#ffd39d" glow={1.7} />
+
+      {/* Floor 3 upper gallery balustrade details: simplified on Floor 1, full detail when ascending to Floor 2! */}
+      {activeFloor === 2 && (
+        <>
+          <ArchitectureBoxes boxes={floor3Oak} color="#ffffff" map={oakMap} roughness={0.54} />
+          <ArchitectureBoxes boxes={floor3Rail} color="#b8c2ce" metalness={0.82} roughness={0.22} />
+          <ArchitectureBoxes boxes={floor3Glass} color="#91b9b5" roughness={0.16} opacity={0.27} />
+          <ArchitectureBoxes boxes={floor3Cove} color="#ffd39d" glow={1.7} />
+        </>
+      )}
+      {lamps.length > 0 && <ArchitectureBoxes boxes={lamps} color="#fff2db" glow={2.2} />}
+
+      {/* 4. SOARING 16.2m SKYLIGHT & ARCHITECTURAL TRUSS ROOF OVER OPEN ATRIUM */}
+      <group name="atrium-skylight-roof">
+        {activeFloor === 2 && (
+          <ArchitectureBoxes boxes={skylightTrusses} color="#c7c0b6" metalness={0.25} roughness={0.44} />
+        )}
+        <mesh position={[0, 16.22, 0]}>
+          <boxGeometry args={[126.8, 0.24, 126.8]} />
+          <meshStandardMaterial color="#f5f0e8" roughness={0.74} />
         </mesh>
-      ))}
+        {/* Translucent luminous sky-diffuser bays flooding the double-height concourses & central square */}
+        {([-40, -20, 0, 20, 40] as const).map((cz) => (
+          <mesh key={`sky-bay-${cz}`} position={[0, 15.92, cz]} rotation={[Math.PI / 2, 0, 0]}>
+            <planeGeometry args={[104, 11.5]} />
+            <meshStandardMaterial
+              color="#fffdf8"
+              emissive="#fff7ea"
+              emissiveIntensity={0.72}
+              roughness={0.32}
+            />
+          </mesh>
+        ))}
+      </group>
 
-      {/* 1. CENTRAL HYUNDAI TUCSON SHOWROOM PAVILION & DRIVABLE SUV */}
-      <HyundaiTucsonShowroomAndVehicle env={env} isActiveZone={isActiveZone} />
+      {/* 5. CENTRAL ATRIUM LANDMARKS: Fountain + 6 Benches + 6 Young Women, Glass Elevator, Dual Escalators */}
+      <CentralAtriumFeatures />
 
-      {/* 2. ARCHITECTURAL INDOOR POTTED PLANTS ALIGNED AT COLUMN BASES & WALL CORNERS */}
+      {/* 6. ALL 7 NEW BLUEPRINT SHOPS */}
+      <BlueprintNewShops />
+      <RelocatedShopsGlassEnclosures />
+
+      {/* 6B. CORRIDOR GALLERY FRAMED PAINTINGS ILLUMINATED BY WARM WALL PICTURE-LIGHT SCONCES */}
+      <group name="corridor-gallery-paintings-and-sconces">
+        {CORRIDOR_GALLERY_PAINTINGS.map((spec, idx) => (
+          <CorridorSconcePainting key={`corr-art-${idx}`} spec={spec} />
+        ))}
+      </group>
+
+      {/* 7. HYUNDAI TUCSON SHOWROOM PAVILION & DRIVABLE SUV (Expanded +3m zone streaming!) */}
+      <ShopZoneStreamGroup
+        name="zone-tucson-showroom"
+        bounds={TUCSON_EXPANDED_BOUNDS}
+        floor={1}
+        forceFullDetail={carBoardingState !== 'outside' || hasCarKey}
+        basicShell={<TucsonBasicShowroomShell />}
+      >
+        <HyundaiTucsonShowroomAndVehicle env={env} isActiveZone={isActiveZone} />
+      </ShopZoneStreamGroup>
+
+      {/* 8. VINFAST ELECTRIC MOTORBIKE SHOWROOM PAVILION (Expanded +3m zone streaming!) */}
+      <ShopZoneStreamGroup
+        name="zone-vinfast-showroom"
+        bounds={VINFAST_EXPANDED_BOUNDS}
+        floor={1}
+        forceFullDetail={isRidingScooter || vinFastUnlocked || Boolean(vinFastPurchasedColor)}
+        basicShell={<VinFastBasicShowroomShell />}
+      >
+        <VinFastShowroom env={env} isActiveZone={isActiveZone} />
+      </ShopZoneStreamGroup>
+
+      {/* 9. ARCHITECTURAL INDOOR POTTED PLANTS ALONG ALL 10M CORRIDORS & WALKWAYS */}
       {ATRIUM_POTTED_PLANTS.map((pl, idx) => (
         <IndoorOrnamentalPlant
           key={`plant-${idx}`}
@@ -880,23 +1434,31 @@ export function AtriumArchitecture({
           scale={pl.scale}
           stonePotMap={stonePotMap}
           seed={pl.seed}
-          isActiveZone={isActiveZone}
+          isActiveZone={isActiveZone && activeFloor === 1}
         />
       ))}
 
-      {/* 3. RELAXATION ZONE — 5 LUXURY SCULPTED MASSAGE CHAIRS (Left of Main Entrance, 2 occupied by reclining NPCs) */}
-      <group name="atriumMassageLoungeCorner">
-        <mesh position={[-11.0, 0.012, -18.92]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
-          <planeGeometry args={[10.8, 2.08]} />
-          <meshStandardMaterial color="#dcd2c6" roughness={0.82} />
-        </mesh>
-        <mesh position={[-11.0, 0.015, -18.92]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
-          <planeGeometry args={[10.48, 1.84]} />
-          <meshStandardMaterial color="#f5efe6" roughness={0.85} />
-        </mesh>
+      {/* 10. RELAXATION ZONE — HÀNG 5 GHẾ MÁT-XA (West Wall, 20m directional streaming + VRAM release) */}
+      <ShopZoneStreamGroup
+        name="zone-massage-lounge"
+        bounds={MASSAGE_ZONE_BOUNDS}
+        floor={1}
+        forceFullDetail={Boolean(seatedMassageChairId)}
+        basicShell={<MassageLoungeBasicShell />}
+      >
+        <group name="atriumMassageLoungeCorner">
+          <group position={[-60.6, 0, -15.1]} rotation={[0, Math.PI / 2, 0]}>
+            <mesh position={[0, 0.012, 0]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
+              <planeGeometry args={[11.2, 2.25]} />
+              <meshStandardMaterial color="#dcd2c6" roughness={0.82} />
+            </mesh>
+            <mesh position={[0, 0.015, 0]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
+              <planeGeometry args={[10.8, 1.96]} />
+              <meshStandardMaterial color="#f5efe6" roughness={0.85} />
+            </mesh>
+          </group>
 
-        {isActiveZone ? (
-          ATRIUM_MASSAGE_CHAIRS.map((chair) => (
+          {ATRIUM_MASSAGE_CHAIRS.map((chair) => (
             <SculptedMassageChair
               key={chair.id}
               chairId={chair.id}
@@ -908,27 +1470,23 @@ export function AtriumArchitecture({
               npcGender={chair.npcGender}
               env={env}
             />
-          ))
-        ) : (
-          ATRIUM_MASSAGE_CHAIRS.map((chair) => (
-            <group key={`dist-${chair.id}`} position={[chair.position[0], 0.52, chair.position[2]]}>
-              <mesh>
-                <boxGeometry args={[0.92, 0.96, 0.78]} />
-                <meshBasicMaterial color={chair.finish === 'toshiko-obsidian' ? '#d4b89e' : '#b85a3a'} />
-              </mesh>
-              <mesh position={[-0.08, 0.08, 0]}>
-                <boxGeometry args={[0.68, 0.52, 0.56]} />
-                <meshBasicMaterial
-                  color={chair.finish === 'toshiko-obsidian' ? '#e59a5c' : '#cf6944'}
-                />
-              </mesh>
-            </group>
-          ))
-        )}
-      </group>
+          ))}
+        </group>
+      </ShopZoneStreamGroup>
 
-      {/* 4. AEON MALL "ATM CASH CORNER" BANKING ALCOVE (Right of Main Entrance) */}
-      <AtmCashCorner env={env} position={[11.4, 0, -20.12]} />
+      {/* 11. HÀNG CÂY ATM — AEON MALL "ATM CASH CORNER" (West Wall, 20m directional streaming + VRAM release) */}
+      <ShopZoneStreamGroup
+        name="zone-atm-cash-corner"
+        bounds={ATM_ZONE_BOUNDS}
+        floor={1}
+        basicShell={<AtmCornerBasicShell />}
+        forceFullDetail={useGameStore((s) => s.atmAlarmActive || s.nearbyAtmDispensedVnd > 0)}
+      >
+        <group position={[-62.2, 0, 15.0]} rotation={[0, Math.PI / 2, 0]}>
+          <AtmCashCorner env={env} position={[0, 0, 0]} />
+        </group>
+      </ShopZoneStreamGroup>
     </group>
   );
 }
+

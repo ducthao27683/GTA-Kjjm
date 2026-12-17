@@ -12,8 +12,17 @@ import {
   SoftContactShadow,
   useRetailLightingAlphaTextures
 } from './ShopLightingAndMaterials';
-import { ATRIUM_SHIFT_X, ATRIUM_SHIFT_Z, type ShopZoneConfig } from './mallLayout';
+import { ATRIUM_SHIFT_X, ATRIUM_SHIFT_Z } from './mallLayout';
+import {
+  getLightSoftPatternWallTexture,
+  getSharedPhotoTexture,
+  PHOTO_ASSETS
+} from './mallTextures';
 import { liveCarState } from './carState';
+import { liveScooterState } from './vinfastState';
+import { WINMART_CART_BAY } from './cafeState';
+import { liveLodCameraState } from './MallLodEngine';
+import { soundManager } from '../audio/soundManager';
 import { KnockableShopFixture } from './KnockableShopFixture';
 import {
   ChibiAvatar,
@@ -23,6 +32,19 @@ import {
   type ChibiRigRefs
 } from './ChibiAvatar';
 import { OutdoorPlazaHighwayAndSquare } from './OutdoorPlazaAndHighway';
+import { WINMART_CHECKOUT_MAIN } from './winmartState';
+import {
+  WinMartCurvedMeatDeliCounter,
+  WinMartDetailedDryGondola,
+  WinMartInteractiveCheckoutLane,
+  WinMartPromoFestiveIsland,
+  WinMartRollingBasket3D,
+  WinMartSilverMeshCart3D,
+  WinMartSixDoorGlassCooler,
+  WinMartVeggieIslandStall,
+  WinMartWallChilledShowcase,
+  WinMartWovenFruitMarketStall
+} from './WinMartDetailedFixtures';
 
 /* ============================================================================
    1. HALF-OPEN THICK-GLASS MAIN ENTRANCE DOORS + WIDE BRICK PLAZA, HIGHWAY & SQUARE
@@ -465,1028 +487,6 @@ export function LuxuryGlassMainEntranceAndExterior({ env }: { env: THREE.Texture
 }
 
 /* ============================================================================
-   2. HIGHLANDS COFFEE MODERN MALL STOREFRONT & INTERIOR ('accessories' NE Zone)
-      Matching khong-gian-1.jpg & khong-gian.jpg:
-      - Curved white portal arch with glowing 3D "HIGHLANDS COFFEE" over dark ceiling slats
-      - Golden-yellow (#eab64d) curved dropped ceiling soffit + suspended matte-black open metal grid rack
-      - Grey-blue (#7b8494) pillars with yellow corner fins, round Highlands medallion, red welcome standee & flower stand
-      - Black steel-framed white terrazzo perimeter planters with lush green tropical leaves
-      - Yellow-framed 4-panel white illuminated menu board, colorful tumblers, pop-art coffee frames, active baristas
-   ============================================================================ */
-
-function createHighlandsWhiteMenuPanelTexture(
-  category: string,
-  accentColor: string,
-  items: Array<[string, string]>
-): THREE.CanvasTexture {
-  return mallTexture(256, 360, (ctx) => {
-    ctx.fillStyle = '#fffdf8';
-    ctx.fillRect(0, 0, 256, 360);
-
-    // Warm subtle frame border
-    ctx.strokeStyle = '#ecd39a';
-    ctx.lineWidth = 4;
-    ctx.strokeRect(4, 4, 248, 352);
-
-    // Category title
-    ctx.fillStyle = '#7a251c';
-    ctx.font = 'italic bold 28px Georgia, serif';
-    ctx.fillText(category, 20, 44);
-
-    // Stylized drink cup illustrations + item rows
-    items.forEach(([name, price], idx) => {
-      const y = 92 + idx * 84;
-      // Cup icon
-      ctx.fillStyle = accentColor;
-      ctx.beginPath();
-      ctx.moveTo(192, y - 22);
-      ctx.lineTo(226, y - 22);
-      ctx.lineTo(220, y + 26);
-      ctx.lineTo(198, y + 26);
-      ctx.closePath();
-      ctx.fill();
-      ctx.fillStyle = '#fff6e8';
-      ctx.fillRect(194, y - 28, 30, 8);
-
-      ctx.fillStyle = '#3d251b';
-      ctx.font = 'bold 16px sans-serif';
-      ctx.fillText(name, 20, y);
-      ctx.fillStyle = '#b22830';
-      ctx.font = 'bold 15px sans-serif';
-      ctx.fillText(price, 20, y + 22);
-    });
-  });
-}
-
-function createHighlandsPopArtTexture(variant: 0 | 1 | 2): THREE.CanvasTexture {
-  return mallTexture(256, 320, (ctx) => {
-    ctx.fillStyle = variant === 0 ? '#1b4d89' : variant === 1 ? '#f4a638' : '#fef3df';
-    ctx.fillRect(0, 0, 256, 320);
-
-    // Bold Vietnamese coffee pop-art geometric blocks (phin filter, city landmarks, coffee beans)
-    ctx.fillStyle = '#e03c31';
-    ctx.beginPath();
-    ctx.arc(128, 128, 72, 0, Math.PI * 2);
-    ctx.fill();
-
-    ctx.fillStyle = '#ffd25a';
-    ctx.fillRect(42, 185, 172, 95);
-
-    ctx.fillStyle = '#1e2430';
-    ctx.fillRect(88, 92, 80, 72);
-    ctx.fillStyle = '#ffffff';
-    ctx.fillRect(76, 160, 104, 12);
-
-    ctx.fillStyle = '#266867';
-    ctx.beginPath();
-    ctx.arc(72, 74, 28, 0, Math.PI * 2);
-    ctx.fill();
-  });
-}
-
-function createHighlandsBacksplashTileTexture(): THREE.CanvasTexture {
-  const tex = mallTexture(256, 128, (ctx) => {
-    ctx.fillStyle = '#2d1c14';
-    ctx.fillRect(0, 0, 256, 128);
-    for (let x = 0; x < 8; x++) {
-      for (let y = 0; y < 4; y++) {
-        const cx = x * 32 + 16;
-        const cy = y * 32 + 16;
-        ctx.strokeStyle = '#eab64d';
-        ctx.lineWidth = 2.2;
-        ctx.beginPath();
-        ctx.arc(cx, cy, 13, 0, Math.PI * 2);
-        ctx.stroke();
-      }
-    }
-  });
-  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(8, 2);
-  return tex;
-}
-
-function TerrazzoTropicalPlanter({
-  position,
-  length = 1.48
-}: {
-  position: [number, number, number];
-  length?: number;
-}) {
-  return (
-    <group position={position} name="highlandsTerrazzoPlanter">
-      {/* Matte-black tubular steel outer frame */}
-      <mesh position={[0, 0.27, 0]} castShadow receiveShadow>
-        <boxGeometry args={[0.48, 0.54, length]} />
-        <meshStandardMaterial color="#181a1f" roughness={0.42} metalness={0.65} />
-      </mesh>
-      {/* White speckled terrazzo stone side panels */}
-      <mesh position={[0, 0.28, 0]} castShadow receiveShadow>
-        <boxGeometry args={[0.50, 0.42, length - 0.08]} />
-        <meshStandardMaterial color="#e7e5df" roughness={0.62} />
-      </mesh>
-      {/* Top dark soil bed */}
-      <mesh position={[0, 0.51, 0]}>
-        <boxGeometry args={[0.42, 0.04, length - 0.10]} />
-        <meshStandardMaterial color="#3b2c20" roughness={0.95} />
-      </mesh>
-      {/* Lush Broad-Leaf Tropical Green Foliage Clusters */}
-      {Array.from({ length: 5 }, (_, i) => -length * 0.36 + (i * length * 0.72) / 4).map((fz, fi) => (
-        <group key={fi} position={[0, 0.64, fz]}>
-          <mesh position={[0, 0.08, 0]} castShadow>
-            <sphereGeometry args={[0.20, 10, 8]} />
-            <meshStandardMaterial color={fi % 2 === 0 ? '#2b7a31' : '#398e3d'} roughness={0.48} />
-          </mesh>
-          <mesh position={[-0.08, 0.16, 0.05]} rotation={[0.3, 0, 0.4]} castShadow>
-            <coneGeometry args={[0.14, 0.32, 7]} />
-            <meshStandardMaterial color="#469e48" roughness={0.44} />
-          </mesh>
-          <mesh position={[0.08, 0.15, -0.04]} rotation={[-0.25, 0, -0.38]} castShadow>
-            <coneGeometry args={[0.13, 0.30, 7]} />
-            <meshStandardMaterial color="#256b2b" roughness={0.46} />
-          </mesh>
-        </group>
-      ))}
-    </group>
-  );
-}
-
-function HighlandsBaristaNpc({
-  seed,
-  position,
-  rotationY = 0
-}: {
-  seed: number;
-  position: [number, number, number];
-  rotationY?: number;
-}) {
-  const rigRefs = useRef<ChibiRigRefs>({
-    torso: null,
-    head: null,
-    leftArm: null,
-    leftForearm: null,
-    rightArm: null,
-    rightForearm: null,
-    leftLeg: null,
-    leftCalf: null,
-    rightLeg: null,
-    rightCalf: null,
-    faceMat: null
-  });
-  const palette = useMemo(
-    () =>
-      resolveChibiPalette({
-        seed,
-        role: 'staff',
-        shopId: 'accessories',
-        propKind: 'cup_tray'
-      }),
-    [seed]
-  );
-  const exprTextures = useChibiExpressionTextures(palette);
-
-  useFrame((state) => {
-    const rig = rigRefs.current;
-    if (!rig.torso || !rig.head) return;
-    const t = state.clock.elapsedTime + (seed % 9);
-    rig.torso.rotation.y = Math.sin(t * 1.6) * 0.16;
-    rig.head.rotation.y = Math.sin(t * 1.2) * 0.22;
-    if (rig.rightArm && rig.rightForearm) {
-      rig.rightArm.rotation.x = -0.45 + Math.sin(t * 2.4) * 0.12;
-      rig.rightForearm.rotation.x = -0.72;
-    }
-  });
-
-  return (
-    <group position={position} rotation={[0, rotationY, 0]}>
-      <ChibiAvatar
-        palette={palette}
-        pose="standing"
-        isStaff
-        initialTexture={exprTextures.smile}
-        rigRefs={rigRefs}
-      />
-    </group>
-  );
-}
-
-function SeatedCafeCustomer({
-  seed,
-  position,
-  rotationY,
-  hairStyle,
-  gender = 'female'
-}: {
-  seed: number;
-  position: [number, number, number];
-  rotationY: number;
-  hairStyle: string;
-  gender?: 'female' | 'male';
-}) {
-  const rigRefs = useRef<ChibiRigRefs>({
-    torso: null,
-    head: null,
-    leftArm: null,
-    leftForearm: null,
-    rightArm: null,
-    rightForearm: null,
-    leftLeg: null,
-    leftCalf: null,
-    rightLeg: null,
-    rightCalf: null,
-    faceMat: null
-  });
-  const palette = useMemo(
-    () =>
-      resolveChibiPalette({
-        seed,
-        role: 'customer',
-        gender,
-        hairStyle,
-        propKind: 'none'
-      }),
-    [seed, hairStyle, gender]
-  );
-  const exprTextures = useChibiExpressionTextures(palette);
-
-  useFrame((state) => {
-    const rig = rigRefs.current;
-    if (!rig.torso || !rig.head) return;
-    const t = state.clock.elapsedTime + (seed % 7);
-    rig.torso.rotation.x = -0.03 + Math.sin(t * 1.3) * 0.018;
-    rig.head.rotation.y = Math.sin(t * 0.75) * 0.16;
-    rig.head.rotation.x = 0.04 + Math.sin(t * 1.1) * 0.025;
-  });
-
-  return (
-    <group position={position} rotation={[0, rotationY, 0]}>
-      <ChibiAvatar palette={palette} pose="seated" initialTexture={exprTextures.smile} rigRefs={rigRefs} />
-    </group>
-  );
-}
-
-function HighlandsModernTableSet({
-  position,
-  loungeChairs = false,
-  withFreeze = false
-}: {
-  position: [number, number, number];
-  loungeChairs?: boolean;
-  withFreeze?: boolean;
-}) {
-  return (
-    <group position={position} name="highlandsModernTableSet">
-      {/* Matte-black pedestal base */}
-      <mesh position={[0, 0.015, 0]} receiveShadow>
-        <cylinderGeometry args={[0.24, 0.26, 0.03, 18]} />
-        <meshStandardMaterial color="#1d1f24" roughness={0.4} metalness={0.7} />
-      </mesh>
-      <mesh position={[0, 0.36, 0]} castShadow>
-        <cylinderGeometry args={[0.034, 0.038, 0.68, 12]} />
-        <meshStandardMaterial color="#1d1f24" roughness={0.38} metalness={0.72} />
-      </mesh>
-      {/* Light Natural Honey-Oak Tabletop (matching khong-gian-1.jpg) */}
-      <mesh position={[0, 0.72, 0]} castShadow receiveShadow>
-        <cylinderGeometry args={[0.45, 0.45, 0.036, 24]} />
-        <meshPhysicalMaterial color="#d2a36c" roughness={0.28} clearcoat={0.55} />
-      </mesh>
-
-      {/* Highlands Iced Phin Sữa Đá & Freeze cups with red logo band */}
-      <group position={[-0.13, 0.79, 0.05]}>
-        <mesh castShadow>
-          <cylinderGeometry args={[0.038, 0.028, 0.11, 14]} />
-          <meshStandardMaterial color="#cfa072" roughness={0.25} />
-        </mesh>
-        <mesh position={[0, 0.005, 0]}>
-          <cylinderGeometry args={[0.037, 0.032, 0.036, 14]} />
-          <meshStandardMaterial color="#b22830" roughness={0.35} />
-        </mesh>
-        <mesh position={[0, 0.056, 0]}>
-          <sphereGeometry args={[0.038, 12, 10, 0, Math.PI * 2, 0, Math.PI * 0.5]} />
-          <meshStandardMaterial color="#ffffff" transparent opacity={0.68} roughness={0.12} />
-        </mesh>
-      </group>
-
-      {withFreeze && (
-        <group position={[0.14, 0.795, -0.05]}>
-          <mesh castShadow>
-            <cylinderGeometry args={[0.040, 0.030, 0.115, 14]} />
-            <meshStandardMaterial color="#75ad5b" roughness={0.28} />
-          </mesh>
-          <mesh position={[0, 0.062, 0]}>
-            <sphereGeometry args={[0.036, 12, 10]} />
-            <meshStandardMaterial color="#fffaf2" roughness={0.45} />
-          </mesh>
-        </group>
-      )}
-
-      {/* 2 Chairs: Grey-taupe upholstered lounge chairs at front OR light-oak dining chairs */}
-      {([-1, 1] as const).map((side) => (
-        <group
-          key={side}
-          position={[0, 0, side * 0.58]}
-          rotation={[0, side === 1 ? Math.PI : 0, 0]}
-        >
-          {(
-            [
-              [-0.17, 0.21, -0.16],
-              [0.17, 0.21, -0.16],
-              [-0.17, 0.21, 0.16],
-              [0.17, 0.21, 0.16]
-            ] as const
-          ).map(([lx, ly, lz], li) => (
-            <mesh key={li} position={[lx, ly, lz]} castShadow>
-              <cylinderGeometry args={[0.018, 0.015, 0.42, 10]} />
-              <meshStandardMaterial color="#c69863" roughness={0.46} />
-            </mesh>
-          ))}
-          <mesh position={[0, 0.43, 0]} castShadow receiveShadow>
-            <boxGeometry args={[0.44, 0.065, 0.40]} />
-            <meshStandardMaterial color={loungeChairs ? '#6c6662' : '#35383f'} roughness={0.62} />
-          </mesh>
-          <mesh position={[0, 0.68, -0.17]} rotation={[-0.12, 0, 0]} castShadow>
-            <boxGeometry args={[0.44, 0.28, 0.055]} />
-            <meshStandardMaterial color={loungeChairs ? '#8e8883' : '#c99b64'} roughness={0.55} />
-          </mesh>
-        </group>
-      ))}
-    </group>
-  );
-}
-
-export function HighlandsCafeInterior({
-  shop,
-  env
-}: {
-  shop: ShopZoneConfig;
-  env: THREE.Texture;
-}) {
-  const menu1 = useMemo(
-    () =>
-      createHighlandsWhiteMenuPanelTexture('Phin', '#7a4526', [
-        ['Phin Sữa Đá', '29.000đ'],
-        ['Phin Đen Đá', '29.000đ'],
-        ['Bạc Xỉu', '29.000đ']
-      ]),
-    []
-  );
-  const menu2 = useMemo(
-    () =>
-      createHighlandsWhiteMenuPanelTexture('PhinDi', '#a4693f', [
-        ['PhinDi Hạnh Nhân', '45.000đ'],
-        ['PhinDi Kem Sữa', '45.000đ'],
-        ['PhinDi Choco', '45.000đ']
-      ]),
-    []
-  );
-  const menu3 = useMemo(
-    () =>
-      createHighlandsWhiteMenuPanelTexture('Trà', '#d98932', [
-        ['Trà Sen Vàng', '45.000đ'],
-        ['Trà Thạch Đào', '45.000đ'],
-        ['Trà Thanh Đào', '45.000đ']
-      ]),
-    []
-  );
-  const menu4 = useMemo(
-    () =>
-      createHighlandsWhiteMenuPanelTexture('Freeze', '#69a252', [
-        ['Freeze Trà Xanh', '55.000đ'],
-        ['Caramel Freeze', '55.000đ'],
-        ['Cookies & Cream', '55.000đ']
-      ]),
-    []
-  );
-  const art0 = useMemo(() => createHighlandsPopArtTexture(0), []);
-  const art1 = useMemo(() => createHighlandsPopArtTexture(1), []);
-  const art2 = useMemo(() => createHighlandsPopArtTexture(2), []);
-  const tileTex = useMemo(createHighlandsBacksplashTileTexture, []);
-  const { downConeAlpha, softRadialAlpha } = useRetailLightingAlphaTextures();
-
-  // Uniqlo-grade procedural PBR textures for Highlands Coffee: warm cream travertine tile, plaster walls & natural oak
-  const cafeFloorMaps = useMemo(
-    () =>
-      createRetailTileMaps({
-        baseColors: ['#efe7da', '#e9dfd0', '#f2ece1', '#e5dac8'],
-        groutColor: '#c4b8a4',
-        veinLight: 'rgba(255,250,240,0.36)',
-        veinDark: 'rgba(148,132,108,0.18)',
-        gridCount: 4,
-        repeatX: 4,
-        repeatY: 4,
-        speckle: true
-      }),
-    []
-  );
-  const creamWallMaps = useMemo(
-    () =>
-      createArchitecturalPlasterMaps({
-        baseColor: '#f3ece0',
-        highlightColor: 'rgba(255,252,245,0.32)',
-        shadowColor: 'rgba(182,168,146,0.18)',
-        repeatX: 4,
-        repeatY: 2
-      }),
-    []
-  );
-  const slateWallMaps = useMemo(
-    () =>
-      createArchitecturalPlasterMaps({
-        baseColor: '#7a8393',
-        highlightColor: 'rgba(166,176,194,0.22)',
-        shadowColor: 'rgba(64,70,82,0.24)',
-        repeatX: 4,
-        repeatY: 2
-      }),
-    []
-  );
-  const cafeOakMaps = useMemo(
-    () =>
-      createRetailWoodMaps({
-        tones: ['#a87a4d', '#c39564', '#b08253'],
-        grainDark: 'rgba(72,40,16,0.26)',
-        grainLight: 'rgba(246,214,170,0.26)',
-        repeatX: 3,
-        repeatY: 1
-      }),
-    []
-  );
-
-  const cafeDownlights: Array<[number, number]> = useMemo(
-    () => [
-      [7.6, -16.8],
-      [11.9, -16.8],
-      [16.0, -16.8],
-      [7.6, -12.4],
-      [11.9, -12.4],
-      [16.0, -12.4],
-      [7.6, -8.2],
-      [11.9, -8.2],
-      [16.0, -8.2],
-      [7.6, -3.6],
-      [11.9, -3.6],
-      [16.0, -3.6]
-    ],
-    []
-  );
-
-  useEffect(() => {
-    return () => {
-      menu1.dispose();
-      menu2.dispose();
-      menu3.dispose();
-      menu4.dispose();
-      art0.dispose();
-      art1.dispose();
-      art2.dispose();
-      tileTex.dispose();
-      cafeFloorMaps.colorMap.dispose();
-      cafeFloorMaps.bumpMap.dispose();
-      creamWallMaps.colorMap.dispose();
-      creamWallMaps.bumpMap.dispose();
-      slateWallMaps.colorMap.dispose();
-      slateWallMaps.bumpMap.dispose();
-      cafeOakMaps.colorMap.dispose();
-      cafeOakMaps.bumpMap.dispose();
-    };
-  }, [menu1, menu2, menu3, menu4, art0, art1, art2, tileTex, cafeFloorMaps, creamWallMaps, slateWallMaps, cafeOakMaps]);
-
-  const centerX = (shop.bounds.minX + shop.bounds.maxX) / 2 - ATRIUM_SHIFT_X; // 11.95
-  const centerZ = (shop.bounds.minZ + shop.bounds.maxZ) / 2; // -10.35
-  const width = shop.bounds.maxX - shop.bounds.minX; // 13.5
-  const depth = shop.bounds.maxZ - shop.bounds.minZ; // 19.7
-
-  return (
-    <group name="highlandsCoffeeInterior">
-      {/* Warm golden specialty-coffee interior point light */}
-      <pointLight position={[11.8, 3.55, -10.35]} color="#ffe0b2" intensity={2.6} distance={18.5} decay={2} />
-
-      {/* 1. Bright Cream Travertine Porcelain Cafe Floor */}
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[centerX, 0.006, centerZ]} receiveShadow>
-        <planeGeometry args={[width, depth]} />
-        <meshStandardMaterial
-          color="#ffffff"
-          map={cafeFloorMaps.colorMap}
-          bumpMap={cafeFloorMaps.bumpMap}
-          bumpScale={0.009}
-          roughness={0.26}
-          metalness={0.05}
-          envMap={env}
-          envMapIntensity={0.56}
-        />
-      </mesh>
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[5.06, 0.009, centerZ]}>
-        <planeGeometry args={[0.20, depth]} />
-        <meshStandardMaterial color="#181a20" roughness={0.22} metalness={0.14} envMap={env} />
-      </mesh>
-
-      {/* Warm Ceiling Downlights + Volumetric Cones + Floor Pools + Grounded Contact Shadows */}
-      <RetailCeilingDownlightGrid
-        ceilingY={4.26}
-        positions={cafeDownlights}
-        coneAlpha={downConeAlpha}
-        poolAlpha={softRadialAlpha}
-        bezelColor="#22252c"
-        emissiveColor="#ffefc8"
-        coneColor="#ffd896"
-        coneLength={2.75}
-        coneOpacity={0.068}
-        floorPoolY={0.011}
-        floorPoolOpacity={0.08}
-      />
-      <SoftContactShadow position={[16.25, 0.010, -10.35]} width={1.55} depth={9.6} opacity={0.34} alphaMap={softRadialAlpha} />
-      <SoftContactShadow position={[10.15, 0.010, -19.68]} width={7.4} depth={0.92} opacity={0.30} alphaMap={softRadialAlpha} />
-
-      {/* 2. STOREFRONT ENTRANCE ARCH SPANNING THE FULL 19.7m WIDE CAFE PORTAL */}
-      <group position={[5.15, 0, centerZ]}>
-        {/* Flanking Grey-Blue Pillars at the outer edges of the 19.7m wide portal */}
-        {([-9.42, 9.42] as const).map((pz, idx) => (
-          <group key={pz} position={[0, 0, pz]}>
-            <mesh position={[0, 2.25, 0]} castShadow receiveShadow>
-              <boxGeometry args={[0.52, 4.50, 0.62]} />
-              <meshStandardMaterial color="#7d8696" roughness={0.46} />
-            </mesh>
-            <mesh position={[-0.27, 2.25, idx === 0 ? 0.24 : -0.24]} castShadow>
-              <boxGeometry args={[0.10, 4.50, 0.14]} />
-              <meshStandardMaterial color="#eab64d" roughness={0.34} />
-            </mesh>
-            <mesh position={[-0.27, 2.25, idx === 0 ? -0.24 : 0.24]} castShadow>
-              <boxGeometry args={[0.10, 4.50, 0.10]} />
-              <meshStandardMaterial color="#eab64d" roughness={0.34} />
-            </mesh>
-          </group>
-        ))}
-
-        {/* Circular Illuminated HIGHLANDS COFFEE Medallion Sign on North Pillar */}
-        <group position={[-0.31, 2.85, -9.42]} rotation={[0, -Math.PI / 2, 0]}>
-          <mesh rotation={[Math.PI / 2, 0, 0]}>
-            <cylinderGeometry args={[0.42, 0.42, 0.08, 28]} />
-            <meshStandardMaterial color="#4a2518" roughness={0.35} />
-          </mesh>
-          <mesh position={[0, 0, 0.045]}>
-            <circleGeometry args={[0.38, 28]} />
-            <meshBasicMaterial color="#b22830" />
-          </mesh>
-          <mesh position={[0, 0, 0.048]}>
-            <ringGeometry args={[0.33, 0.37, 28]} />
-            <meshBasicMaterial color="#fff7ea" />
-          </mesh>
-          <Text position={[0, 0.08, 0.055]} fontSize={0.095} fontWeight={700} color="#ffffff" anchorX="center" anchorY="middle">
-            HIGHLANDS
-          </Text>
-          <Text position={[0, -0.09, 0.055]} fontSize={0.085} fontWeight={700} color="#ffd88a" anchorX="center" anchorY="middle">
-            COFFEE
-          </Text>
-        </group>
-
-        {/* Red Promotional Welcome Standee at North Entrance Pillar */}
-        <group position={[-0.44, 0, -9.02]} rotation={[0, -Math.PI / 2 + 0.18, 0]}>
-          <mesh position={[0, 0.02, 0]}>
-            <boxGeometry args={[0.64, 0.04, 0.28]} />
-            <meshStandardMaterial color="#22252c" roughness={0.5} />
-          </mesh>
-          <mesh position={[0, 0.82, 0]} castShadow>
-            <boxGeometry args={[0.62, 1.56, 0.03]} />
-            <meshStandardMaterial color="#dc2430" roughness={0.38} />
-          </mesh>
-          <Text position={[0, 1.24, 0.022]} fontSize={0.07} fontWeight={700} color="#ffffff" anchorX="center" anchorY="middle">
-            HIGHLANDS COFFEE
-          </Text>
-          <Text position={[0, 1.04, 0.022]} fontSize={0.055} fontWeight={700} color="#ffe7b8" anchorX="center" anchorY="middle">
-            Chào đón không gian mới!
-          </Text>
-          <mesh position={[-0.14, 0.42, 0.018]}>
-            <planeGeometry args={[0.24, 0.36]} />
-            <meshBasicMaterial color="#ffd15c" />
-          </mesh>
-          <mesh position={[0.12, 0.36, 0.019]}>
-            <planeGeometry args={[0.26, 0.42]} />
-            <meshBasicMaterial color="#276c78" />
-          </mesh>
-        </group>
-
-        {/* Grand Opening Colorful Flower Stand at South Entrance Pillar */}
-        <group position={[-0.46, 0, 9.02]}>
-          <mesh position={[0, 0.48, 0]} castShadow>
-            <coneGeometry args={[0.24, 0.96, 12]} />
-            <meshStandardMaterial color="#87bfd8" roughness={0.6} />
-          </mesh>
-          <mesh position={[0, 1.15, 0]} castShadow>
-            <sphereGeometry args={[0.36, 14, 12]} />
-            <meshStandardMaterial color="#2f7a34" roughness={0.7} />
-          </mesh>
-          {(
-            [
-              [-0.16, 1.22, 0.18, '#ff4f8b'],
-              [0.15, 1.24, 0.18, '#ffd23f'],
-              [0, 1.35, 0.14, '#ff65a3'],
-              [-0.22, 1.08, 0.14, '#ffd23f'],
-              [0.22, 1.08, 0.14, '#e62e3a'],
-              [0, 1.12, 0.28, '#ff7eb3'],
-              [-0.14, 1.18, -0.20, '#ff4f8b'],
-              [0.14, 1.18, -0.20, '#ffd23f']
-            ] as const
-          ).map(([fx, fy, fz, col], fi) => (
-            <mesh key={fi} position={[fx, fy, fz]}>
-              <sphereGeometry args={[0.10, 10, 8]} />
-              <meshStandardMaterial color={col} roughness={0.45} />
-            </mesh>
-          ))}
-        </group>
-
-        {/* Wide 19.0m Curved White Architectural Portal Arch & Dark Acoustic Slats + Glowing 3D "HIGHLANDS COFFEE" */}
-        <group position={[-0.12, 4.16, 0]} rotation={[0, -Math.PI / 2, 0]}>
-          <mesh position={[0, 0, -0.06]}>
-            <boxGeometry args={[18.8, 0.82, 0.14]} />
-            <meshStandardMaterial color="#1d2026" roughness={0.62} />
-          </mesh>
-          {Array.from({ length: 49 }, (_, i) => -9.12 + i * 0.38).map((sx) => (
-            <mesh key={sx} position={[sx, 0, 0.02]}>
-              <boxGeometry args={[0.08, 0.76, 0.08]} />
-              <meshStandardMaterial color="#dce1e8" roughness={0.35} />
-            </mesh>
-          ))}
-          <mesh position={[0, 0.44, 0.06]}>
-            <boxGeometry args={[19.1, 0.16, 0.28]} />
-            <meshStandardMaterial color="#f8f8f6" roughness={0.3} />
-          </mesh>
-          <mesh position={[0, 0.52, 0.18]}>
-            <boxGeometry args={[18.95, 0.025, 0.04]} />
-            <meshBasicMaterial color="#fff8e4" toneMapped={false} />
-          </mesh>
-          <Text position={[0, -0.02, 0.11]} fontSize={0.50} fontWeight={700} color="#4a2c1d" anchorX="center" anchorY="middle">
-            HIGHLANDS COFFEE
-          </Text>
-          <Text position={[0, -0.01, 0.14]} fontSize={0.49} fontWeight={700} color="#fffaf0" anchorX="center" anchorY="middle">
-            HIGHLANDS COFFEE
-          </Text>
-        </group>
-
-        {/* 5 Black Steel & White Terrazzo Tropical Planters bordering the Open Cafe Terrace (Knockable!) */}
-        {([-7.28, -3.72, -0.18, 3.38, 6.92] as const).map((pz, idx) => (
-          <KnockableShopFixture
-            key={`hl-planter-${idx}`}
-            id={`highlands-planter-${idx}`}
-            localPos={[0.05, 0, pz]}
-            worldOffsetX={5.15 + ATRIUM_SHIFT_X}
-            worldOffsetZ={centerZ}
-            radius={0.62}
-            bumpHeight={0.22}
-          >
-            <TerrazzoTropicalPlanter position={[0, 0, 0]} length={1.42} />
-          </KnockableShopFixture>
-        ))}
-      </group>
-
-      {/* 3. SIGNATURE GOLDEN-YELLOW DROPPED CEILING SOFFIT & MATTE-BLACK SUSPENDED METAL GRID RACK */}
-      <group position={[12.1, 0, centerZ]}>
-        <mesh position={[0, 4.32, 0]}>
-          <boxGeometry args={[13.2, 0.12, 19.2]} />
-          <meshStandardMaterial color="#f6f5f0" roughness={0.45} />
-        </mesh>
-        <mesh position={[-4.2, 4.10, 0]}>
-          <boxGeometry args={[0.92, 0.34, 15.6]} />
-          <meshStandardMaterial color="#eab64d" roughness={0.38} />
-        </mesh>
-        <mesh position={[4.2, 4.10, 0]}>
-          <boxGeometry args={[0.92, 0.34, 15.6]} />
-          <meshStandardMaterial color="#eab64d" roughness={0.38} />
-        </mesh>
-        <mesh position={[0, 4.10, -7.4]}>
-          <boxGeometry args={[9.3, 0.34, 0.92]} />
-          <meshStandardMaterial color="#eab64d" roughness={0.38} />
-        </mesh>
-        <mesh position={[0, 4.10, 7.4]}>
-          <boxGeometry args={[9.3, 0.34, 0.92]} />
-          <meshStandardMaterial color="#eab64d" roughness={0.38} />
-        </mesh>
-
-        <mesh position={[0, 4.22, 0]}>
-          <boxGeometry args={[7.4, 0.08, 13.8]} />
-          <meshStandardMaterial color="#181a20" roughness={0.75} />
-        </mesh>
-
-        {/* Suspended Matte-Black Open Metal Mesh Grid Rack + Golden Rim + Linear LED Track Bars */}
-        <group position={[0.4, 3.55, 0]}>
-          <mesh position={[-2.8, 0, 0]}>
-            <boxGeometry args={[0.08, 0.18, 11.4]} />
-            <meshStandardMaterial color="#1b1d22" roughness={0.38} metalness={0.7} />
-          </mesh>
-          <mesh position={[2.8, 0, 0]}>
-            <boxGeometry args={[0.08, 0.18, 11.4]} />
-            <meshStandardMaterial color="#1b1d22" roughness={0.38} metalness={0.7} />
-          </mesh>
-          <mesh position={[0, 0, -5.66]}>
-            <boxGeometry args={[5.68, 0.18, 0.08]} />
-            <meshStandardMaterial color="#1b1d22" roughness={0.38} metalness={0.7} />
-          </mesh>
-          <mesh position={[0, 0, 5.66]}>
-            <boxGeometry args={[5.68, 0.18, 0.08]} />
-            <meshStandardMaterial color="#1b1d22" roughness={0.38} metalness={0.7} />
-          </mesh>
-          <mesh position={[0, -0.095, -5.66]}>
-            <boxGeometry args={[5.70, 0.03, 0.09]} />
-            <meshStandardMaterial color="#eab64d" roughness={0.35} />
-          </mesh>
-          <mesh position={[0, -0.095, 5.66]}>
-            <boxGeometry args={[5.70, 0.03, 0.09]} />
-            <meshStandardMaterial color="#eab64d" roughness={0.35} />
-          </mesh>
-          {[-4.0, -2.0, 0, 2.0, 4.0].map((lz) => (
-            <group key={lz} position={[0, -0.10, lz]}>
-              <mesh>
-                <boxGeometry args={[4.4, 0.03, 0.06]} />
-                <meshStandardMaterial color="#fffaf0" emissive="#ffe9be" emissiveIntensity={3.0} toneMapped={false} />
-              </mesh>
-              <mesh position={[0, -0.95, 0]}>
-                <planeGeometry args={[4.3, 1.85]} />
-                <meshBasicMaterial
-                  color="#ffe4ad"
-                  alphaMap={downConeAlpha}
-                  transparent
-                  opacity={0.028}
-                  depthWrite={false}
-                  side={THREE.DoubleSide}
-                  blending={THREE.AdditiveBlending}
-                />
-              </mesh>
-            </group>
-          ))}
-        </group>
-      </group>
-
-      {/* 4. EXPANDED INTERIOR ARCHITECTURAL WALLS */}
-      {/* North Cream Feature Wall (Z = -20.16) + Pop-Art Coffee Frames */}
-      <mesh position={[centerX, 2.20, -20.16]} receiveShadow>
-        <boxGeometry args={[width, 4.40, 0.10]} />
-        <meshStandardMaterial
-          color="#ffffff"
-          map={creamWallMaps.colorMap}
-          bumpMap={creamWallMaps.bumpMap}
-          bumpScale={0.009}
-          roughness={0.58}
-          envMap={env}
-          envMapIntensity={0.22}
-        />
-      </mesh>
-      {(
-        [
-          [7.4, 2.15, 0.92, 1.02, art0],
-          [9.2, 2.45, 0.92, 1.02, art1],
-          [11.2, 2.12, 1.06, 1.44, art2],
-          [13.4, 2.25, 0.92, 1.02, art0],
-          [15.2, 2.40, 0.92, 1.02, art1]
-        ] as const
-      ).map(([ax, ay, aw, ah, tex], idx) => (
-        <group key={idx} position={[ax, ay, -20.08]}>
-          <mesh castShadow>
-            <boxGeometry args={[aw + 0.06, ah + 0.06, 0.03]} />
-            <meshStandardMaterial color="#1d2026" roughness={0.4} />
-          </mesh>
-          <mesh position={[0, 0, 0.018]}>
-            <planeGeometry args={[aw, ah]} />
-            <meshBasicMaterial map={tex} />
-          </mesh>
-        </group>
-      ))}
-
-      {/* Expanded Cushioned Grey-Taupe Banquette Sofa Bench along North Wall */}
-      <group position={[10.15, 0, -19.68]}>
-        <mesh position={[0, 0.21, 0]} castShadow receiveShadow>
-          <boxGeometry args={[7.2, 0.42, 0.56]} />
-          <meshStandardMaterial
-            color="#a6805c"
-            map={cafeOakMaps.colorMap}
-            bumpMap={cafeOakMaps.bumpMap}
-            bumpScale={0.010}
-            roughness={0.50}
-          />
-        </mesh>
-        <mesh position={[0, 0.45, 0.02]} castShadow>
-          <boxGeometry args={[7.2, 0.08, 0.54]} />
-          <meshStandardMaterial color="#7b7570" roughness={0.68} />
-        </mesh>
-        <mesh position={[0, 0.76, -0.23]} castShadow>
-          <boxGeometry args={[7.2, 0.56, 0.10]} />
-          <meshStandardMaterial color="#87817c" roughness={0.68} />
-        </mesh>
-      </group>
-
-      {/* East Back Wall (X = 18.66): Slate Grey-Blue Plaster + Vertical Golden LED Strips + Backsplash */}
-      <mesh position={[18.66, 2.20, centerZ]} receiveShadow>
-        <boxGeometry args={[0.12, 4.40, depth]} />
-        <meshStandardMaterial
-          color="#ffffff"
-          map={slateWallMaps.colorMap}
-          bumpMap={slateWallMaps.bumpMap}
-          bumpScale={0.010}
-          roughness={0.52}
-          envMap={env}
-          envMapIntensity={0.22}
-        />
-      </mesh>
-      {[-17.8, -14.2, -10.35, -6.5, -2.9].map((wz) => (
-        <mesh key={wz} position={[18.58, 2.35, wz]}>
-          <boxGeometry args={[0.02, 3.6, 0.035]} />
-          <meshBasicMaterial color="#ffe29a" toneMapped={false} />
-        </mesh>
-      ))}
-      <mesh position={[18.58, 1.35, centerZ]} rotation={[0, -Math.PI / 2, 0]}>
-        <planeGeometry args={[12.8, 0.85]} />
-        <meshStandardMaterial map={tileTex} roughness={0.35} />
-      </mesh>
-
-      {/* Twin Yellow-Framed 4-Panel Illuminated White Menu Boards on Expanded East Back Wall */}
-      {([-12.8, -7.9] as const).map((mz, bi) => (
-        <group key={`hl-menu-${bi}`} position={[18.54, 2.68, mz]} rotation={[0, -Math.PI / 2, 0]}>
-          <mesh castShadow>
-            <boxGeometry args={[3.48, 1.24, 0.10]} />
-            <meshStandardMaterial color="#eab64d" roughness={0.35} />
-          </mesh>
-          {(
-            [
-              [-1.24, menu1],
-              [-0.41, menu2],
-              [0.41, menu3],
-              [1.24, menu4]
-            ] as const
-          ).map(([mx, tex], idx) => (
-            <mesh key={idx} position={[mx, 0, 0.055]}>
-              <planeGeometry args={[0.78, 1.08]} />
-              <meshBasicMaterial map={tex} />
-            </mesh>
-          ))}
-        </group>
-      ))}
-
-      {/* Floating Yellow Merchandise Shelves with Colorful Highlands Tumblers */}
-      {([-16.2, -10.35, -4.5] as const).map((sz, si) => (
-        <group key={si} position={[18.46, 2.15, sz]} rotation={[0, -Math.PI / 2, 0]}>
-          <mesh castShadow>
-            <boxGeometry args={[0.92, 0.045, 0.22]} />
-            <meshStandardMaterial color="#eab64d" roughness={0.38} />
-          </mesh>
-          {(
-            [
-              [-0.30, '#e02b34'],
-              [-0.10, '#f5c230'],
-              [0.10, '#2ea44f'],
-              [0.30, '#1f78d1']
-            ] as const
-          ).map(([tx, col], ti) => (
-            <mesh key={ti} position={[tx, 0.14, 0]} castShadow>
-              <cylinderGeometry args={[0.038, 0.032, 0.22, 12]} />
-              <meshStandardMaterial color={col} roughness={0.28} metalness={0.25} />
-            </mesh>
-          ))}
-        </group>
-      ))}
-
-      {/* South Interior Wall Partition (Z = -0.52) with Slate Plaster & Circular Coffee Art Medallions */}
-      <mesh position={[centerX, 2.20, -0.52]} receiveShadow>
-        <boxGeometry args={[width, 4.40, 0.10]} />
-        <meshStandardMaterial
-          color="#ffffff"
-          map={slateWallMaps.colorMap}
-          bumpMap={slateWallMaps.bumpMap}
-          bumpScale={0.010}
-          roughness={0.52}
-          envMap={env}
-          envMapIntensity={0.22}
-        />
-      </mesh>
-      {([8.8, 11.4, 14.0] as const).map((cx, ci) => (
-        <group key={ci} position={[cx, 2.35, -0.58]} rotation={[0, Math.PI, 0]}>
-          <mesh rotation={[Math.PI / 2, 0, 0]}>
-            <cylinderGeometry args={[0.34, 0.34, 0.04, 24]} />
-            <meshStandardMaterial color="#1d2026" roughness={0.4} />
-          </mesh>
-          <mesh position={[0, 0, 0.024]}>
-            <circleGeometry args={[0.30, 24]} />
-            <meshBasicMaterial color={ci % 2 === 0 ? '#f08b33' : '#e66c2c'} />
-          </mesh>
-          <mesh position={[0, -0.08, 0.026]}>
-            <circleGeometry args={[0.14, 18]} />
-            <meshBasicMaterial color={ci % 2 === 0 ? '#2b7a78' : '#fff3df'} />
-          </mesh>
-        </group>
-      ))}
-
-      {/* 5. EXPANDED ESPRESSO, ORDERING & GLASS PASTRY BAR ALONG EAST SIDE (X = 16.25, Z = -10.35) + BARISTAS */}
-      <group position={[16.25, 0, centerZ]} rotation={[0, -Math.PI / 2, 0]}>
-        <mesh position={[0, 0.52, 0]} castShadow receiveShadow>
-          <boxGeometry args={[9.4, 1.04, 0.92]} />
-          <meshStandardMaterial
-            color="#ffffff"
-            map={cafeOakMaps.colorMap}
-            bumpMap={cafeOakMaps.bumpMap}
-            bumpScale={0.012}
-            roughness={0.44}
-          />
-        </mesh>
-        <mesh position={[0, 0.05, 0.47]}>
-          <boxGeometry args={[9.3, 0.03, 0.02]} />
-          <meshStandardMaterial color="#fff3d2" emissive="#ffcb70" emissiveIntensity={1.8} toneMapped={false} />
-        </mesh>
-        <mesh position={[0, 1.06, 0]} castShadow receiveShadow>
-          <boxGeometry args={[9.52, 0.055, 0.98]} />
-          <meshStandardMaterial color="#1e2026" roughness={0.20} metalness={0.22} envMap={env} envMapIntensity={0.85} />
-        </mesh>
-        <Text position={[-2.1, 0.58, 0.47]} fontSize={0.14} fontWeight={700} color="#3a2114" anchorX="center" anchorY="middle">
-          100% HẠT CÀ PHÊ RANG XAY
-        </Text>
-        <Text position={[2.2, 0.58, 0.47]} fontSize={0.14} fontWeight={700} color="#3a2114" anchorX="center" anchorY="middle">
-          PHIN SỮA ĐÁ · FREEZE · TRÀ SEN VÀNG
-        </Text>
-
-        {Array.from({ length: 12 }, (_, i) => -3.2 + i * 0.22).map((tx, ti) => (
-          <mesh key={ti} position={[tx, 1.17, 0.16]} castShadow>
-            <cylinderGeometry args={[0.048, 0.048, 0.17, 12]} />
-            <meshStandardMaterial color={ti % 2 === 0 ? '#e85d24' : '#c8282e'} roughness={0.32} />
-          </mesh>
-        ))}
-
-        {/* Dual Commercial Espresso Machines */}
-        {([-3.8, -0.4] as const).map((ex, ei) => (
-          <mesh key={`esp-${ei}`} position={[ex, 1.30, -0.05]} castShadow>
-            <boxGeometry args={[0.76, 0.44, 0.50]} />
-            <meshStandardMaterial color="#dce2ea" roughness={0.16} metalness={0.88} envMap={env} />
-          </mesh>
-        ))}
-
-        {/* POS Touchscreen Registers */}
-        {([-1.6, 1.0] as const).map((px, pi) => (
-          <group key={`pos-${pi}`} position={[px, 1.09, 0.08]}>
-            <mesh position={[0, 0.18, 0]} rotation={[0.28, 0, 0]} castShadow>
-              <boxGeometry args={[0.34, 0.24, 0.03]} />
-              <meshStandardMaterial color="#181a20" roughness={0.3} />
-            </mesh>
-            <mesh position={[0, 0.18, 0.018]} rotation={[0.28, 0, 0]}>
-              <planeGeometry args={[0.29, 0.19]} />
-              <meshBasicMaterial color="#fff3dc" />
-            </mesh>
-          </group>
-        ))}
-
-        {/* Illuminated Glass Pastry & Cake Display Case */}
-        <group position={[3.1, 1.09, 0.04]}>
-          <mesh position={[0, 0.28, 0]} renderOrder={4}>
-            <boxGeometry args={[2.1, 0.56, 0.66]} />
-            <meshPhysicalMaterial color="#eef8fa" transparent opacity={0.26} roughness={0.06} clearcoat={1} envMap={env} depthWrite={false} />
-          </mesh>
-          {[0.12, 0.34].map((py, pi) => (
-            <group key={pi} position={[0, py, 0]}>
-              <mesh>
-                <boxGeometry args={[2.0, 0.02, 0.54]} />
-                <meshStandardMaterial color="#f5ece0" roughness={0.3} />
-              </mesh>
-              {[-0.72, -0.36, 0, 0.36, 0.72].map((px, bi) => (
-                <mesh key={bi} position={[px, 0.055, 0]} castShadow>
-                  <capsuleGeometry args={[0.045, pi === 0 ? 0.12 : 0.06, 6, 10]} />
-                  <meshStandardMaterial color={pi === 0 ? '#d48d44' : bi % 2 === 0 ? '#6b8e4e' : '#b22830'} roughness={0.48} />
-                </mesh>
-              ))}
-            </group>
-          ))}
-        </group>
-      </group>
-
-      {/* 3 Highlands Baristas Behind the Expanded Espresso Counter */}
-      <HighlandsBaristaNpc seed={6501} position={[17.35, 0, -13.4]} rotationY={-Math.PI / 2} />
-      <HighlandsBaristaNpc seed={6502} position={[17.35, 0, -10.35]} rotationY={-Math.PI / 2} />
-      <HighlandsBaristaNpc seed={6503} position={[17.35, 0, -7.2]} rotationY={-Math.PI / 2} />
-
-      {/* 6. 7 MODERN CAFE SEATING TABLES (Knockable by Tucson!) & SEATED CUSTOMERS */}
-      <KnockableShopFixture id="highlands-table-1" localPos={[7.65, 0, -16.8]} worldOffsetX={ATRIUM_SHIFT_X} radius={0.68}>
-        <HighlandsModernTableSet position={[0, 0, 0]} loungeChairs withFreeze />
-      </KnockableShopFixture>
-      <KnockableShopFixture id="highlands-table-2" localPos={[7.65, 0, -12.4]} worldOffsetX={ATRIUM_SHIFT_X} radius={0.68}>
-        <HighlandsModernTableSet position={[0, 0, 0]} loungeChairs />
-      </KnockableShopFixture>
-      <KnockableShopFixture id="highlands-table-3" localPos={[7.65, 0, -8.0]} worldOffsetX={ATRIUM_SHIFT_X} radius={0.68}>
-        <HighlandsModernTableSet position={[0, 0, 0]} loungeChairs withFreeze />
-      </KnockableShopFixture>
-      <KnockableShopFixture id="highlands-table-4" localPos={[7.65, 0, -3.4]} worldOffsetX={ATRIUM_SHIFT_X} radius={0.68}>
-        <HighlandsModernTableSet position={[0, 0, 0]} loungeChairs />
-      </KnockableShopFixture>
-      <KnockableShopFixture id="highlands-table-5" localPos={[11.95, 0, -15.5]} worldOffsetX={ATRIUM_SHIFT_X} radius={0.68}>
-        <HighlandsModernTableSet position={[0, 0, 0]} withFreeze />
-      </KnockableShopFixture>
-      <KnockableShopFixture id="highlands-table-6" localPos={[11.95, 0, -10.5]} worldOffsetX={ATRIUM_SHIFT_X} radius={0.68}>
-        <HighlandsModernTableSet position={[0, 0, 0]} />
-      </KnockableShopFixture>
-      <KnockableShopFixture id="highlands-table-7" localPos={[11.95, 0, -5.5]} worldOffsetX={ATRIUM_SHIFT_X} radius={0.68}>
-        <HighlandsModernTableSet position={[0, 0, 0]} withFreeze />
-      </KnockableShopFixture>
-
-      <SeatedCafeCustomer seed={6103} position={[7.65, 0, -16.22]} rotationY={Math.PI} hairStyle="long_straight" />
-      <SeatedCafeCustomer seed={6208} position={[7.65, 0, -8.58]} rotationY={0} hairStyle="short_male" gender="male" />
-      <SeatedCafeCustomer seed={6315} position={[11.95, 0, -9.92]} rotationY={Math.PI} hairStyle="shoulder_layered" />
-      <SeatedCafeCustomer seed={6412} position={[11.95, 0, -4.92]} rotationY={Math.PI} hairStyle="low_bun" />
-    </group>
-  );
-}
-
-/* ============================================================================
    3. WINMART SUPERMARKET EXPANSION (Z = 10.1 .. 22.4 m)
       Matching the 3 WinMart reference photos:
       - Sleek glossy bright-red architectural portal fascia beam with white 3D "WinMart"
@@ -1566,36 +566,6 @@ function createHelloVietnamLightboxTexture(): THREE.CanvasTexture {
   });
 }
 
-function WinMartWheeledRedBasket({
-  position,
-  rotationY = 0
-}: {
-  position: [number, number, number];
-  rotationY?: number;
-}) {
-  return (
-    <group position={position} rotation={[0, rotationY, 0]} name="winmartWheeledBasket">
-      {/* Tapered perforated red rolling basket body */}
-      <mesh position={[0, 0.24, 0]} castShadow>
-        <cylinderGeometry args={[0.22, 0.17, 0.42, 4]} />
-        <meshStandardMaterial color="#dc1b28" roughness={0.38} />
-      </mesh>
-      {/* Telescopic black pull handle */}
-      <mesh position={[-0.14, 0.56, -0.10]}>
-        <cylinderGeometry args={[0.010, 0.010, 0.36, 8]} />
-        <meshStandardMaterial color="#1c1f26" roughness={0.4} />
-      </mesh>
-      <mesh position={[-0.14, 0.56, 0.10]}>
-        <cylinderGeometry args={[0.010, 0.010, 0.36, 8]} />
-        <meshStandardMaterial color="#1c1f26" roughness={0.4} />
-      </mesh>
-      <mesh position={[-0.14, 0.74, 0]} rotation={[Math.PI / 2, 0, 0]}>
-        <cylinderGeometry args={[0.014, 0.014, 0.22, 8]} />
-        <meshStandardMaterial color="#1c1f26" roughness={0.4} />
-      </mesh>
-    </group>
-  );
-}
 
 function WinMartPromoDumpBin({
   position,
@@ -1878,124 +848,25 @@ function WinMartCashierNpc({
   );
 }
 
-function WinMartCheckoutLane({
-  laneNumber,
-  displayNumber,
-  xPos
-}: {
-  laneNumber: number;
-  displayNumber: number;
-  xPos: number;
-}) {
-  return (
-    <group position={[xPos, 0, 13.05]} name={`winmartCheckoutLane-${displayNumber}`}>
-      {/* Cashier Red Booth Enclosure */}
-      <mesh position={[-0.55, 0.46, 0]} castShadow receiveShadow>
-        <boxGeometry args={[0.10, 0.92, 1.55]} />
-        <meshStandardMaterial color="#e31837" roughness={0.38} />
-      </mesh>
-      <mesh position={[-0.25, 0.46, -0.74]} castShadow>
-        <boxGeometry args={[0.56, 0.92, 0.08]} />
-        <meshStandardMaterial color="#e31837" roughness={0.38} />
-      </mesh>
 
-      {/* Main Motorized Conveyor Checkout Counter Body */}
-      <mesh position={[0.24, 0.45, 0]} castShadow receiveShadow>
-        <boxGeometry args={[0.68, 0.90, 2.16]} />
-        <meshStandardMaterial color="#e31837" roughness={0.36} />
-      </mesh>
-      {/* Stainless Steel Countertop & Black Conveyor Belt with Chrome Edge Bumpers */}
-      <mesh position={[0.24, 0.915, 0]} receiveShadow>
-        <boxGeometry args={[0.72, 0.035, 2.20]} />
-        <meshStandardMaterial color="#d4dae2" roughness={0.22} metalness={0.82} />
-      </mesh>
-      <mesh position={[0.26, 0.936, 0.42]}>
-        <boxGeometry args={[0.48, 0.015, 1.16]} />
-        <meshStandardMaterial color="#1d2026" roughness={0.72} />
-      </mesh>
+const _guardPostWorldTmp = new THREE.Vector3();
 
-      {/* Embedded Bi-Optic Laser Barcode Scanner Window */}
-      <mesh position={[0.20, 0.938, -0.32]}>
-        <boxGeometry args={[0.36, 0.016, 0.32]} />
-        <meshStandardMaterial color="#8fb8c9" emissive="#ff3b30" emissiveIntensity={0.28} roughness={0.15} />
-      </mesh>
-
-      {/* POS Touchscreen Register (with blue grid POS screen matching photo 1) */}
-      <group position={[0.08, 0.94, -0.62]}>
-        <mesh position={[0, 0.12, 0]}>
-          <cylinderGeometry args={[0.025, 0.035, 0.24, 10]} />
-          <meshStandardMaterial color="#232730" roughness={0.35} />
-        </mesh>
-        <mesh position={[0, 0.28, 0]} rotation={[0, Math.PI / 2, 0.22]} castShadow>
-          <boxGeometry args={[0.34, 0.24, 0.03]} />
-          <meshStandardMaterial color="#191c24" roughness={0.3} />
-        </mesh>
-        <mesh position={[-0.018, 0.28, 0]} rotation={[0, -Math.PI / 2, -0.22]}>
-          <planeGeometry args={[0.29, 0.19]} />
-          <meshBasicMaterial color="#9fd0f5" />
-        </mesh>
-      </group>
-
-      {/* Realistic Grocery Items on Belt: Golden Cooking Oil Bottle, Dark Soy Sauce Bottle, Fresh Meat Tray & Rice Bag */}
-      <mesh position={[0.28, 1.05, 0.56]} castShadow>
-        <cylinderGeometry args={[0.038, 0.042, 0.22, 12]} />
-        <meshStandardMaterial color="#f5d442" roughness={0.22} />
-      </mesh>
-      <mesh position={[0.20, 1.04, 0.50]} castShadow>
-        <cylinderGeometry args={[0.032, 0.036, 0.20, 12]} />
-        <meshStandardMaterial color="#2d1e18" roughness={0.25} />
-      </mesh>
-      <mesh position={[0.24, 0.97, 0.24]} castShadow>
-        <boxGeometry args={[0.16, 0.05, 0.20]} />
-        <meshStandardMaterial color="#f2a6a6" roughness={0.4} />
-      </mesh>
-      <mesh position={[0.24, 1.00, -0.86]} castShadow>
-        <boxGeometry args={[0.22, 0.12, 0.26]} />
-        <meshStandardMaterial color="#fff8f5" roughness={0.55} />
-      </mesh>
-
-      {/* Ceiling-Suspended Dark-Charcoal Lane Number Sign ("24", "23", "22") matching photo 1! */}
-      <group position={[0.24, 3.35, -0.35]}>
-        <mesh position={[-0.18, 0.72, 0]}>
-          <cylinderGeometry args={[0.008, 0.008, 1.44, 6]} />
-          <meshStandardMaterial color="#8c949e" roughness={0.4} metalness={0.7} />
-        </mesh>
-        <mesh position={[0.18, 0.72, 0]}>
-          <cylinderGeometry args={[0.008, 0.008, 1.44, 6]} />
-          <meshStandardMaterial color="#8c949e" roughness={0.4} metalness={0.7} />
-        </mesh>
-        <mesh castShadow>
-          <boxGeometry args={[0.52, 0.54, 0.06]} />
-          <meshStandardMaterial color="#383c44" roughness={0.48} />
-        </mesh>
-        {/* Angled red bottom lip */}
-        <mesh position={[0, -0.28, 0]}>
-          <boxGeometry args={[0.52, 0.045, 0.064]} />
-          <meshStandardMaterial color="#e31837" roughness={0.35} />
-        </mesh>
-        <Text position={[0, 0.02, -0.036]} rotation={[0, Math.PI, 0]} fontSize={0.28} fontWeight={700} color="#ffffff" anchorX="center" anchorY="middle">
-          {String(displayNumber)}
-        </Text>
-        <Text position={[0, 0.02, 0.036]} fontSize={0.28} fontWeight={700} color="#ffffff" anchorX="center" anchorY="middle">
-          {String(displayNumber)}
-        </Text>
-      </group>
-
-      {/* Female WinMart Cashier NPC in Red Polo with Yellow Collar ("Sẵn sàng phục vụ !") */}
-      <WinMartCashierNpc laneIndex={laneNumber} position={[-0.22, 0, -0.18]} />
-    </group>
-  );
+interface SecurityGuardPost {
+  position: [number, number, number];
+  rotationY: number;
 }
 
-function WinMartSecurityGuardNpc({
-  position,
-  rotationY = -2.42
-}: {
-  position: [number, number, number];
-  rotationY?: number;
-}) {
+/**
+ * Single reusable Security Guard rig loaded ONCE and spatially migrated between
+ * distant WinMart entrance/checkout guard posts as the player moves around the mall.
+ */
+function PooledWinMartSecurityGuard({ posts }: { posts: readonly SecurityGuardPost[] }) {
   const isCharacterView = useGameStore((s) => s.isCharacterView);
   const isMirrorMode = useGameStore((s) => s.isMirrorMode);
+  const groupRef = useRef<THREE.Group>(null);
+  const activePostIdxRef = useRef(0);
+  const checkTimerRef = useRef(0);
+
   const rigRefs = useRef<ChibiRigRefs>({
     torso: null,
     head: null,
@@ -2028,7 +899,51 @@ function WinMartSecurityGuardNpc({
   );
   const exprTextures = useChibiExpressionTextures(palette);
 
-  useFrame((state) => {
+  useFrame((state, rawDelta) => {
+    const dt = Math.min(rawDelta, 0.1);
+    const grp = groupRef.current;
+    if (!grp) return;
+
+    // Migrate this single loaded guard rig to whichever WinMart post is closer to the player
+    checkTimerRef.current += dt;
+    if (checkTimerRef.current >= 0.28 && grp.parent && posts.length > 0) {
+      checkTimerRef.current = 0;
+      const px = liveLodCameraState.ax;
+      const pz = liveLodCameraState.az;
+
+      let bestIdx = activePostIdxRef.current;
+      let bestDistSq = Infinity;
+      let curDistSq = Infinity;
+
+      for (let i = 0; i < posts.length; i++) {
+        const p = posts[i].position;
+        _guardPostWorldTmp.set(p[0], p[1], p[2]);
+        grp.parent.localToWorld(_guardPostWorldTmp);
+        const dx = _guardPostWorldTmp.x - px;
+        const dz = _guardPostWorldTmp.z - pz;
+        const d2 = dx * dx + dz * dz;
+        if (i === activePostIdxRef.current) curDistSq = d2;
+        if (d2 < bestDistSq) {
+          bestDistSq = d2;
+          bestIdx = i;
+        }
+      }
+
+      // 2.0m hysteresis prevents rapid switching right at midpoint
+      if (bestIdx !== activePostIdxRef.current && Math.sqrt(bestDistSq) + 2.0 < Math.sqrt(curDistSq)) {
+        activePostIdxRef.current = bestIdx;
+        const nextPost = posts[bestIdx];
+        grp.position.set(nextPost.position[0], nextPost.position[1], nextPost.position[2]);
+        grp.rotation.set(0, nextPost.rotationY, 0);
+      }
+
+      // Hide guard when far (> 32m) from WinMart
+      const showGuard = bestDistSq <= 32 * 32;
+      if (grp.visible !== showGuard) grp.visible = showGuard;
+    }
+
+    if (!grp.visible) return;
+
     const rig = rigRefs.current;
     if (!rig.torso || !rig.head) return;
     const t = state.clock.elapsedTime;
@@ -2066,8 +981,14 @@ function WinMartSecurityGuardNpc({
     }
   });
 
+  const initialPost = posts[0];
   return (
-    <group position={position} rotation={[0, rotationY, 0]} name="winmartSecurityGuard">
+    <group
+      ref={groupRef}
+      position={initialPost.position}
+      rotation={[0, initialPost.rotationY, 0]}
+      name="winmartSecurityGuard"
+    >
       <ChibiAvatar
         palette={palette}
         pose="standing"
@@ -2097,6 +1018,147 @@ function WinMartSecurityGuardNpc({
  * Waist-high Glossy White Sanaky Chest Freezer ("tủ đông Sanaky màu trắng và cao lưng người")
  * Footprint: 1.42 m (X) × 2.10 m (Z), Height: 0.92 m (waist/lower-back level).
  */
+const sanakyFrostTexCache: Partial<Record<'seafood' | 'meat' | 'icecream', THREE.CanvasTexture>> = {};
+
+function getSanakyFrostedGlassTexture(variant: 'seafood' | 'meat' | 'icecream'): THREE.CanvasTexture {
+  const cached = sanakyFrostTexCache[variant];
+  if (cached) return cached;
+  const c = document.createElement('canvas');
+  c.width = 512;
+  c.height = 384;
+  const ctx = c.getContext('2d')!;
+
+  // Frosted icy translucent blue-white glass condensation base
+  const grad = ctx.createLinearGradient(0, 0, 512, 384);
+  grad.addColorStop(0, 'rgba(224, 244, 255, 0.86)');
+  grad.addColorStop(0.5, 'rgba(205, 234, 252, 0.74)');
+  grad.addColorStop(1, 'rgba(232, 248, 255, 0.88)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 512, 384);
+
+  // Blurred frozen food packs visible beneath the frosted glass lid
+  const colors =
+    variant === 'icecream'
+      ? ['#f472b6', '#facc15', '#60a5fa', '#4ade80', '#fb7185', '#c084fc']
+      : variant === 'meat'
+        ? ['#dc2626', '#f87171', '#f59e0b', '#fca5a5', '#ef4444', '#e5e7eb']
+        : ['#0284c7', '#fb923c', '#38bdf8', '#f97316', '#0ea5e9', '#fde047'];
+
+  ctx.save();
+  ctx.filter = 'blur(5px)';
+  for (let row = 0; row < 3; row++) {
+    for (let col = 0; col < 4; col++) {
+      const x = 24 + col * 120;
+      const y = 24 + row * 116;
+      ctx.fillStyle = colors[(row * 4 + col) % colors.length];
+      ctx.globalAlpha = 0.56;
+      ctx.fillRect(x, y, 96, 86);
+      // White packaging label strip inside each blurred frozen package
+      ctx.fillStyle = '#ffffff';
+      ctx.globalAlpha = 0.7;
+      ctx.fillRect(x + 12, y + 18, 72, 24);
+      // Red/blue accent strip
+      ctx.fillStyle = variant === 'meat' ? '#b91c1c' : '#0369a1';
+      ctx.globalAlpha = 0.52;
+      ctx.fillRect(x + 18, y + 52, 58, 12);
+    }
+  }
+  ctx.restore();
+
+  // Frost ice-crystal mist speckles & condensation streaks around perimeter
+  for (let i = 0; i < 650; i++) {
+    const px = (i * 1973) % 512;
+    const py = (i * 3571) % 384;
+    const r = 1.5 + (i % 5) * 1.4;
+    ctx.fillStyle = i % 3 === 0 ? 'rgba(255,255,255,0.28)' : 'rgba(186,230,253,0.18)';
+    ctx.beginPath();
+    ctx.arc(px, py, r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  // Subtle frost rim vignette around glass edge
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.72)';
+  ctx.lineWidth = 22;
+  ctx.strokeRect(10, 10, 492, 364);
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  tex.needsUpdate = true;
+  sanakyFrostTexCache[variant] = tex;
+  return tex;
+}
+
+/**
+ * Low open-frontage display shelf (height 0.92m, zero steel frame!) along WinMart's open North concourse side.
+ */
+function WinMartLowOpenShelf({
+  position,
+  rotationY = 0,
+  length = 4.2,
+  variant = 'snacks'
+}: {
+  position: [number, number, number];
+  rotationY?: number;
+  length?: number;
+  variant?: 'snacks' | 'drinks' | 'fresh';
+}) {
+  const palette =
+    variant === 'fresh'
+      ? ['#ef4444', '#22c55e', '#f59e0b', '#eab308', '#84cc16', '#f97316']
+      : variant === 'drinks'
+        ? ['#0284c7', '#dc2626', '#16a34a', '#ea580c', '#eab308', '#2563eb']
+        : ['#e11d48', '#f59e0b', '#2563eb', '#16a34a', '#9333ea', '#f97316'];
+  const count = Math.max(8, Math.round(length * 2.5));
+  return (
+    <group position={position} rotation={[0, rotationY, 0]} name={`winmart-low-open-shelf-${variant}`}>
+      {/* Warm light-oak base plinth (zero steel uprights!) */}
+      <mesh position={[0, 0.08, 0]} castShadow receiveShadow>
+        <boxGeometry args={[length, 0.16, 0.78]} />
+        <meshStandardMaterial color="#d4b084" roughness={0.5} />
+      </mesh>
+      {/* Low white laminated cabinet body (total height 0.92m — completely unobstructed sightline into WinMart!) */}
+      <mesh position={[0, 0.48, 0]} castShadow receiveShadow>
+        <boxGeometry args={[length - 0.04, 0.68, 0.72]} />
+        <meshStandardMaterial color="#f5f5f2" roughness={0.42} />
+      </mesh>
+      {/* 2 open merchandise tiers + top counter tray with WinMart yellow price rail */}
+      {[0.38, 0.64, 0.86].map((sy, ti) => (
+        <group key={ti} position={[0, sy, 0]}>
+          <mesh receiveShadow>
+            <boxGeometry args={[length, 0.036, 0.76]} />
+            <meshStandardMaterial color="#ffffff" roughness={0.34} />
+          </mesh>
+          <mesh position={[0, 0, 0.385]}>
+            <boxGeometry args={[length, 0.036, 0.012]} />
+            <meshStandardMaterial color="#ffd400" roughness={0.36} />
+          </mesh>
+          <mesh position={[0, 0, -0.385]}>
+            <boxGeometry args={[length, 0.036, 0.012]} />
+            <meshStandardMaterial color="#ffd400" roughness={0.36} />
+          </mesh>
+          {ti === 2 &&
+            Array.from({ length: count }, (_, idx) => {
+              const px = -length * 0.44 + (idx / Math.max(1, count - 1)) * length * 0.88;
+              const col = palette[(idx + ti * 2) % palette.length];
+              return (
+                <group key={idx} position={[px, 0.02, 0]}>
+                  <mesh position={[0, 0.09, -0.15]} castShadow>
+                    <boxGeometry args={[0.24, 0.16, 0.22]} />
+                    <meshStandardMaterial color={col} roughness={0.38} />
+                  </mesh>
+                  <mesh position={[0, 0.10, 0.15]} castShadow>
+                    <cylinderGeometry args={[0.06, 0.065, 0.18, 10]} />
+                    <meshStandardMaterial color={palette[(idx + 3) % palette.length]} roughness={0.28} />
+                  </mesh>
+                </group>
+              );
+            })}
+        </group>
+      ))}
+    </group>
+  );
+}
+
 function WinMartSanakyFreezer({
   position,
   env,
@@ -2106,6 +1168,7 @@ function WinMartSanakyFreezer({
   env: THREE.Texture;
   variant?: 'seafood' | 'meat' | 'icecream';
 }) {
+  const frostedLidTex = useMemo(() => getSanakyFrostedGlassTexture(variant), [variant]);
   const packColors =
     variant === 'icecream'
       ? ['#f9a8d4', '#fde047', '#93c5fd', '#86efac', '#fca5a5', '#ffffff']
@@ -2180,19 +1243,20 @@ function WinMartSanakyFreezer({
         ))
       )}
 
-      {/* Curved/Angled Transparent Sliding Glass Top Lids */}
+      {/* Frosted Sliding Glass Top Lids showing blurred frozen food texture clearly when looking down */}
       {([-0.49, 0.49] as const).map((gz, gi) => (
         <group key={gi} position={[0, 0.915, gz]}>
           <mesh renderOrder={4}>
             <boxGeometry args={[1.26, 0.018, 0.94]} />
             <meshPhysicalMaterial
-              color="#eaf7ff"
+              map={frostedLidTex}
+              color="#eef8ff"
               transparent
-              opacity={0.26}
-              roughness={0.05}
-              metalness={0.05}
-              clearcoat={1}
-              clearcoatRoughness={0.05}
+              opacity={0.74}
+              roughness={0.28}
+              metalness={0.04}
+              clearcoat={0.9}
+              clearcoatRoughness={0.14}
               envMap={env}
               depthWrite={false}
             />
@@ -2200,7 +1264,7 @@ function WinMartSanakyFreezer({
           {/* Silver Glass Lid Pull Handle */}
           <mesh position={[0, 0.018, gi === 0 ? -0.34 : 0.34]}>
             <boxGeometry args={[0.28, 0.022, 0.032]} />
-            <meshStandardMaterial color="#d2d8e2" roughness={0.24} metalness={0.78} />
+            <meshStandardMaterial color="#e6edf6" roughness={0.14} metalness={0.92} />
           </mesh>
         </group>
       ))}
@@ -2870,22 +1934,22 @@ function SupermarketGondolaAisle({
         <boxGeometry args={[0.98, 0.16, 4.26]} />
         <meshStandardMaterial color="#cfa36e" roughness={0.55} />
       </mesh>
-      {/* Matte-Black Steel Upright End Frames & Center Spine (Photo 3 black gondola frames!) */}
+      {/* Metallic-Gray Steel Upright End Frames & Center Spine */}
       {([-2.10, 0, 2.10] as const).map((fz) => (
         <group key={fz} position={[0, 1.04, fz]}>
           <mesh position={[-0.46, 0, 0]} castShadow>
             <boxGeometry args={[0.04, 1.92, 0.04]} />
-            <meshStandardMaterial color="#181a20" roughness={0.42} metalness={0.6} />
+            <meshStandardMaterial color="#8f99a6" roughness={0.30} metalness={0.76} />
           </mesh>
           <mesh position={[0.46, 0, 0]} castShadow>
             <boxGeometry args={[0.04, 1.92, 0.04]} />
-            <meshStandardMaterial color="#181a20" roughness={0.42} metalness={0.6} />
+            <meshStandardMaterial color="#8f99a6" roughness={0.30} metalness={0.76} />
           </mesh>
         </group>
       ))}
       <mesh position={[0, 1.04, 0]} castShadow receiveShadow>
         <boxGeometry args={[0.06, 1.88, 4.20]} />
-        <meshStandardMaterial color="#23262e" roughness={0.48} />
+        <meshStandardMaterial color="#949eab" roughness={0.34} metalness={0.68} />
       </mesh>
 
       {/* Cream-Yellow Trilingual Category Header Board */}
@@ -2950,7 +2014,7 @@ function SupermarketGondolaAisle({
         <group key={ti} position={[0, sy, 0]}>
           <mesh receiveShadow>
             <boxGeometry args={[0.94, 0.032, 4.20]} />
-            <meshStandardMaterial color="#1c1e24" roughness={0.42} />
+            <meshStandardMaterial color="#949eab" roughness={0.28} metalness={0.74} />
           </mesh>
           {/* Crisp Yellow Price Tag Rail on Both Sides */}
           <mesh position={[-0.474, 0, 0]}>
@@ -3033,7 +2097,7 @@ function WallGlassFreezerUnit({
       {/* Main Cabinet Body: depth 0.68 centered at z = -0.02 -> back face strictly at z = -0.36 */}
       <mesh position={[0, 1.19, -0.02]} castShadow receiveShadow>
         <boxGeometry args={[length, 2.38, 0.68]} />
-        <meshStandardMaterial color="#262b34" roughness={0.38} />
+        <meshStandardMaterial color="#949eab" roughness={0.28} metalness={0.76} />
       </mesh>
       {/* Illuminated icy interior rear panel */}
       <mesh position={[0, 1.22, -0.28]}>
@@ -3117,27 +2181,20 @@ export function WinMartSupermarketExpansion({ env }: { env: THREE.Texture }) {
     []
   );
 
-  // Recessed supermarket ceiling downlights spanning all 3 zones (Z = 11.45 .. 35.5)
+  // Recessed supermarket ceiling downlights ONLY on South covered half (local lx <= +2.31 -> World Z >= 28.0!)
   const marketDownlights: Array<[number, number]> = useMemo(
     () => [
       [-7.8, 11.45],
       [-3.45, 13.05],
       [0.0, 13.05],
-      [3.45, 13.05],
-      [8.6, 11.45],
       [-8.6, 17.6],
       [0.1, 18.0],
-      [8.5, 18.2],
       [-8.6, 22.4],
       [-3.4, 24.4],
       [0.6, 24.4],
-      [4.6, 24.4],
-      [8.8, 24.4],
       [-8.6, 30.5],
       [-3.4, 31.6],
       [0.6, 31.6],
-      [4.6, 31.6],
-      [8.8, 31.6],
       [0.0, 36.2]
     ],
     []
@@ -3155,11 +2212,8 @@ export function WinMartSupermarketExpansion({ env }: { env: THREE.Texture }) {
 
   return (
     <group name="winMartSupermarketWing">
-      {/* Crisp Bright Retail Supermarket Interior Dynamic Lighting across Full 28.6m Depth */}
-      <pointLight position={[0, 4.35, 14.0]} color="#f8fbff" intensity={2.2} distance={17.5} decay={2} />
-      <pointLight position={[0, 4.35, 21.5]} color="#fffdf8" intensity={2.2} distance={17.5} decay={2} />
-      <pointLight position={[0, 4.35, 29.0]} color="#f8fbff" intensity={2.2} distance={17.5} decay={2} />
-      <pointLight position={[0, 4.35, 35.8]} color="#fffaf0" intensity={2.1} distance={17.0} decay={2} />
+      {/* Consolidated Crisp Bright Retail Supermarket Interior Lighting */}
+      <pointLight position={[0, 4.45, 24.5]} color="#f8fbff" intensity={3.2} distance={32.0} decay={2} />
 
       {/* 1. GLOSSY WHITE PORCELAIN SUPERMARKET TILED FLOOR (28.8 m × 28.6 m, Z = 10.2 .. 38.8) */}
       <mesh position={[0, 0.005, 24.5]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
@@ -3176,20 +2230,20 @@ export function WinMartSupermarketExpansion({ env }: { env: THREE.Texture }) {
         />
       </mesh>
 
-      {/* Bright White Drop Ceiling (matching Photo 2 bright ceiling!) + Parallel Linear White LED Tube Rows */}
-      <mesh position={[0, 4.94, 24.5]} rotation={[Math.PI / 2, 0, 0]}>
-        <planeGeometry args={[28.8, 28.6]} />
-        <meshStandardMaterial color="#f2f4f7" roughness={0.78} metalness={0.04} />
+      {/* Bright White Drop Ceiling ONLY on South Covered Half (lx ∈ [-14.4, +2.31] => World Z ∈ [28.0, 48.5]); North half stays OPEN-TOP atrium! */}
+      <mesh name="floor2-ceiling-slab-winmart-south" position={[-6.05, 5.42, 24.5]} rotation={[Math.PI / 2, 0, 0]}>
+        <planeGeometry args={[16.71, 28.6]} />
+        <meshStandardMaterial color="#f7f9fc" emissive="#eef3fa" emissiveIntensity={0.28} roughness={0.68} metalness={0.04} />
       </mesh>
       {[12.2, 16.0, 19.8, 23.6, 27.4, 31.2, 35.0].map((lz) =>
-        [-9.2, 0, 9.2].map((lx) => (
-          <group key={`${lx}-${lz}`} position={[lx, 4.86, lz]}>
+        [-9.2, -1.6].map((lx) => (
+          <group key={`${lx}-${lz}`} position={[lx, 5.36, lz]}>
             <mesh>
-              <boxGeometry args={[6.8, 0.048, 0.15]} />
+              <boxGeometry args={[6.2, 0.048, 0.15]} />
               <meshStandardMaterial color="#ffffff" emissive="#f4f8ff" emissiveIntensity={3.2} toneMapped={false} />
             </mesh>
             <mesh position={[0, -1.25, 0]}>
-              <planeGeometry args={[6.6, 2.45]} />
+              <planeGeometry args={[6.0, 2.45]} />
               <meshBasicMaterial
                 color="#eef5ff"
                 alphaMap={downConeAlpha}
@@ -3204,33 +2258,27 @@ export function WinMartSupermarketExpansion({ env }: { env: THREE.Texture }) {
         ))
       )}
 
-      {/* Perimeter Matte-Black Track Spotlights along West & East Wall Shelves (Photo 2!) */}
-      {([-13.2, 13.2] as const).map((tx, ti) => (
-        <group key={ti} position={[tx, 4.78, 24.5]}>
-          <mesh>
-            <boxGeometry args={[0.05, 0.04, 26.8]} />
-            <meshStandardMaterial color="#1f232a" roughness={0.45} metalness={0.6} />
+      {/* Perimeter Metallic-Gray Track Spotlights along Covered South Wall Shelf (lx = -13.2) */}
+      <group position={[-13.2, 5.32, 24.5]}>
+        <mesh>
+          <boxGeometry args={[0.05, 0.04, 26.8]} />
+          <meshStandardMaterial color="#8f99a6" roughness={0.30} metalness={0.76} />
+        </mesh>
+        {[13.5, 16.5, 19.5, 22.5, 25.5, 28.5, 31.5, 34.5].map((sz) => (
+          <mesh key={sz} position={[0, -0.09, sz - 24.5]} rotation={[0, 0, 0.45]}>
+            <cylinderGeometry args={[0.045, 0.055, 0.16, 10]} />
+            <meshStandardMaterial color="#949eab" roughness={0.28} metalness={0.76} />
           </mesh>
-          {[13.5, 16.5, 19.5, 22.5, 25.5, 28.5, 31.5, 34.5].map((sz) => (
-            <mesh
-              key={sz}
-              position={[0, -0.09, sz - 24.5]}
-              rotation={[0, 0, ti === 0 ? 0.45 : -0.45]}
-            >
-              <cylinderGeometry args={[0.045, 0.055, 0.16, 10]} />
-              <meshStandardMaterial color="#1a1d24" roughness={0.38} metalness={0.5} />
-            </mesh>
-          ))}
-        </group>
-      ))}
+        ))}
+      </group>
 
-      {/* Focused Recessed Supermarket Downlights & Floor Glow Pools */}
+      {/* Focused Recessed Supermarket Downlights & Floor Glow Pools (mounted cleanly at Y = 5.41 below slab!) */}
       <RetailCeilingDownlightGrid
-        ceilingY={4.92}
+        ceilingY={5.41}
         positions={marketDownlights}
         coneAlpha={downConeAlpha}
         poolAlpha={softRadialAlpha}
-        bezelColor="#252932"
+        bezelColor="#dce2eb"
         emissiveColor="#ffffff"
         coneColor="#f0f6ff"
         coneLength={3.1}
@@ -3257,90 +2305,78 @@ export function WinMartSupermarketExpansion({ env }: { env: THREE.Texture }) {
         </group>
       ))}
 
-      {/* 2. PERIMETER WALLS (Z = 10.2 .. 38.8) + ICONIC PHOTO 2 & PHOTO 3 BRIGHT YELLOW UPPER SLOGAN BAND */}
-      {/* West Wall (inner face X = -14.25) */}
-      <mesh position={[-14.4, 2.6, 24.5]} receiveShadow>
-        <boxGeometry args={[0.3, 5.2, 28.8]} />
+      {/* 2. EXACT-FIT COOLER & SHELF BACKING WALLS (SIZED TO TALL COOLERS ONLY) + REAL REAR PHOTO POSTERS */}
+      {/* Local West (World South) backing strictly behind the tall wall coolers (Z ∈ [13.2, 36.8], length 23.8m, height 3.85m) */}
+      <mesh position={[-14.4, 1.925, 25.0]} receiveShadow>
+        <boxGeometry args={[0.24, 3.85, 23.8]} />
         <meshStandardMaterial
           color="#ffffff"
-          map={marketWallMaps.colorMap}
-          bumpMap={marketWallMaps.bumpMap}
-          bumpScale={0.008}
-          roughness={0.56}
+          map={getLightSoftPatternWallTexture('white', 6, 2)}
+          roughness={0.54}
           envMap={env}
           envMapIntensity={0.18}
         />
       </mesh>
-      <group position={[-14.23, 3.82, 24.5]} rotation={[0, Math.PI / 2, 0]}>
+      {/* Real Photo Posters mounted edge-to-edge on exterior South rear of WinMart cooler backing */}
+      <mesh position={[-14.535, 1.925, 19.05]} rotation={[0, -Math.PI / 2, 0]} receiveShadow>
+        <planeGeometry args={[11.8, 3.74]} />
+        <meshStandardMaterial map={getSharedPhotoTexture(PHOTO_ASSETS.uniqloLightbox)} color="#fffdf9" roughness={0.44} metalness={0.04} />
+      </mesh>
+      <mesh position={[-14.535, 1.925, 30.95]} rotation={[0, -Math.PI / 2, 0]} receiveShadow>
+        <planeGeometry args={[11.8, 3.74]} />
+        <meshStandardMaterial map={getSharedPhotoTexture(PHOTO_ASSETS.canifaLookbook)} color="#fffdf9" roughness={0.44} metalness={0.04} />
+      </mesh>
+      <group position={[-14.26, 3.36, 25.0]} rotation={[0, Math.PI / 2, 0]}>
         <mesh>
-          <boxGeometry args={[28.4, 0.72, 0.04]} />
+          <boxGeometry args={[23.6, 0.64, 0.04]} />
           <meshStandardMaterial color="#f2e205" roughness={0.38} />
         </mesh>
-        <Text position={[8.6, 0, 0.03]} fontSize={0.34} fontWeight={700} color="#e31828" anchorX="center" anchorY="middle">
+        <Text position={[7.4, 0, 0.03]} fontSize={0.30} fontWeight={700} color="#e31828" anchorX="center" anchorY="middle">
           CHẤT LƯỢNG HƠN
         </Text>
-        <Text position={[0.0, 0, 0.03]} fontSize={0.34} fontWeight={700} color="#e31828" anchorX="center" anchorY="middle">
+        <Text position={[0.0, 0, 0.03]} fontSize={0.30} fontWeight={700} color="#e31828" anchorX="center" anchorY="middle">
           TƯƠI NGON MỖI NGÀY
         </Text>
-        <Text position={[-8.6, 0, 0.03]} fontSize={0.34} fontWeight={700} color="#e31828" anchorX="center" anchorY="middle">
+        <Text position={[-7.4, 0, 0.03]} fontSize={0.30} fontWeight={700} color="#e31828" anchorX="center" anchorY="middle">
           RẺ HƠN - CHẤT LƯỢNG HƠN
         </Text>
       </group>
 
-      {/* East Wall (inner face X = +14.25) */}
-      <mesh position={[14.4, 2.6, 24.5]} receiveShadow>
-        <boxGeometry args={[0.3, 5.2, 28.8]} />
-        <meshStandardMaterial
-          color="#ffffff"
-          map={marketWallMaps.colorMap}
-          bumpMap={marketWallMaps.bumpMap}
-          bumpScale={0.008}
-          roughness={0.56}
-          envMap={env}
-          envMapIntensity={0.18}
-        />
-      </mesh>
-      <group position={[14.23, 3.82, 24.5]} rotation={[0, -Math.PI / 2, 0]}>
-        <mesh>
-          <boxGeometry args={[28.4, 0.72, 0.04]} />
-          <meshStandardMaterial color="#f2e205" roughness={0.38} />
-        </mesh>
-        <Text position={[-8.6, 0, 0.03]} fontSize={0.34} fontWeight={700} color="#e31828" anchorX="center" anchorY="middle">
-          CHẤT LƯỢNG HƠN
-        </Text>
-        <Text position={[0.0, 0, 0.03]} fontSize={0.34} fontWeight={700} color="#e31828" anchorX="center" anchorY="middle">
-          KHUYẾN MẠI Promotion
-        </Text>
-        <Text position={[8.6, 0, 0.03]} fontSize={0.34} fontWeight={700} color="#e31828" anchorX="center" anchorY="middle">
-          RẺ HƠN - CHẤT LƯỢNG HƠN
-        </Text>
-      </group>
+      {/* East side (local X = +14.25 -> World North Z = 13.3 facing Escalator Hall): 100% OPEN concourse frontage */}
+      {/* Single pooled Security Guard migrates between this Escalator-Hall post and the Main Checkout post */}
 
-      {/* Deep South Back Wall (inner face Z = +38.65) + Yellow Upper Slogan Band & Photo 3 "SALE" Graphic */}
-      <mesh position={[0, 2.6, 38.8]} receiveShadow>
-        <boxGeometry args={[29.1, 5.2, 0.3]} />
+      {/* Local South (World East) backing strictly behind the tall rear chilled/dry wall shelves (X ∈ [-13.4, +13.0], width 26.4m, height 3.85m) */}
+      <mesh position={[-0.2, 1.925, 38.8]} receiveShadow>
+        <boxGeometry args={[26.4, 3.85, 0.24]} />
         <meshStandardMaterial
           color="#ffffff"
-          map={marketWallMaps.colorMap}
-          bumpMap={marketWallMaps.bumpMap}
-          bumpScale={0.008}
-          roughness={0.56}
+          map={getLightSoftPatternWallTexture('white', 7, 2)}
+          roughness={0.54}
           envMap={env}
           envMapIntensity={0.18}
         />
       </mesh>
-      <group position={[0, 3.84, 38.63]} rotation={[0, Math.PI, 0]}>
+      {/* Real Photo Posters mounted edge-to-edge on exterior East rear of WinMart back wall coolers */}
+      <mesh position={[-6.8, 1.925, 38.935]} receiveShadow>
+        <planeGeometry args={[13.0, 3.74]} />
+        <meshStandardMaterial map={getSharedPhotoTexture(PHOTO_ASSETS.uniqloTotem)} color="#fffdf9" roughness={0.44} metalness={0.04} />
+      </mesh>
+      <mesh position={[6.4, 1.925, 38.935]} receiveShadow>
+        <planeGeometry args={[13.0, 3.74]} />
+        <meshStandardMaterial map={getSharedPhotoTexture(PHOTO_ASSETS.vascaraLuxury)} color="#fffdf9" roughness={0.44} metalness={0.04} />
+      </mesh>
+      <group position={[-0.2, 3.38, 38.66]} rotation={[0, Math.PI, 0]}>
         <mesh>
-          <boxGeometry args={[28.5, 0.80, 0.04]} />
+          <boxGeometry args={[26.2, 0.72, 0.04]} />
           <meshStandardMaterial color="#f2e205" roughness={0.38} />
         </mesh>
-        <Text position={[8.2, 0, 0.03]} fontSize={0.34} fontWeight={700} color="#e31828" anchorX="center" anchorY="middle">
+        <Text position={[7.6, 0, 0.03]} fontSize={0.30} fontWeight={700} color="#e31828" anchorX="center" anchorY="middle">
           RẺ HƠN - CHẤT LƯỢNG HƠN
         </Text>
-        <Text position={[0.0, 0, 0.03]} fontSize={0.34} fontWeight={700} color="#475569" anchorX="center" anchorY="middle">
+        <Text position={[0.0, 0, 0.03]} fontSize={0.30} fontWeight={700} color="#475569" anchorX="center" anchorY="middle">
           KHUYẾN MẠI Promotion
         </Text>
-        <Text position={[-8.6, 0, 0.03]} fontSize={0.44} fontWeight={700} color="#3f4650" anchorX="center" anchorY="middle">
+        <Text position={[-7.8, 0, 0.03]} fontSize={0.38} fontWeight={700} color="#3f4650" anchorX="center" anchorY="middle">
           SALE · GIÁ SỐC
         </Text>
       </group>
@@ -3386,108 +2422,183 @@ export function WinMartSupermarketExpansion({ env }: { env: THREE.Texture }) {
         ))}
       </group>
 
-      {/* 4. FRONT PROMOTIONAL ZONE + 3 CHECKOUT LANES + 1 SECURITY GUARD NEAR CHECKOUT (All Fixtures Knockable!) */}
-      <KnockableShopFixture id="wm-promo-coca" localPos={[-8.95, 0, 11.38]} worldOffsetZ={ATRIUM_SHIFT_Z} radius={0.78}>
-        <WinMartPromoDumpBin position={[0, 0, 0]} variant="coca" />
-      </KnockableShopFixture>
-      <KnockableShopFixture id="wm-promo-snacks" localPos={[-6.85, 0, 11.38]} worldOffsetZ={ATRIUM_SHIFT_Z} radius={0.78}>
-        <WinMartPromoDumpBin position={[0, 0, 0]} variant="snacks" />
-      </KnockableShopFixture>
-      <KnockableShopFixture id="wm-fruit-showcase" localPos={[8.60, 0, 11.45]} worldOffsetZ={ATRIUM_SHIFT_Z} radius={1.05}>
-        <WinMartWickerCrateAndChilledFruitShowcase position={[0, 0, 0]} env={env} />
-      </KnockableShopFixture>
+      {/* 4. COMPLETELY OPEN CONCOURSE FRONTAGE (NO tall standing cabinets!) + 3 UNIFIED RED INTERACTIVE CHECKOUT LANES + SECURITY GUARD */}
+      <WinMartInteractiveCheckoutLane laneIndex={0} displayNumber={24} xPos={-3.45} zPos={13.05} hasQueueNpc={false} />
+      <WinMartInteractiveCheckoutLane laneIndex={1} displayNumber={23} xPos={0.0} zPos={13.05} hasQueueNpc />
+      <WinMartInteractiveCheckoutLane laneIndex={2} displayNumber={22} xPos={3.45} zPos={13.05} hasQueueNpc={false} />
 
-      <KnockableShopFixture id="wm-checkout-1" localPos={[-3.45, 0, 13.05]} worldOffsetZ={ATRIUM_SHIFT_Z} radius={0.95}>
-        <group position={[3.45, 0, -13.05]}>
-          <WinMartCheckoutLane laneNumber={1} displayNumber={24} xPos={-3.45} />
-        </group>
-      </KnockableShopFixture>
-      <KnockableShopFixture id="wm-checkout-2" localPos={[0.0, 0, 13.05]} worldOffsetZ={ATRIUM_SHIFT_Z} radius={0.95}>
-        <group position={[0.0, 0, -13.05]}>
-          <WinMartCheckoutLane laneNumber={2} displayNumber={23} xPos={0.0} />
-        </group>
-      </KnockableShopFixture>
-      <KnockableShopFixture id="wm-checkout-3" localPos={[3.45, 0, 13.05]} worldOffsetZ={ATRIUM_SHIFT_Z} radius={0.95}>
-        <group position={[-3.45, 0, -13.05]}>
-          <WinMartCheckoutLane laneNumber={3} displayNumber={22} xPos={3.45} />
-        </group>
-      </KnockableShopFixture>
+      {/* 1 Pooled Security Guard rig loaded once & dynamically migrating between WinMart's Checkout & Escalator-Hall posts */}
+      <PooledWinMartSecurityGuard
+        posts={[
+          { position: WINMART_CHECKOUT_MAIN.guardLocal, rotationY: Math.PI },
+          { position: [13.45, 0, 21.8], rotationY: Math.PI / 2 }
+        ]}
+      />
 
-      {/* 1 Security Guard standing alert near the WinMart checkout area */}
-      <WinMartSecurityGuardNpc position={[5.35, 0, 13.05]} rotationY={-2.42} />
+      {/* Dedicated WinMart Shopping Cart & Wheeled Pull-Basket Bay right inside the Main Entrance! */}
+      <group position={[WINMART_CART_BAY.localX, 0, WINMART_CART_BAY.localZ]} name="winmartCartAndBasketBay">
+        {/* Floor bay stripe decal */}
+        <mesh position={[0.25, 0.008, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+          <planeGeometry args={[2.35, 1.08]} />
+          <meshStandardMaterial color="#f5ecec" roughness={0.55} />
+        </mesh>
+        <mesh position={[0.25, 0.011, 0.52]} rotation={[-Math.PI / 2, 0, 0]}>
+          <planeGeometry args={[2.35, 0.05]} />
+          <meshStandardMaterial color="#e31828" roughness={0.42} />
+        </mesh>
+        {/* Brushed stainless U-corral railing around nested silver wire-mesh shopping carts */}
+        {([-0.78, 0.44] as const).map((rx, ri) => (
+          <group key={`rail-side-${ri}`} position={[rx, 0, 0]}>
+            {([-0.44, 0.44] as const).map((rz, rzi) => (
+              <mesh key={rzi} position={[0, 0.44, rz]} castShadow>
+                <cylinderGeometry args={[0.022, 0.022, 0.88, 10]} />
+                <meshStandardMaterial color="#d4dbe4" roughness={0.22} metalness={0.86} envMap={env} />
+              </mesh>
+            ))}
+            <mesh position={[0, 0.84, 0]} rotation={[Math.PI / 2, 0, 0]}>
+              <cylinderGeometry args={[0.022, 0.022, 0.90, 10]} />
+              <meshStandardMaterial color="#d4dbe4" roughness={0.22} metalness={0.86} envMap={env} />
+            </mesh>
+          </group>
+        ))}
+        {/* Standing WinMart Sign Post ("XE ĐẨY · GIỎ KÉO") */}
+        <group position={[0.25, 0, -0.48]}>
+          <mesh position={[0, 0.72, 0]} castShadow>
+            <cylinderGeometry args={[0.024, 0.028, 1.44, 12]} />
+            <meshStandardMaterial color="#8f99a6" roughness={0.28} metalness={0.78} />
+          </mesh>
+          <mesh position={[0, 1.48, 0]} castShadow>
+            <boxGeometry args={[1.38, 0.34, 0.06]} />
+            <meshStandardMaterial color="#e31828" roughness={0.32} />
+          </mesh>
+          <mesh position={[0, 1.48, 0.032]}>
+            <planeGeometry args={[1.30, 0.28]} />
+            <meshBasicMaterial color="#e31828" />
+          </mesh>
+          <Text position={[0, 1.53, 0.038]} fontSize={0.095} fontWeight={700} color="#fff200" anchorX="center" anchorY="middle">
+            XE ĐẨY · GIỎ KÉO
+          </Text>
+          <Text position={[0, 1.41, 0.038]} fontSize={0.064} fontWeight={700} color="#ffffff" anchorX="center" anchorY="middle">
+            Lấy miễn phí · WinMart
+          </Text>
+          <Text position={[0, 1.53, -0.038]} rotation={[0, Math.PI, 0]} fontSize={0.095} fontWeight={700} color="#fff200" anchorX="center" anchorY="middle">
+            XE ĐẨY · GIỎ KÉO
+          </Text>
+          <Text position={[0, 1.41, -0.038]} rotation={[0, Math.PI, 0]} fontSize={0.064} fontWeight={700} color="#ffffff" anchorX="center" anchorY="middle">
+            Lấy miễn phí · WinMart
+          </Text>
+        </group>
 
-      {/* Red Wheeled WinMart Shopping Baskets placed near the entrance & produce aisle */}
+        {/* 2 Neat Nested Columns of Full-Size Bright Silver Wire-Mesh Shopping Carts (100% IDENTICAL to pushed cart!) */}
+        {([-0.46, 0.10] as const).map((cx, ci) => (
+          <group key={`bay-cart-col-${ci}`} position={[cx, 0, 0]}>
+            <group position={[0, 0, -0.14]}>
+              <WinMartSilverMeshCart3D env={env} />
+            </group>
+            <group position={[0, 0, 0.16]}>
+              <WinMartSilverMeshCart3D env={env} />
+            </group>
+          </group>
+        ))}
+
+        {/* Neat Stacks of Identical Hollow Red Rolling Baskets ("Giỏ kéo WinMart") right beside the carts */}
+        {([0.78, 1.22] as const).map((bx, bi) => (
+          <group key={`basket-stack-${bi}`} position={[bx, 0, 0.08]}>
+            {[0, 0.12, 0.24].map((by, si) => (
+              <group key={si} position={[0, by, 0]} rotation={[0, bi === 0 ? 0.05 : -0.05, 0]}>
+                <WinMartRollingBasket3D handleExtended={false} />
+              </group>
+            ))}
+          </group>
+        ))}
+      </group>
+
+      {/* Identical Hollow Red Wheeled WinMart Shopping Baskets placed near the entrance & produce aisle */}
       <KnockableShopFixture id="wm-basket-1" localPos={[-4.55, 0, 11.45]} rotationY={0.3} worldOffsetZ={ATRIUM_SHIFT_Z} radius={0.36} bumpHeight={0.14}>
-        <WinMartWheeledRedBasket position={[0, 0, 0]} rotationY={0} />
+        <WinMartRollingBasket3D handleExtended={false} />
       </KnockableShopFixture>
       <KnockableShopFixture id="wm-basket-2" localPos={[-5.15, 0, 16.40]} rotationY={-0.35} worldOffsetZ={ATRIUM_SHIFT_Z} radius={0.36} bumpHeight={0.14}>
-        <WinMartWheeledRedBasket position={[0, 0, 0]} rotationY={0} />
+        <WinMartRollingBasket3D handleExtended={false} />
       </KnockableShopFixture>
 
-      {/* 5. STRICTLY WALL-FLUSH PERIMETER SHELVES & CHILLERS ("tủ sát tường" — ZERO gap!) */}
-      {/* West Wall (inner face X = -14.25): Front Snacks Wall Shelves + Rear Glass Wall Chillers */}
-      <WinMartWallShelfUnit position={[-13.87, 0, 15.10]} rotationY={Math.PI / 2} length={4.25} kind="snacks" />
-      <WinMartWallShelfUnit position={[-13.87, 0, 19.50]} rotationY={Math.PI / 2} length={4.25} kind="snacks" />
-      <WallGlassFreezerUnit
-        position={[-13.89, 0, 25.20]}
+      {/* 5. WALL-FLUSH BLENDER-DETAILED CHILLED SHOWCASES, 6-DOOR COOLERS & CURVED MEATDELI COUNTER */}
+      {/* West Wall (inner face X = -14.25): Chilled Fruit, Leafy Veggies, Deli Sausage ("Mua 1 Tặng 1") & MEATDeli */}
+      <WinMartWallChilledShowcase
+        position={[-13.86, 0, 15.10]}
+        rotationY={Math.PI / 2}
+        length={4.25}
+        variant="fruit"
+        localAnchor={[-12.6, 15.1]}
+      />
+      <WinMartWallChilledShowcase
+        position={[-13.86, 0, 19.60]}
+        rotationY={Math.PI / 2}
+        length={4.25}
+        variant="leafy"
+        localAnchor={[-12.6, 19.6]}
+      />
+      <WinMartWallChilledShowcase
+        position={[-13.86, 0, 25.20]}
         rotationY={Math.PI / 2}
         length={4.30}
-        title="SỮA TƯƠI · SỮA CHUA"
-        env={env}
+        variant="deli"
+        localAnchor={[-12.6, 25.2]}
       />
-      <WallGlassFreezerUnit
-        position={[-13.89, 0, 29.70]}
+      <WinMartCurvedMeatDeliCounter
+        position={[-13.68, 0, 31.80]}
         rotationY={Math.PI / 2}
-        length={4.30}
-        title="THỊT MÁT MEATDeli"
+        length={7.6}
         env={env}
-      />
-      <WallGlassFreezerUnit
-        position={[-13.89, 0, 34.20]}
-        rotationY={Math.PI / 2}
-        length={4.30}
-        title="THỰC PHẨM CHẾ BIẾN"
-        env={env}
+        localAnchor={[-12.6, 31.8]}
       />
 
-      {/* East Wall (inner face X = +14.25): Continuous Tall Wall-Flush Shelves (Photo 2 right wall!) */}
-      <WinMartWallShelfUnit position={[13.87, 0, 15.20]} rotationY={-Math.PI / 2} length={4.45} kind="oils" />
-      <WinMartWallShelfUnit position={[13.87, 0, 19.80]} rotationY={-Math.PI / 2} length={4.45} kind="beverages" />
-      <WinMartWallShelfUnit position={[13.87, 0, 24.40]} rotationY={-Math.PI / 2} length={4.45} kind="snacks" />
-      <WinMartWallShelfUnit position={[13.87, 0, 29.00]} rotationY={-Math.PI / 2} length={4.45} kind="beverages" />
-      <WinMartWallShelfUnit position={[13.87, 0, 33.60]} rotationY={-Math.PI / 2} length={4.45} kind="household" />
+      {/* Open North Concourse Side (local X = +13.75 -> World Z ≈ 14.3): Low display shelves (0.92m, NO tall cabinets, NO steel frame!), wide open walkway around Z = 18.5..25.5 */}
+      <WinMartLowOpenShelf position={[13.75, 0, 14.80]} rotationY={-Math.PI / 2} length={4.6} variant="fresh" />
+      <WinMartLowOpenShelf position={[13.75, 0, 28.40]} rotationY={-Math.PI / 2} length={4.4} variant="snacks" />
+      <WinMartLowOpenShelf position={[13.75, 0, 33.80]} rotationY={-Math.PI / 2} length={4.4} variant="drinks" />
 
-      {/* Deep South Back Wall (inner face Z = +38.65): Fresh Meat/Seafood + Photo 1 "Bếp nhà mình" + Dry Goods */}
-      <WinMartBackDeliAndSeafoodWall env={env} />
+      {/* Deep South Back Wall (inner face Z = +38.65): Curved MEATDeli & Seafood Counter + Chilled Deli + Dry Wall */}
+      <WinMartCurvedMeatDeliCounter
+        position={[-8.4, 0, 37.95]}
+        rotationY={Math.PI}
+        length={8.2}
+        env={env}
+        localAnchor={[-8.4, 36.2]}
+      />
+      <WinMartWallChilledShowcase
+        position={[0.4, 0, 38.25]}
+        rotationY={Math.PI}
+        length={7.4}
+        variant="deli"
+        localAnchor={[0.4, 36.2]}
+      />
+      <WinMartWallChilledShowcase
+        position={[8.6, 0, 38.25]}
+        rotationY={Math.PI}
+        length={7.2}
+        variant="fruit"
+        localAnchor={[8.6, 36.2]}
+      />
 
-      {/* 6. ZONE 1 (Z = 15.8 .. 24.2): PRODUCE ISLANDS + RED WIRE BINS + WHITE SANAKY FREEZERS (All Knockable!) */}
+      {/* 6. ZONE 1 (Z = 15.8 .. 24.2): WOVEN FRUIT BASKETS, VEGGIE ISLAND, MAMA HY PROMO ISLAND & SANAKY FREEZERS */}
       <KnockableShopFixture id="wm-produce-1" localPos={[-8.60, 0, 17.60]} worldOffsetZ={ATRIUM_SHIFT_Z} radius={1.05}>
-        <WinMartProduceCrateIsland position={[0, 0, 0]} variant="tomato_apple" />
+        <WinMartWovenFruitMarketStall position={[0, 0, 0]} localAnchor={[-8.6, 17.6]} variant="imported_apples" />
       </KnockableShopFixture>
       <KnockableShopFixture id="wm-produce-2" localPos={[-8.60, 0, 22.40]} worldOffsetZ={ATRIUM_SHIFT_Z} radius={1.05}>
-        <WinMartProduceCrateIsland position={[0, 0, 0]} variant="banana_squash" />
+        <WinMartVeggieIslandStall position={[0, 0, 0]} localAnchor={[-8.6, 22.4]} />
       </KnockableShopFixture>
 
-      <KnockableShopFixture id="wm-wirebin-1" localPos={[-1.60, 0, 16.85]} worldOffsetZ={ATRIUM_SHIFT_Z} radius={0.78}>
-        <WinMartRedWirePromoBin position={[0, 0, 0]} kind="coca" badgeText="RẺ HƠN" priceText="219.000đ" />
-      </KnockableShopFixture>
-      <KnockableShopFixture id="wm-wirebin-2" localPos={[-1.60, 0, 19.05]} worldOffsetZ={ATRIUM_SHIFT_Z} radius={0.78}>
-        <WinMartRedWirePromoBin position={[0, 0, 0]} kind="tiger" badgeText="CHẤT LƯỢNG HƠN" priceText="280.000đ" />
-      </KnockableShopFixture>
-      <KnockableShopFixture id="wm-wirebin-3" localPos={[1.80, 0, 16.85]} worldOffsetZ={ATRIUM_SHIFT_Z} radius={0.78}>
-        <WinMartRedWirePromoBin position={[0, 0, 0]} kind="heineken" badgeText="RẺ HƠN" priceText="345.000đ" />
-      </KnockableShopFixture>
-      <KnockableShopFixture id="wm-wirebin-4" localPos={[1.80, 0, 19.05]} worldOffsetZ={ATRIUM_SHIFT_Z} radius={0.78}>
-        <WinMartRedWirePromoBin position={[0, 0, 0]} kind="mixed" badgeText="CHẤT LƯỢNG HƠN" priceText="189.000đ" />
+      {/* Center Festive Red Promotional Island (Photo: Mama Hy) */}
+      <KnockableShopFixture id="wm-promo-island" localPos={[0.10, 0, 17.95]} worldOffsetZ={ATRIUM_SHIFT_Z} radius={1.15}>
+        <WinMartPromoFestiveIsland position={[0, 0, 0]} localAnchor={[0.1, 17.95]} />
       </KnockableShopFixture>
 
-      {/* 5 Waist-High White Sanaky Chest Freezers (Knockable by Tucson!) */}
-      <KnockableShopFixture id="wm-freezer-1" localPos={[8.50, 0, 16.95]} worldOffsetZ={ATRIUM_SHIFT_Z} radius={0.95}>
-        <WinMartSanakyFreezer position={[0, 0, 0]} env={env} variant="icecream" />
+      {/* Tropical Fruits Woven Basket Stall on East-Front Produce Side */}
+      <KnockableShopFixture id="wm-tropical-fruit" localPos={[8.50, 0, 17.85]} worldOffsetZ={ATRIUM_SHIFT_Z} radius={1.05}>
+        <WinMartWovenFruitMarketStall position={[0, 0, 0]} localAnchor={[8.5, 17.85]} variant="tropical_mix" />
       </KnockableShopFixture>
-      <KnockableShopFixture id="wm-freezer-2" localPos={[8.50, 0, 19.55]} worldOffsetZ={ATRIUM_SHIFT_Z} radius={0.95}>
-        <WinMartSanakyFreezer position={[0, 0, 0]} env={env} variant="seafood" />
-      </KnockableShopFixture>
+
+      {/* Waist-High White Sanaky Chest Freezers along West Meat/Seafood Zone */}
       <KnockableShopFixture id="wm-freezer-3" localPos={[-8.60, 0, 27.45]} worldOffsetZ={ATRIUM_SHIFT_Z} radius={0.95}>
         <WinMartSanakyFreezer position={[0, 0, 0]} env={env} variant="seafood" />
       </KnockableShopFixture>
@@ -3498,72 +2609,78 @@ export function WinMartSupermarketExpansion({ env }: { env: THREE.Texture }) {
         <WinMartSanakyFreezer position={[0, 0, 0]} env={env} variant="icecream" />
       </KnockableShopFixture>
 
-      {/* 7. ZONE 2 & ZONE 3 DEEP BLACK-FRAME GONDOLA AISLES (All Knockable by Tucson!) */}
+      {/* 7. ZONE 2 & ZONE 3 BLENDER-DETAILED GONDOLAS (Pinched Pouches, Contoured Bottles & Real WinMart Shelf Photos!) */}
       <KnockableShopFixture id="wm-gondola-1" localPos={[-3.40, 0, 24.40]} worldOffsetZ={ATRIUM_SHIFT_Z} radius={1.25} fallLift={0.34}>
-        <SupermarketGondolaAisle
+        <WinMartDetailedDryGondola
           position={[0, 0, 0]}
-          title="BÁNH KẸO - CONFECTIONERY"
-          subTitle="TRÁI CÂY SẤY - DRIED FRUIT"
-          kind="snacks"
-          withHelloVietnamCrown
-          helloVietnamTex={helloVietnamTex}
+          title="BÁNH KẸO · NGŨ CỐC · CÀ PHÊ"
+          subTitle="CONFECTIONERY & COFFEE"
+          variant="dry_food"
+          localAnchor={[-3.4, 24.4]}
         />
       </KnockableShopFixture>
       <KnockableShopFixture id="wm-gondola-2" localPos={[0.60, 0, 24.40]} worldOffsetZ={ATRIUM_SHIFT_Z} radius={1.25} fallLift={0.34}>
-        <SupermarketGondolaAisle
+        <WinMartDetailedDryGondola
           position={[0, 0, 0]}
-          title="BÁNH QUY · SÔ CÔ LA · MÌ GÓI"
-          subTitle="BISCUITS & NOODLES"
-          kind="snacks"
+          title="MÌ ĂN LIỀN · ĐỒ KHÔ"
+          subTitle="NOODLES & DRY GROCERIES"
+          variant="dry_food"
+          localAnchor={[0.6, 24.4]}
         />
       </KnockableShopFixture>
       <KnockableShopFixture id="wm-gondola-3" localPos={[4.60, 0, 24.40]} worldOffsetZ={ATRIUM_SHIFT_Z} radius={1.25} fallLift={0.34}>
-        <SupermarketGondolaAisle
+        <WinMartDetailedDryGondola
           position={[0, 0, 0]}
-          title="ĐỒ GIA DỤNG & NHÀ BẾP"
-          subTitle="HOUSEHOLD & KITCHENWARE"
-          kind="household"
+          title="NƯỚC GIẶT XẢ · HÓA MỸ PHẨM"
+          subTitle="DETERGENTS & HOME CARE"
+          variant="detergent"
+          localAnchor={[4.6, 24.4]}
         />
       </KnockableShopFixture>
       <KnockableShopFixture id="wm-gondola-4" localPos={[8.80, 0, 24.40]} worldOffsetZ={ATRIUM_SHIFT_Z} radius={1.25} fallLift={0.34}>
-        <SupermarketGondolaAisle
+        <WinMartDetailedDryGondola
           position={[0, 0, 0]}
-          title="RƯỢU BIA & NƯỚC GIẢI KHÁT"
-          subTitle="BEVERAGES & WINE"
-          kind="drinks"
+          title="NƯỚC GIẢI KHÁT · DẦU ĂN · GIA VỊ"
+          subTitle="BEVERAGES & SAUCES"
+          variant="sauces_drinks"
+          localAnchor={[8.8, 24.4]}
         />
       </KnockableShopFixture>
 
       <KnockableShopFixture id="wm-gondola-5" localPos={[-3.40, 0, 31.60]} worldOffsetZ={ATRIUM_SHIFT_Z} radius={1.25} fallLift={0.34}>
-        <SupermarketGondolaAisle
+        <WinMartDetailedDryGondola
           position={[0, 0, 0]}
-          title="GẠO · NGŨ CỐC · ĐỒ KHÔ"
-          subTitle="RICE & DRY GROCERIES"
-          kind="snacks"
+          title="GẠO THƠM ST25 · NGŨ CỐC"
+          subTitle="RICE & GRAINS"
+          variant="dry_food"
+          localAnchor={[-3.4, 31.6]}
         />
       </KnockableShopFixture>
       <KnockableShopFixture id="wm-gondola-6" localPos={[0.60, 0, 31.60]} worldOffsetZ={ATRIUM_SHIFT_Z} radius={1.25} fallLift={0.34}>
-        <SupermarketGondolaAisle
+        <WinMartDetailedDryGondola
           position={[0, 0, 0]}
-          title="GIA VỊ · NƯỚC CHẤM · DẦU ĂN"
+          title="GIA VỊ · NƯỚC MẮM · DẦU ĂN"
           subTitle="SAUCES & COOKING OILS"
-          kind="drinks"
+          variant="sauces_drinks"
+          localAnchor={[0.6, 31.6]}
         />
       </KnockableShopFixture>
       <KnockableShopFixture id="wm-gondola-7" localPos={[4.60, 0, 31.60]} worldOffsetZ={ATRIUM_SHIFT_Z} radius={1.25} fallLift={0.34}>
-        <SupermarketGondolaAisle
+        <WinMartDetailedDryGondola
           position={[0, 0, 0]}
-          title="CHĂM SÓC GIA ĐÌNH & GIẶT XẢ"
-          subTitle="HOME CARE & DETERGENTS"
-          kind="household"
+          title="GIẶT XẢ · CHĂM SÓC GIA ĐÌNH"
+          subTitle="HOME CARE & LAUNDRY"
+          variant="detergent"
+          localAnchor={[4.6, 31.6]}
         />
       </KnockableShopFixture>
       <KnockableShopFixture id="wm-gondola-8" localPos={[8.80, 0, 31.60]} worldOffsetZ={ATRIUM_SHIFT_Z} radius={1.25} fallLift={0.34}>
-        <SupermarketGondolaAisle
+        <WinMartDetailedDryGondola
           position={[0, 0, 0]}
-          title="HÓA MỸ PHẨM & CHĂM SÓC CÁ NHÂN"
-          subTitle="PERSONAL CARE"
-          kind="household"
+          title="HÓA MỸ PHẨM & GIÁ SIÊU RẺ"
+          subTitle="PERSONAL CARE & PROMO"
+          variant="detergent"
+          localAnchor={[8.8, 31.6]}
         />
       </KnockableShopFixture>
 
