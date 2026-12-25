@@ -1,10 +1,10 @@
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import {
   fetchBinaryWithLocalCache,
   fetchJsonWithLocalCache,
   markSharedGpuAsset
 } from './staticModelLocalCache';
+import { getSharedCompressedGLTFLoader, getSharedDracoLoader } from './gltfCompressionRuntime';
 import { liveLodCameraState, type MallFloorTarget } from './MallLodEngine';
 
 export type LodTierLevel = 0 | 1 | 2;
@@ -93,15 +93,17 @@ export interface LodAssetManifest {
   assets: Record<LodModelAssetId, LodAssetManifestEntry>;
 }
 
-const MANIFEST_URL = '/assets/images/models/manifest.json';
-const VRAM_EVICT_GRACE_MS = 2600;
-const MAX_GLB_PARSES_PER_FRAME = 4;
+const MANIFEST_URL = '/assets/Tang1/images/models/manifest.json';
+const VRAM_EVICT_GRACE_MS = 11000;
+const MAX_GLB_PARSES_PER_FRAME = 3;
+const MAX_GLB_PARSE_BUDGET_MS = 2.0;
 
 let cachedManifest: LodAssetManifest | null = null;
 let manifestPromise: Promise<LodAssetManifest | null> | null = null;
+let backgroundPrefetchStarted = false;
 
-// Single shared GLTFLoader instance (zero allocation per parse)
-const sharedGlbLoader = new GLTFLoader();
+// Single shared Draco + KTX2 + Meshopt compressed GLTFLoader instance (WebWorker decoded!)
+const sharedGlbLoader = getSharedCompressedGLTFLoader();
 
 type ReadyCallback = (prototypeScene: THREE.Group) => void;
 
@@ -138,8 +140,8 @@ function makeKey(assetId: LodModelAssetId, tier: LodTierLevel): string {
 export function resolveLodModelUrl(assetId: LodModelAssetId, tier: LodTierLevel): string {
   const fromManifest = cachedManifest?.assets?.[assetId]?.lods?.[tier];
   if (fromManifest) return fromManifest;
-  // Deterministic fallback path matching /public/assets/images/models/<folder>/<name>_lod<tier>.glb
-  return `/assets/images/models/${assetId}_lod${tier}.glb`;
+  // Deterministic fallback path matching /public/assets/Tang1/images/models/<folder>/<name>_lod<tier>.glb
+  return `/assets/Tang1/images/models/${assetId}_lod${tier}.glb`;
 }
 
 export async function loadLodAssetManifest(): Promise<LodAssetManifest | null> {
@@ -157,56 +159,104 @@ export async function loadLodAssetManifest(): Promise<LodAssetManifest | null> {
 }
 
 /**
- * Downloads manifest.json and preloads ALL pre-generated 3D .glb LOD binaries into
- * Local Device IndexedDB + RAM binary cache during startup loading — WITHOUT uploading
- * any geometry/material into GPU VRAM until an object enters the player's distance band.
+ * Non-blocking background Draco/KTX2 `.glb` streamer:
+ * Pre-warms tiny LOD0 binaries quickly during startup and continues streaming LOD1 & LOD2
+ * compressed `.glb` binaries silently in idle slices during gameplay so startup never stalls
+ * and active WebGL frames never drop below 60 FPS.
  */
 export async function preloadLodAssetManifestAndBinaries(
   onProgress?: (completed: number, total: number) => void
 ): Promise<{ loaded: number; total: number }> {
+  getSharedDracoLoader();
   const manifest = await loadLodAssetManifest();
   if (!manifest || !manifest.assets) {
     return { loaded: 0, total: 0 };
   }
 
-  // Prioritize LOD0 (tiny blockouts) first, then LOD1 (mid), then LOD2 (full detail)
-  const urlsByPriority: string[] = [];
   const entries = Object.values(manifest.assets);
-  for (const tier of [0, 1, 2] as const) {
+  const lod0Urls: string[] = [];
+  const backgroundUrls: string[] = [];
+
+  for (const item of entries) {
+    if (item.lods?.[0]) lod0Urls.push(item.lods[0]);
+  }
+  for (const tier of [1, 2] as const) {
     for (const item of entries) {
-      if (item.lods?.[tier]) {
-        urlsByPriority.push(item.lods[tier]);
-      }
+      if (item.lods?.[tier]) backgroundUrls.push(item.lods[tier]);
     }
   }
 
-  const total = urlsByPriority.length;
+  const total = lod0Urls.length + backgroundUrls.length;
   totalManifestBinaryCount = total;
   let completed = 0;
-  let cursor = 0;
-  const concurrency = 10;
 
-  async function worker() {
-    while (cursor < urlsByPriority.length) {
-      const idx = cursor++;
-      const url = urlsByPriority[idx];
-      try {
-        await fetchBinaryWithLocalCache(url, 3);
-      } catch {
-        // Non-fatal: individual model will retry on-demand if ever missed
-      } finally {
-        completed++;
-        preloadedBinaryCount = Math.max(preloadedBinaryCount, completed);
-        if (onProgress && (completed % 6 === 0 || completed === total)) {
-          onProgress(completed, total);
+  // Phase A: Quickly warm ultra-compact Draco LOD0 binaries (~1-3 KB each)
+  let c0 = 0;
+  const warmWorkerCount = Math.min(8, lod0Urls.length);
+  await Promise.all(
+    Array.from({ length: warmWorkerCount }, async () => {
+      while (c0 < lod0Urls.length) {
+        const idx = c0++;
+        try {
+          await fetchBinaryWithLocalCache(lod0Urls[idx], 2);
+        } catch {
+          // On-demand fallback
+        } finally {
+          completed++;
+          preloadedBinaryCount = Math.max(preloadedBinaryCount, completed);
+          if (onProgress && (completed % 6 === 0 || completed === lod0Urls.length)) {
+            onProgress(completed, lod0Urls.length);
+          }
         }
       }
+    })
+  );
+
+  // Phase B: Continue streaming Draco LOD1 & LOD2 `.glb` binaries in background idle slices!
+  if (!backgroundPrefetchStarted && backgroundUrls.length > 0) {
+    backgroundPrefetchStarted = true;
+    const yieldIdle = (): Promise<void> =>
+      new Promise((resolve) => {
+        if (typeof window !== 'undefined' && 'requestIdleCallback' in window) {
+          (
+            window as Window & {
+              requestIdleCallback: (cb: () => void, opts?: { timeout: number }) => number;
+            }
+          ).requestIdleCallback(() => resolve(), { timeout: 120 });
+        } else {
+          setTimeout(resolve, 22);
+        }
+      });
+
+    let bgCursor = 0;
+    const bgWorker = async () => {
+      while (bgCursor < backgroundUrls.length) {
+        // Pause Floor 1 Mall background prefetch completely when stepped onto Floor 4 or inside an Apartment!
+        if (liveLodCameraState.activeFloor === 4 || liveLodCameraState.isInsideVillaApartment) {
+          await new Promise((r) => setTimeout(r, 450));
+          continue;
+        }
+        // Yield whenever active nearby .glb parses are queued on the WebWorker pool
+        if (parseQueue.length > 0) {
+          await new Promise((r) => setTimeout(r, 45));
+          continue;
+        }
+        await yieldIdle();
+        const idx = bgCursor++;
+        if (idx >= backgroundUrls.length) break;
+        try {
+          await fetchBinaryWithLocalCache(backgroundUrls[idx], 2);
+        } catch {
+          // Retried on demand if needed
+        } finally {
+          preloadedBinaryCount = Math.min(total, preloadedBinaryCount + 1);
+        }
+      }
+    };
+    for (let w = 0; w < 2; w++) {
+      void bgWorker();
     }
   }
-
-  await Promise.all(
-    Array.from({ length: Math.min(concurrency, total) }, () => worker())
-  );
 
   return { loaded: completed, total };
 }
@@ -289,19 +339,29 @@ function parseEntryNow(entry: ResidentVramEntry): void {
 }
 
 /**
- * Called once per frame by `<LodVramBudgetPump />` to upload queued .glb meshes to GPU VRAM
- * in near-to-far priority order within a strict per-frame budget (preventing frame hitches).
+ * Time-sliced & predictive-distance-sorted `.glb` Draco/KTX2 decode pump:
+ * Dispatches at most `maxPerFrame` tasks within `MAX_GLB_PARSE_BUDGET_MS` (2.0ms) per frame,
+ * dynamically prioritizing models closest to the player's predicted trajectory while
+ * immediately cancelling stale entries that left range (`refCount <= 0`).
  */
-export function flushLodVramParseBudget(maxPerFrame = MAX_GLB_PARSES_PER_FRAME): void {
+export function flushLodVramParseBudget(
+  maxPerFrame = MAX_GLB_PARSES_PER_FRAME,
+  maxBudgetMs = MAX_GLB_PARSE_BUDGET_MS
+): void {
   if (parseQueue.length === 0) return;
 
-  // Sort closest objects first so what the player is walking toward uploads immediately
+  const startMs = performance.now();
+
+  // Sort closest predictive-distance objects first so approaching props hot-swap first
   if (parseQueue.length > 1) {
     parseQueue.sort((a, b) => a.priorityDist - b.priorityDist);
   }
 
-  let budget = maxPerFrame;
-  while (budget > 0 && parseQueue.length > 0) {
+  let dispatched = 0;
+  while (dispatched < maxPerFrame && parseQueue.length > 0) {
+    if (dispatched > 0 && performance.now() - startMs >= maxBudgetMs) {
+      break;
+    }
     const task = parseQueue.shift()!;
     queuedKeys.delete(task.entry.key);
     if (task.entry.refCount <= 0 || task.entry.prototypeScene) {
@@ -309,7 +369,7 @@ export function flushLodVramParseBudget(maxPerFrame = MAX_GLB_PARSES_PER_FRAME):
       continue;
     }
     parseEntryNow(task.entry);
-    budget--;
+    dispatched++;
   }
 }
 
@@ -357,12 +417,19 @@ export function acquireLodModelPrototype(
 
   if (!entry.loading) {
     entry.loading = true;
-    // Ultra-tiny LOD 0 blockouts (~2 KB) or very close objects parse immediately; others queue by distance
-    if (tier === 0 || priorityDist <= 9.0) {
-      parseEntryNow(entry);
-    } else if (!queuedKeys.has(key)) {
+    // Always route through the time-sliced priority queue (closest predictive distance first!)
+    // so dozens of simultaneous mounts NEVER burst-decode on the same animation frame!
+    if (!queuedKeys.has(key)) {
       queuedKeys.add(key);
       parseQueue.push({ entry, priorityDist });
+    }
+  } else if (queuedKeys.has(key)) {
+    // Refresh predictive priority if the player is moving closer to an already-queued asset
+    for (let i = 0; i < parseQueue.length; i++) {
+      if (parseQueue[i].entry === entry && priorityDist < parseQueue[i].priorityDist) {
+        parseQueue[i].priorityDist = priorityDist;
+        break;
+      }
     }
   }
 
@@ -470,30 +537,37 @@ export function evaluatePropLodTier(
   worldZ: number,
   floor: MallFloorTarget,
   currentTier: LodTierLevel | null,
-  nearDist = 10.5,
-  midDist = 20.0,
-  evictDist = 48.0
+  nearDist = 18.0,
+  midDist = 34.0,
+  evictDist = 64.0
 ): PropLodDecision {
   const isOtherFloor = floor !== 'both' && floor !== liveLodCameraState.activeFloor;
-  const dx = worldX - liveLodCameraState.ax;
-  const dz = worldZ - liveLodCameraState.az;
-  const dist = Math.hypot(dx, dz);
+  const dxCur = worldX - liveLodCameraState.ax;
+  const dzCur = worldZ - liveLodCameraState.az;
+  const distCur = Math.hypot(dxCur, dzCur);
+  // Predictive velocity lookahead (`axPred, azPred`) starts streaming `.glb` models ~1.2s before arrival!
+  const dxPred = worldX - liveLodCameraState.axPred;
+  const dzPred = worldZ - liveLodCameraState.azPred;
+  const distPred = Math.hypot(dxPred, dzPred);
+  const dist = Math.min(distCur, distPred);
+  const dx = dxCur;
+  const dz = dzCur;
 
   if (isOtherFloor) {
-    return { tier: dist <= 28.0 ? 0 : null, dist };
+    return { tier: null, dist };
   }
 
   // Hysteresis margins prevent flickering at distance boundaries
-  const nearThresh = currentTier === 2 ? nearDist + 1.8 : nearDist;
-  const midThresh = currentTier !== null && currentTier >= 1 ? midDist + 2.2 : midDist;
-  const evictThresh = currentTier !== null ? evictDist + 3.5 : evictDist;
+  const nearThresh = currentTier === 2 ? nearDist + 3.0 : nearDist;
+  const midThresh = currentTier !== null && currentTier >= 1 ? midDist + 4.0 : midDist;
+  const evictThresh = currentTier !== null ? evictDist + 5.0 : evictDist;
 
   if (dist > evictThresh) {
     return { tier: null, dist };
   }
 
-  // Behind-player downgrade to save VRAM & draw calls
-  if (dist > 11.0) {
+  // Behind-player downgrade to save VRAM & draw calls (only when well away behind player)
+  if (dist > 18.0) {
     const dirX = liveLodCameraState.isMoving
       ? liveLodCameraState.moveDirX
       : liveLodCameraState.fwdX;
@@ -503,13 +577,45 @@ export function evaluatePropLodTier(
     const dot = (dx * dirX + dz * dirZ) / (dist || 1);
     if (dot < -0.35) {
       // Far behind -> evict; moderately behind -> drop to ultra-light LOD 0
-      return { tier: dist > 24.0 ? null : 0, dist };
+      return { tier: dist > 36.0 ? null : 0, dist };
     }
   }
 
   if (dist <= nearThresh) return { tier: 2, dist };
   if (dist <= midThresh) return { tier: 1, dist };
   return { tier: 0, dist };
+}
+
+export function purgeInactiveFloorLodVram(): number {
+  // 1. Drop queued parse tasks whose consumers already unmounted (other floors)
+  for (let i = parseQueue.length - 1; i >= 0; i--) {
+    const task = parseQueue[i];
+    if (task.entry.refCount <= 0) {
+      queuedKeys.delete(task.entry.key);
+      task.entry.loading = false;
+      task.entry.callbacks.clear();
+      parseQueue.splice(i, 1);
+    }
+  }
+
+  // 2. Immediately dispose GPU BufferGeometries & Materials for all zero-ref GLB prototypes
+  let evicted = 0;
+  for (const [key, entry] of vramPool.entries()) {
+    if (entry.refCount > 0) continue;
+    if (entry.evictTimer) {
+      clearTimeout(entry.evictTimer);
+      entry.evictTimer = null;
+    }
+    if (entry.prototypeScene) {
+      disposePrototypeGpuResources(entry.prototypeScene);
+      entry.prototypeScene = null;
+      totalVramEvictions++;
+      evicted++;
+    }
+    entry.callbacks.clear();
+    vramPool.delete(key);
+  }
+  return evicted;
 }
 
 export function getLodVramStats() {

@@ -10,6 +10,7 @@ import {
   PHOTO_ASSETS
 } from './mallTextures';
 import { createRetailTileMaps } from './ShopLightingAndMaterials';
+import { BlenderVrmNpcModel } from './BlenderVrmNpcModel';
 import {
   ChibiAvatar,
   resolveChibiPalette,
@@ -18,6 +19,7 @@ import {
   type ChibiRigRefs
 } from './ChibiAvatar';
 import { LIVE_NPC_COLLIDERS } from './mallLayout';
+import { BlenderMannequinModel } from './BlenderMannequinModel';
 import { ShopSignboardBackPanel } from './ShopSignboardBackPanel';
 import { getSharedPaddedDiskGeo } from './roundedCushionGeo';
 
@@ -340,12 +342,12 @@ function CanifaGroupSign({
           rotation={[0, dir === -1 ? Math.PI : 0, 0]}
         >
           {/* Mini CANIFA Red Badge */}
-          <mesh position={[-width * 0.5 + 0.13, 0, 0.001]}>
+          <mesh position={[-width * 0.5 + 0.13, 0, 0.005]}>
             <planeGeometry args={[0.20, 0.14]} />
-            <meshBasicMaterial color="#da1e28" />
+            <meshBasicMaterial color="#da1e28" polygonOffset polygonOffsetFactor={-1} polygonOffsetUnits={-1} />
           </mesh>
           <Text
-            position={[-width * 0.5 + 0.13, 0, 0.003]}
+            position={[-width * 0.5 + 0.13, 0, 0.010]}
             fontSize={0.044}
             fontWeight={800}
             color="#ffffff"
@@ -355,7 +357,7 @@ function CanifaGroupSign({
             CANIFA
           </Text>
           <Text
-            position={[0.09, 0.052, 0.003]}
+            position={[0.09, 0.052, 0.008]}
             fontSize={0.096}
             fontWeight={800}
             color="#16181e"
@@ -366,7 +368,7 @@ function CanifaGroupSign({
             {label}
           </Text>
           <Text
-            position={[0.09, -0.072, 0.003]}
+            position={[0.09, -0.072, 0.008]}
             fontSize={0.052}
             fontWeight={600}
             color={hovered ? '#da1e28' : '#555b66'}
@@ -444,6 +446,7 @@ function CanifaSalesStaffNpc({
   });
   const isCharacterView = useGameStore((s) => s.isCharacterView);
   const isMirrorMode = useGameStore((s) => s.isMirrorMode);
+  const isInCar = useGameStore((s) => s.carBoardingState !== 'outside');
 
   const palette = useMemo(
     () =>
@@ -502,14 +505,8 @@ function CanifaSalesStaffNpc({
 
   return (
     <group position={position} rotation={[0, rotationY, 0]} name="shop-staff-canifa-cashier">
-      <ChibiAvatar
-        palette={palette}
-        pose="standing"
-        isStaff
-        initialTexture={exprTextures.smile}
-        rigRefs={rigRefs}
-      />
-      {!isCharacterView && !isMirrorMode && (
+      <BlenderVrmNpcModel url="/models/npcs/npc11.glb" mode="cashier" seed={7401} heldProp="none" />
+      {!isCharacterView && !isMirrorMode && !isInCar && (
         <Billboard position={[0, 1.88, 0]}>
           <Text fontSize={0.105} fontWeight={700} color="#fee2e2" anchorX="center" anchorY="middle">
             Nhân viên Canifa
@@ -532,7 +529,6 @@ function CanifaMannequin({
   bottomColor,
   innerShirtColor,
   isSkirt = false,
-  hasJacketOpen = false,
   hasHatColor,
   onClick
 }: {
@@ -548,117 +544,18 @@ function CanifaMannequin({
   onClick?: () => void;
 }) {
   return (
-    <group
+    <BlenderMannequinModel
+      variant={isSkirt ? 'female_fashion' : 'male_streetwear'}
       position={position}
-      rotation={[0, rotationY, 0]}
-      scale={[scale, scale, scale]}
-      onClick={
-        onClick
-          ? (e) => {
-              e.stopPropagation();
-              onClick();
-            }
-          : undefined
-      }
-    >
-      {/* Rounded brushed-metal circular mannequin baseplate */}
-      <mesh position={[0, 0.012, 0]} receiveShadow>
-        <cylinderGeometry args={[0.21, 0.22, 0.024, 20]} />
-        <meshStandardMaterial color="#cfd5dd" metalness={0.72} roughness={0.28} />
-      </mesh>
-      {/* Sculpted tapered legs */}
-      <mesh position={[-0.082, 0.42, 0]} castShadow>
-        <cylinderGeometry args={[0.056, 0.04, 0.78, 14]} />
-        <meshStandardMaterial color={isSkirt ? '#f5efe9' : bottomColor} roughness={isSkirt ? 0.3 : 0.76} />
-      </mesh>
-      <mesh position={[0.082, 0.42, 0.025]} castShadow>
-        <cylinderGeometry args={[0.056, 0.04, 0.78, 14]} />
-        <meshStandardMaterial color={isSkirt ? '#f5efe9' : bottomColor} roughness={isSkirt ? 0.3 : 0.76} />
-      </mesh>
-      {/* Rounded sneakers/shoes */}
-      <mesh position={[-0.082, 0.045, 0.04]} scale={[0.85, 0.55, 1.6]}>
-        <sphereGeometry args={[0.055, 12, 10]} />
-        <meshStandardMaterial color="#f5f5f4" roughness={0.35} />
-      </mesh>
-      <mesh position={[0.082, 0.045, 0.06]} scale={[0.85, 0.55, 1.6]}>
-        <sphereGeometry args={[0.055, 12, 10]} />
-        <meshStandardMaterial color="#f5f5f4" roughness={0.35} />
-      </mesh>
-      {/* Rounded Pelvis / Flared Skirt */}
-      {isSkirt ? (
-        <mesh position={[0, 0.73, 0]} castShadow>
-          <cylinderGeometry args={[0.135, 0.22, 0.40, 20]} />
-          <meshStandardMaterial color={bottomColor} roughness={0.74} />
-        </mesh>
-      ) : (
-        <mesh position={[0, 0.84, 0]} scale={[1.1, 0.75, 0.72]} castShadow>
-          <sphereGeometry args={[0.155, 16, 12]} />
-          <meshStandardMaterial color={bottomColor} roughness={0.76} />
-        </mesh>
-      )}
-      {/* Sculpted contoured garment torso (soft rounded knit/polo silhouette) */}
-      <mesh position={[0, 1.13, 0]} scale={[1.0, 1.0, 0.62]} castShadow>
-        <cylinderGeometry args={[0.175, 0.145, 0.46, 18]} />
-        <meshStandardMaterial color={topColor} roughness={0.74} />
-      </mesh>
-      {/* Rounded shoulder cap & collar */}
-      <mesh position={[0, 1.35, 0]} scale={[1.15, 0.42, 0.64]} castShadow>
-        <sphereGeometry args={[0.165, 16, 12]} />
-        <meshStandardMaterial color={topColor} roughness={0.74} />
-      </mesh>
-      {/* Soft rounded crewneck/collar rim */}
-      <mesh position={[0, 1.385, 0.01]} rotation={[Math.PI / 2, 0, 0]}>
-        <torusGeometry args={[0.068, 0.016, 10, 18]} />
-        <meshStandardMaterial color={innerShirtColor || topColor} roughness={0.72} />
-      </mesh>
-      {/* Optional inner shirt panel for open jacket */}
-      {hasJacketOpen && innerShirtColor && (
-        <mesh position={[0, 1.13, 0.098]} scale={[0.9, 1.0, 0.3]}>
-          <cylinderGeometry args={[0.062, 0.056, 0.44, 12]} />
-          <meshStandardMaterial color={innerShirtColor} roughness={0.76} />
-        </mesh>
-      )}
-      {/* Natural draped sleeves/arms */}
-      <mesh position={[-0.205, 1.11, 0]} rotation={[0, 0, 0.14]} castShadow>
-        <capsuleGeometry args={[0.042, 0.36, 8, 12]} />
-        <meshStandardMaterial color={topColor} roughness={0.74} />
-      </mesh>
-      <mesh position={[0.205, 1.11, 0]} rotation={[0, 0, -0.14]} castShadow>
-        <capsuleGeometry args={[0.042, 0.36, 8, 12]} />
-        <meshStandardMaterial color={topColor} roughness={0.74} />
-      </mesh>
-      {/* Minimalist sculpted white hands */}
-      <mesh position={[-0.235, 0.87, 0]}>
-        <sphereGeometry args={[0.034, 10, 10]} />
-        <meshStandardMaterial color="#f5f5f4" roughness={0.25} />
-      </mesh>
-      <mesh position={[0.235, 0.87, 0]}>
-        <sphereGeometry args={[0.034, 10, 10]} />
-        <meshStandardMaterial color="#f5f5f4" roughness={0.25} />
-      </mesh>
-      {/* Neck & Faceless Minimalist Oval Head */}
-      <mesh position={[0, 1.44, 0]}>
-        <cylinderGeometry args={[0.042, 0.05, 0.10, 12]} />
-        <meshStandardMaterial color="#f5f5f4" roughness={0.24} />
-      </mesh>
-      <mesh position={[0, 1.58, 0]} scale={[0.92, 1.08, 0.96]} castShadow>
-        <sphereGeometry args={[0.102, 16, 14]} />
-        <meshStandardMaterial color="#f8f8f7" roughness={0.22} />
-      </mesh>
-      {/* Optional stylish sunhat / beanie matching Canifa reference photos */}
-      {hasHatColor && (
-        <group position={[0, 1.65, 0]}>
-          <mesh>
-            <cylinderGeometry args={[0.11, 0.125, 0.075, 16]} />
-            <meshStandardMaterial color={hasHatColor} roughness={0.72} />
-          </mesh>
-          <mesh position={[0, -0.025, 0]}>
-            <cylinderGeometry args={[0.21, 0.22, 0.015, 20]} />
-            <meshStandardMaterial color={hasHatColor} roughness={0.74} />
-          </mesh>
-        </group>
-      )}
-    </group>
+      rotationY={rotationY}
+      scale={scale}
+      topColor={topColor}
+      bottomColor={bottomColor}
+      innerColor={innerShirtColor || '#f8fafc'}
+      hatColor={hasHatColor}
+      showHat={Boolean(hasHatColor)}
+      onClick={onClick}
+    />
   );
 }
 

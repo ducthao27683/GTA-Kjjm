@@ -12,6 +12,13 @@ import {
   type LodTierLevel
 } from './lodModelVramManager';
 import type { MallFloorTarget } from './MallLodEngine';
+import { isNpcSuppressedAt } from './mallLayout';
+import {
+  getSharedAssetBlockoutGeometry,
+  getSharedBlockoutProxyMaterial
+} from './proceduralBlockoutProxies';
+import { useGameStore } from '../store/useGameStore';
+import { calibrateHeroGlbAsset } from './heroAssetAndArchPolish';
 
 const _tmpWorldPos = new THREE.Vector3();
 
@@ -20,7 +27,7 @@ const _tmpWorldPos = new THREE.Vector3();
  */
 export function LodVramBudgetPump() {
   useFrame(() => {
-    flushLodVramParseBudget(4);
+    flushLodVramParseBudget(3, 2.0);
   });
   return null;
 }
@@ -56,10 +63,10 @@ export function StreamedLodAsset({
   floor = 1,
   forcedTier = null,
   tintHex,
-  nearDist = 10.5,
-  midDist = 20.0,
-  evictDist = 52.0,
-  castShadowAtLod2 = true,
+  nearDist = 18.0,
+  midDist = 34.0,
+  evictDist = 64.0,
+  castShadowAtLod2 = false,
   name
 }: StreamedLodAssetProps) {
   const anchorRef = useRef<THREE.Group>(null);
@@ -72,6 +79,24 @@ export function StreamedLodAsset({
 
   const [renderedObj, setRenderedObj] = useState<THREE.Group | null>(null);
   const renderedObjRef = useRef<THREE.Group | null>(null);
+  const isNpcAsset = assetId.startsWith('shared/npc_');
+  const isInCar = useGameStore((s) => (isNpcAsset ? s.carBoardingState !== 'outside' : false));
+  const isMirrorActive = useGameStore((s) =>
+    isNpcAsset ? s.isMirrorMode || s.isSportMirrorMode : false
+  );
+
+  useEffect(() => {
+    if (!isNpcAsset) return;
+    const anchor = anchorRef.current;
+    if (!anchor) return;
+    if (isInCar) {
+      anchor.visible = false;
+      return;
+    }
+    anchor.updateWorldMatrix(true, false);
+    anchor.getWorldPosition(_tmpWorldPos);
+    anchor.visible = !isNpcSuppressedAt(_tmpWorldPos.x, _tmpWorldPos.z);
+  }, [isNpcAsset, isInCar, isMirrorActive]);
 
   // Sync forcedTier changes immediately
   useEffect(() => {
@@ -88,6 +113,14 @@ export function StreamedLodAsset({
     if (!anchor) return;
     anchor.updateWorldMatrix(true, false);
     anchor.getWorldPosition(_tmpWorldPos);
+
+    if (isNpcAsset) {
+      const suppressed = isNpcSuppressedAt(_tmpWorldPos.x, _tmpWorldPos.z);
+      if (anchor.visible === suppressed) {
+        anchor.visible = !suppressed;
+      }
+      if (suppressed) return;
+    }
     const ev = evaluatePropLodTier(
       _tmpWorldPos.x,
       _tmpWorldPos.z,
@@ -104,17 +137,25 @@ export function StreamedLodAsset({
     }
   }, [forcedTier, floor, nearDist, midDist, evictDist]);
 
-  // Throttled zero-GC distance & direction evaluation (~8 Hz)
+  // Throttled zero-GC distance & direction evaluation (~25 Hz)
   useFrame((_, rawDelta) => {
     if (forcedTier !== null) return;
     accumRef.current += Math.min(rawDelta, 0.1);
-    if (accumRef.current < 0.125) return;
+    if (accumRef.current < 0.04) return;
     accumRef.current = 0;
 
     const anchor = anchorRef.current;
     if (!anchor) return;
     anchor.updateWorldMatrix(true, false);
     anchor.getWorldPosition(_tmpWorldPos);
+
+    if (isNpcAsset) {
+      const suppressed = isNpcSuppressedAt(_tmpWorldPos.x, _tmpWorldPos.z);
+      if (anchor.visible === suppressed) {
+        anchor.visible = !suppressed;
+      }
+      if (suppressed) return;
+    }
 
     const ev = evaluatePropLodTier(
       _tmpWorldPos.x,
@@ -150,7 +191,8 @@ export function StreamedLodAsset({
     const applyProto = (proto: THREE.Group) => {
       if (cancelled) return;
       const prev = renderedObjRef.current;
-      const next = createSharedLodInstance(proto, tier, castShadowAtLod2, tintHex);
+      const next = createSharedLodInstance(proto, tier, false, tintHex);
+      calibrateHeroGlbAsset(next);
       renderedObjRef.current = next;
       setRenderedObj(next);
       if (prev) {
@@ -181,6 +223,7 @@ export function StreamedLodAsset({
 
   const scaleArr: [number, number, number] =
     typeof scale === 'number' ? [scale, scale, scale] : scale;
+  const blockoutGeo = activeTier !== null && !renderedObj ? getSharedAssetBlockoutGeometry(assetId) : null;
 
   return (
     <group
@@ -189,8 +232,13 @@ export function StreamedLodAsset({
       position={position}
       rotation={rotation}
       scale={scaleArr}
+      visible={!(isNpcAsset && isInCar)}
     >
-      {renderedObj ? <primitive object={renderedObj} /> : null}
+      {renderedObj ? (
+        <primitive object={renderedObj} />
+      ) : blockoutGeo ? (
+        <mesh geometry={blockoutGeo} material={getSharedBlockoutProxyMaterial()} />
+      ) : null}
     </group>
   );
 }

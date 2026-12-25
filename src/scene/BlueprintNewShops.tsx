@@ -1,11 +1,8 @@
 import { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { LayeredZoneGroup, useObjectStreamingPosterTexture } from './MallLodEngine';
-import { StaticBakedModelGroup } from './staticModelLocalCache';
 import {
   createCanvasSignTexture,
-  getDarkContrastPatternWallTexture,
-  getLightSoftPatternWallTexture,
   getSubtlePlanterPatternTexture,
   PHOTO_ASSETS
 } from './mallTextures';
@@ -14,9 +11,10 @@ import { BbqRestaurantInterior } from './BbqRestaurantInterior';
 import { MallRestroomInterior } from './MallRestroomInterior';
 import { WatchEyewearBoutiqueInterior } from './WatchEyewearBoutiqueInterior';
 import { BakeryGelatoShopInterior } from './BakeryGelatoShopInterior';
+import { GameCenterInterior } from './GameCenterInterior';
 import { SHOP_SHIFT } from './mallLayout';
 import { ShopSignboardBackPanel } from './ShopSignboardBackPanel';
-import { getSharedRoundedBoxGeo } from './roundedCushionGeo';
+import { getSharedArchitecturalPanelSurfaceMap } from './staticModelLocalCache';
 
 /**
  * Reusable solid architectural shop wall with non-metallic architectural stone/plaster baseboard ("chân tường")
@@ -214,13 +212,17 @@ function FramedPhotoWallPoster({
         <boxGeometry args={[width + 0.12, height + 0.12, 0.06]} />
         <meshStandardMaterial color={frameColor} roughness={0.24} metalness={0.82} />
       </mesh>
-      <mesh position={[0, 0, 0.036]} receiveShadow>
+      <mesh position={[0, 0, 0.036]}>
         <planeGeometry args={[width, height]} />
         <meshStandardMaterial
           map={tex}
+          roughnessMap={getSharedArchitecturalPanelSurfaceMap()}
+          bumpMap={getSharedArchitecturalPanelSurfaceMap()}
+          bumpScale={0.0045}
           color="#fffaf2"
-          roughness={0.50}
+          roughness={0.44}
           metalness={0.04}
+          envMapIntensity={0.75}
         />
       </mesh>
       {/* Overhead warm gallery lamp bar casting ceiling light across the poster */}
@@ -256,14 +258,19 @@ function FullBleedWallPoster({
 }) {
   const meshRef = useRef<THREE.Mesh>(null);
   const tex = useObjectStreamingPosterTexture(meshRef, imageUrl, 1, '#c8beb2');
+  const panelSurf = getSharedArchitecturalPanelSurfaceMap();
   return (
-    <mesh ref={meshRef} position={position} rotation={[0, rotY, 0]} receiveShadow>
+    <mesh ref={meshRef} position={position} rotation={[0, rotY, 0]}>
       <planeGeometry args={[width, height]} />
       <meshStandardMaterial
         map={tex}
+        roughnessMap={panelSurf}
+        bumpMap={panelSurf}
+        bumpScale={0.0048}
         color="#fffdf9"
-        roughness={0.46}
-        metalness={0.02}
+        roughness={0.42}
+        metalness={0.03}
+        envMapIntensity={0.75}
       />
     </mesh>
   );
@@ -272,7 +279,7 @@ function FullBleedWallPoster({
 /**
  * Reusable greenery planter box bordering open shop corridors.
  */
-function OpenFrontagePlanter({
+export function OpenFrontagePlanter({
   position,
   length = 2.4,
   rotY = 0
@@ -406,284 +413,7 @@ function KemBanhMyShop() {
   );
 }
 
-/**
- * 3. Ô 5 — LẨU THÁI (Thai Hotpot — Outer North Ring with Shop Ceiling)
- *    X ∈ [+13.0, +28.0], Z ∈ [-48.5, -33.5]
- *    Dark high-contrast patterned walls + Framed glass frontage with 2 main entrances (South & West)!
- */
-function LauThaiShop() {
-  const darkWallTex = useMemo(() => getDarkContrastPatternWallTexture('bbq', 4, 2), []);
-  const booths: Array<[number, number]> = [
-    [17.1, -41.6],
-    [24.1, -41.6],
-    [17.1, -36.8],
-    [24.1, -36.8]
-  ];
-
-  return (
-    <LayeredZoneGroup
-      name="shop-o5-lau-thai"
-      centerX={20.5}
-      centerZ={-41.0 + SHOP_SHIFT.northRowDz}
-      nearDist={30}
-      midDist={62}
-      shell={
-        <group>
-          <mesh position={[20.5, 0.014, -41.0]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
-            <planeGeometry args={[15.0, 15.0]} />
-            <meshStandardMaterial color="#3c2d25" roughness={0.5} />
-          </mesh>
-          {/* Continuous 15m walls removed — exact-fit backing kept ONLY behind the North sauce/kitchen bar (8.0m × 2.8m) with rear photo poster */}
-          <SolidShopWall position={[20.5, 0, -47.92]} length={8.0} height={2.85} thickness={0.16} map={darkWallTex} baseboardColor="#8f98a6" />
-          <FullBleedWallPoster position={[20.5, 1.44, -47.82]} width={7.88} height={2.72} imageUrl={PHOTO_ASSETS.bbqHotpot} />
-          <FullBleedWallPoster position={[20.5, 1.44, -48.02]} rotY={Math.PI} width={7.88} height={2.72} imageUrl={PHOTO_ASSETS.bbqHotpot} />
-          {/* Open concourse portals with greenery planters */}
-          <OpenFrontagePlanter position={[15.4, 0, -33.58]} length={2.5} />
-          <OpenFrontagePlanter position={[25.6, 0, -33.58]} length={2.5} />
-          <OpenFrontagePlanter position={[13.15, 0, -45.5]} length={2.5} rotY={Math.PI / 2} />
-
-          <ShopFasciaBoard
-            position={[20.5, 4.18, -33.42]}
-            width={9.2}
-            height={0.78}
-            title="LẨU THÁI TOMYUM"
-            subtitle="CHUA CAY CHUẨN VỊ BANGKOK · Ô 5"
-            bg="#b91c1c"
-            fg="#fef9c3"
-            accent="#facc15"
-            backPhotoUrl={PHOTO_ASSETS.bbqHotpot}
-            backTint="#2b0c0c"
-          />
-        </group>
-      }
-      midDetail={
-        <StaticBakedModelGroup cacheKey="shop-o5-lau-thai-static-booths-v2">
-          <mesh position={[20.5, 0.54, -46.7]} castShadow>
-            <boxGeometry args={[7.8, 1.08, 1.4]} />
-            <meshStandardMaterial color="#7f1d1d" roughness={0.42} />
-          </mesh>
-          {booths.map(([bx, bz], i) => (
-            <group key={`hp-${i}`} position={[bx, 0, bz]}>
-              <mesh
-                geometry={getSharedRoundedBoxGeo(2.0, 0.08, 1.12, 0.032, 0.012)}
-                position={[0, 0.74, 0]}
-                castShadow
-                receiveShadow
-              >
-                <meshStandardMaterial color="#7c4714" roughness={0.4} />
-              </mesh>
-              <mesh position={[0, 0.37, 0]}>
-                <boxGeometry args={[1.25, 0.74, 0.6]} />
-                <meshStandardMaterial color="#8d97a4" roughness={0.3} metalness={0.74} />
-              </mesh>
-              {([-0.90, 0.90] as const).map((sz, si) => (
-                <group key={si} position={[0, 0, sz]}>
-                  {/* Floor-grounded dark walnut booth plinth & brushed-steel toe kick (zero floating!) */}
-                  <mesh position={[0, 0.185, 0]} castShadow receiveShadow>
-                    <boxGeometry args={[1.92, 0.37, 0.48]} />
-                    <meshStandardMaterial color="#3b2316" roughness={0.54} />
-                  </mesh>
-                  <mesh position={[0, 0.035, sz > 0 ? -0.245 : 0.245]}>
-                    <boxGeometry args={[1.90, 0.07, 0.02]} />
-                    <meshStandardMaterial color="#cbd5e1" metalness={0.82} roughness={0.24} />
-                  </mesh>
-                  {/* Plush rounded cognac-terracotta leather seat cushion */}
-                  <mesh
-                    geometry={getSharedRoundedBoxGeo(1.96, 0.11, 0.52, 0.038, 0.016)}
-                    position={[0, 0.415, 0]}
-                    castShadow
-                    receiveShadow
-                  >
-                    <meshStandardMaterial color="#b4431a" roughness={0.40} metalness={0.04} />
-                  </mesh>
-                  {/* Plush rounded leather booth backrest */}
-                  <mesh
-                    geometry={getSharedRoundedBoxGeo(1.96, 0.52, 0.13, 0.048, 0.018)}
-                    position={[0, 0.70, sz > 0 ? 0.20 : -0.20]}
-                    castShadow
-                  >
-                    <meshStandardMaterial color="#9e3814" roughness={0.42} metalness={0.04} />
-                  </mesh>
-                </group>
-              ))}
-              <mesh position={[0, 2.55, 0]}>
-                <cylinderGeometry args={[0.22, 0.42, 0.38, 14]} />
-                <meshStandardMaterial color="#d97706" emissive="#f59e0b" emissiveIntensity={0.45} roughness={0.7} />
-              </mesh>
-            </group>
-          ))}
-        </StaticBakedModelGroup>
-      }
-      nearDetail={
-        <group>
-          {booths.map(([bx, bz], i) => (
-            <group key={`hp-pot-${i}`} position={[bx, 0.84, bz]}>
-              <mesh>
-                <cylinderGeometry args={[0.24, 0.21, 0.14, 16]} />
-                <meshStandardMaterial color="#cbd5e1" metalness={0.85} roughness={0.22} />
-              </mesh>
-              <mesh position={[0, 0.065, 0]}>
-                <cylinderGeometry args={[0.21, 0.21, 0.02, 16]} />
-                <meshStandardMaterial color="#ea580c" emissive="#dc2626" emissiveIntensity={0.65} />
-              </mesh>
-            </group>
-          ))}
-        </group>
-      }
-    />
-  );
-}
-
-/**
- * 4. Ô 6 — PIZZA & MỲ Ý (Italian Wood-Fired Trattoria — Outer North Ring with Shop Ceiling)
- *    X ∈ [+31.5, +46.5], Z ∈ [-48.5, -33.5]
- *    Light warm cream subtle-patterned walls + 2 framed glass main entrances (South & West)!
- */
-function PizzaMyYShop() {
-  const lightCreamTex = useMemo(() => getLightSoftPatternWallTexture('cream', 4, 2), []);
-  const tables: Array<[number, number]> = [
-    [35.6, -40.8],
-    [42.6, -40.8],
-    [35.6, -36.4],
-    [42.6, -36.4]
-  ];
-
-  return (
-    <LayeredZoneGroup
-      name="shop-o6-pizza-my-y"
-      centerX={39.0 + SHOP_SHIFT.eastColDx}
-      centerZ={-41.0 + SHOP_SHIFT.northRowDz}
-      nearDist={30}
-      midDist={62}
-      shell={
-        <group>
-          <mesh position={[39.0, 0.014, -41.0]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
-            <planeGeometry args={[15.0, 15.0]} />
-            <meshStandardMaterial color="#efe6d8" roughness={0.48} />
-          </mesh>
-          {/* Continuous 15m walls removed — exact-fit backing kept ONLY behind North wood-fired oven counter (8.6m × 2.9m) with real photo posters */}
-          <SolidShopWall position={[39.0, 0, -47.92]} length={8.6} height={2.95} thickness={0.16} map={lightCreamTex} baseboardColor="#c9bba8" />
-          <FullBleedWallPoster position={[39.0, 1.48, -47.82]} width={8.48} height={2.82} imageUrl={PHOTO_ASSETS.pizzaPasta} />
-          <FullBleedWallPoster position={[39.0, 1.48, -48.02]} rotY={Math.PI} width={8.48} height={2.82} imageUrl={PHOTO_ASSETS.pizzaPasta} />
-          {/* Open concourse portals with greenery planters */}
-          <OpenFrontagePlanter position={[33.9, 0, -33.58]} length={2.5} />
-          <OpenFrontagePlanter position={[44.1, 0, -33.58]} length={2.5} />
-          <OpenFrontagePlanter position={[31.65, 0, -45.5]} length={2.5} rotY={Math.PI / 2} />
-
-          <ShopFasciaBoard
-            position={[39.0, 4.18, -33.42]}
-            width={9.2}
-            height={0.78}
-            title="PIZZA & MỲ Ý"
-            subtitle="ITALIAN WOOD-FIRED OVEN · PASTA BAR · Ô 6"
-            bg="#14532d"
-            fg="#ffffff"
-            accent="#ef4444"
-            backPhotoUrl={PHOTO_ASSETS.pizzaPasta}
-            backTint="#0c2617"
-          />
-        </group>
-      }
-      midDetail={
-        <StaticBakedModelGroup cacheKey="shop-o6-pizza-static-tables-v2">
-          <mesh position={[39.0, 0.56, -46.3]} castShadow>
-            <boxGeometry args={[8.4, 1.12, 1.8]} />
-            <meshStandardMaterial color="#f5ebe0" roughness={0.45} />
-          </mesh>
-          <mesh position={[39.0, 1.55, -46.8]} castShadow>
-            <sphereGeometry args={[1.38, 18, 14, 0, Math.PI * 2, 0, Math.PI * 0.55]} />
-            <meshStandardMaterial color="#b45309" roughness={0.78} />
-          </mesh>
-          <mesh position={[39.0, 1.38, -45.55]}>
-            <boxGeometry args={[0.92, 0.54, 0.22]} />
-            <meshStandardMaterial color="#fb923c" emissive="#f97316" emissiveIntensity={1.8} />
-          </mesh>
-
-          {tables.map(([tx, tz], i) => (
-            <group key={`pz-t-${i}`} position={[tx, 0, tz]}>
-              <mesh
-                geometry={getSharedRoundedBoxGeo(1.8, 0.08, 1.05, 0.032, 0.012)}
-                position={[0, 0.74, 0]}
-                castShadow
-                receiveShadow
-              >
-                <meshStandardMaterial color="#c28b52" roughness={0.44} />
-              </mesh>
-              <mesh position={[0, 0.37, 0]}>
-                <cylinderGeometry args={[0.12, 0.28, 0.74, 12]} />
-                <meshStandardMaterial color="#8f99a6" roughness={0.28} metalness={0.78} />
-              </mesh>
-              <mesh position={[0, 0.02, 0]}>
-                <cylinderGeometry args={[0.34, 0.36, 0.04, 16]} />
-                <meshStandardMaterial color="#7d8794" roughness={0.3} metalness={0.8} />
-              </mesh>
-              {([-0.88, 0.88] as const).map((cz, ci) =>
-                ([-0.44, 0.44] as const).map((cx, cxi) => (
-                  <group
-                    key={`${ci}-${cxi}`}
-                    position={[cx, 0, cz]}
-                    rotation={[0, cz > 0 ? Math.PI : 0, 0]}
-                  >
-                    {/* 4 floor-grounded tapered warm-walnut legs */}
-                    {([-0.18, 0.18] as const).map((lx) =>
-                      ([-0.17, 0.17] as const).map((lz) => (
-                        <mesh key={`${lx}-${lz}`} position={[lx, 0.205, lz]} castShadow>
-                          <cylinderGeometry args={[0.018, 0.013, 0.41, 8]} />
-                          <meshStandardMaterial color="#4a2e1b" roughness={0.48} />
-                        </mesh>
-                      ))
-                    )}
-                    {/* Rounded olive-green leather padded seat cushion */}
-                    <mesh
-                      geometry={getSharedRoundedBoxGeo(0.46, 0.076, 0.44, 0.032, 0.014)}
-                      position={[0, 0.43, 0]}
-                      castShadow
-                      receiveShadow
-                    >
-                      <meshStandardMaterial color="#1f6f3d" roughness={0.42} metalness={0.04} />
-                    </mesh>
-                    {/* Twin walnut backrest uprights connecting seat to backrest */}
-                    {([-0.17, 0.17] as const).map((sx, sxi) => (
-                      <mesh key={sxi} position={[sx, 0.58, -0.185]} rotation={[-0.07, 0, 0]} castShadow>
-                        <cylinderGeometry args={[0.016, 0.016, 0.34, 8]} />
-                        <meshStandardMaterial color="#4a2e1b" roughness={0.48} />
-                      </mesh>
-                    ))}
-                    {/* Rounded padded olive-leather backrest */}
-                    <mesh
-                      geometry={getSharedRoundedBoxGeo(0.46, 0.28, 0.076, 0.038, 0.014)}
-                      position={[0, 0.71, -0.20]}
-                      rotation={[-0.07, 0, 0]}
-                      castShadow
-                    >
-                      <meshStandardMaterial color="#1b6336" roughness={0.44} metalness={0.04} />
-                    </mesh>
-                  </group>
-                ))
-              )}
-            </group>
-          ))}
-        </StaticBakedModelGroup>
-      }
-      nearDetail={
-        <group>
-          {tables.map(([tx, tz], i) => (
-            <group key={`pz-pie-${i}`} position={[tx, 0.80, tz]}>
-              <mesh>
-                <cylinderGeometry args={[0.25, 0.25, 0.025, 16]} />
-                <meshStandardMaterial color="#f59e0b" roughness={0.5} />
-              </mesh>
-              <mesh position={[0, 0.016, 0]}>
-                <cylinderGeometry args={[0.21, 0.21, 0.01, 16]} />
-                <meshStandardMaterial color="#dc2626" roughness={0.45} />
-              </mesh>
-            </group>
-          ))}
-        </group>
-      }
-    />
-  );
-}
+/* Legacy Ô 5 Lẩu Thái & Ô 6 Pizza & Mỳ Ý merged into 40m × 15m GameCenterInterior (Ô 5 + corridor + Ô 6) */
 
 /* Legacy DongHoKinhMatShop replaced by bright modern WatchEyewearBoutiqueInterior */
 /* Legacy HairSalonShop replaced by full JR Beauty Salon in AeonMallWorld (BeautySalonInterior) */
@@ -738,12 +468,7 @@ export function BlueprintNewShops() {
         <MallRestroomInterior />
       </group>
       <KemBanhMyShop />
-      <group position={[0, 0, SHOP_SHIFT.northRowDz]}>
-        <LauThaiShop />
-      </group>
-      <group position={[SHOP_SHIFT.eastColDx, 0, SHOP_SHIFT.northRowDz]}>
-        <PizzaMyYShop />
-      </group>
+      <GameCenterInterior />
       <WatchEyewearBoutiqueInterior />
     </group>
   );

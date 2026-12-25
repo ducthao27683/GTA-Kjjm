@@ -7,6 +7,15 @@
  */
 
 export const FLOOR2_DECK_Y = 5.87;
+export const FLOOR4_DECK_Y = 18.2;
+
+export type BuildingFloor = 1 | 2 | 4;
+
+export function getFloorElevationY(floor: BuildingFloor): number {
+  if (floor === 4) return FLOOR4_DECK_Y;
+  if (floor === 2) return FLOOR2_DECK_Y;
+  return 0;
+}
 
 export interface WalkRect {
   minX: number;
@@ -28,10 +37,10 @@ export const FLOOR2_WALKABLE_RECTS: readonly WalkRect[] = [
   { minX: -62.5, maxX: -53.0, minZ: -28.2, maxZ: 28.2 },
   // D. East Perimeter Slab (10m East walkway X ∈ [+53, +63])
   { minX: 53.0, maxX: 62.5, minZ: -28.2, maxZ: 28.2 },
-  // E. West Car-Showcase Slab (X ∈ [-53, -28], Z ∈ [-13, +13])
-  { minX: -53.2, maxX: -28.0, minZ: -13.0, maxZ: 13.0 },
+  // E. West Car-Showcase Slab (X ∈ [-53, -27.4], Z ∈ [-13, +13]) — generous overlap with West Elevator Apron
+  { minX: -53.2, maxX: -27.4, minZ: -13.0, maxZ: 13.0 },
   // F. West Elevator Protrusion Slab (wrapping shaft at X ∈ [-20.85, -16.15], Z ∈ [-2.55, 2.55])
-  { minX: -28.2, maxX: -20.85, minZ: -4.25, maxZ: 4.25 },
+  { minX: -28.8, maxX: -20.85, minZ: -4.25, maxZ: 4.25 },
   { minX: -21.0, maxX: -16.0, minZ: -4.25, maxZ: -2.55 },
   { minX: -21.0, maxX: -16.0, minZ: 2.55, maxZ: 4.25 },
   { minX: -16.25, maxX: -14.05, minZ: -4.25, maxZ: 4.25 },
@@ -64,11 +73,12 @@ export function isPointOnFloor2Walkable(x: number, z: number, allowCabinA: boole
     }
   }
   if (allowCabinA) {
+    // Wide seamless bridge across BOTH West (-X) and East (+X) doorways of Cabin A on Floor 2!
     if (
-      x >= ELEVATOR_CABIN_A_RECT.minX - 0.55 &&
-      x <= ELEVATOR_CABIN_A_RECT.maxX + 0.55 &&
-      z >= ELEVATOR_CABIN_A_RECT.minZ &&
-      z <= ELEVATOR_CABIN_A_RECT.maxZ
+      x >= ELEVATOR_CABIN_A_RECT.minX - 1.05 &&
+      x <= ELEVATOR_CABIN_A_RECT.maxX + 1.05 &&
+      z >= ELEVATOR_CABIN_A_RECT.minZ - 0.08 &&
+      z <= ELEVATOR_CABIN_A_RECT.maxZ + 0.08
     ) {
       return true;
     }
@@ -99,6 +109,82 @@ export function resolveFloor2Position(
   return [curX, curZ];
 }
 
+/**
+ * Floor 4 Luxury Residence Level walkable slab (Y = 18.20m):
+ * - Elevator shaft (X ∈ [-21.06, -15.92]) is completely enclosed by architectural walls on Floor 4,
+ *   opening ONLY via Cabin A's single East steel+glass doorway (Z ∈ [-1.98, -0.54]) straight out into
+ *   the Grand East-West Luxury Penthouse Corridor (X ∈ [-15.92, +18.5], Z ∈ [-3.08, +3.08]).
+ */
+export const FLOOR4_WALKABLE_RECTS: readonly WalkRect[] = [
+  // Continuous Elevator Lobby & Luxury Penthouse Corridor leading straight East from the elevator door
+  { minX: -15.92, maxX: 18.5, minZ: -3.08, maxZ: 3.08 }
+];
+
+export const FLOOR4_CENTER_PLANTER_XS = [-10.9, -6.4, -1.9, 2.6, 7.1, 11.6, 16.1] as const;
+
+export function isPointOnFloor4Walkable(x: number, z: number, allowCabinA: boolean): boolean {
+  // Prevent clipping through the center row of black-pedestal planters along Z = 0
+  if (Math.abs(z) < 0.56) {
+    for (let p = 0; p < FLOOR4_CENTER_PLANTER_XS.length; p++) {
+      const dx = x - FLOOR4_CENTER_PLANTER_XS[p];
+      if (dx * dx + z * z < 0.46 * 0.46) {
+        return false;
+      }
+    }
+  }
+  // Prevent clipping through the 4 corner accent planters at (-15.34, ±2.64) and (17.72, ±2.64)
+  if (Math.abs(z) > 2.15) {
+    for (const cx of [-15.34, 17.72] as const) {
+      for (const cz of [-2.64, 2.64] as const) {
+        if ((x - cx) * (x - cx) + (z - cz) * (z - cz) < 0.38 * 0.38) {
+          return false;
+        }
+      }
+    }
+  }
+  for (let i = 0; i < FLOOR4_WALKABLE_RECTS.length; i++) {
+    const r = FLOOR4_WALKABLE_RECTS[i];
+    if (x >= r.minX + 0.26 && x <= r.maxX - 0.28 && z >= r.minZ + 0.28 && z <= r.maxZ - 0.28) {
+      return true;
+    }
+  }
+  if (allowCabinA) {
+    // Pass smoothly through the single East steel+glass elevator doorway (X ∈ [-16.35, -15.60], Z ∈ [-1.98, -0.54])
+    if (x >= -16.40 && x <= -15.60 && z >= -1.74 && z <= -0.78) {
+      return true;
+    }
+    // Inside Cabin A on Floor 4: strictly blocked on the West back wall (no West exit on Floor 4!)
+    if (
+      x >= ELEVATOR_CABIN_A_RECT.minX + 0.24 &&
+      x <= ELEVATOR_CABIN_A_RECT.maxX + 0.15 &&
+      z >= ELEVATOR_CABIN_A_RECT.minZ + 0.16 &&
+      z <= ELEVATOR_CABIN_A_RECT.maxZ - 0.16
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
+export function resolveFloor4Position(
+  curX: number,
+  curZ: number,
+  nextX: number,
+  nextZ: number,
+  allowCabinA: boolean
+): [number, number] {
+  if (isPointOnFloor4Walkable(nextX, nextZ, allowCabinA)) {
+    return [nextX, nextZ];
+  }
+  if (isPointOnFloor4Walkable(nextX, curZ, allowCabinA)) {
+    return [nextX, curZ];
+  }
+  if (isPointOnFloor4Walkable(curX, nextZ, allowCabinA)) {
+    return [curX, nextZ];
+  }
+  return [curX, curZ];
+}
+
 /* ============================================================================
    INTERACTIVE ELEVATOR RUNTIME STATE (CABIN A = PLAYER INTERACTIVE NORTH BAY)
    ============================================================================ */
@@ -111,9 +197,9 @@ export type ElevatorPhase =
   | 'moving';
 
 export interface LiveElevatorState {
-  currentFloor: 1 | 2;
-  targetFloor: 1 | 2;
-  /** Cabin floor elevation in world meters (0.0 on Floor 1, 5.17 on Floor 2) */
+  currentFloor: BuildingFloor;
+  targetFloor: BuildingFloor;
+  /** Cabin floor elevation in world meters (0.0 on Floor 1, 5.87 on Floor 2, 18.20 on Floor 4) */
   cabinY: number;
   /** 0 = fully closed, 1 = fully open */
   doorOpen: number;
@@ -122,8 +208,8 @@ export interface LiveElevatorState {
   dwellTimer: number;
   /** True when player is standing inside Cabin A */
   playerInside: boolean;
-  /** Non-null (1 or 2) when player stands right outside Elevator A call panel */
-  playerNearCallFloor: 1 | 2 | null;
+  /** Non-null (1, 2, or 4) when player stands right outside Elevator A call panel */
+  playerNearCallFloor: BuildingFloor | null;
   /** Incremented on state transitions for lightweight HUD sync */
   version: number;
 }
@@ -140,19 +226,19 @@ export const liveElevatorState: LiveElevatorState = {
   version: 0
 };
 
-export function callElevatorToFloor(floor: 1 | 2): void {
+export function callElevatorToFloor(floor: BuildingFloor): void {
   const st = liveElevatorState;
   st.targetFloor = floor;
-  const targetY = floor === 2 ? FLOOR2_DECK_Y : 0;
+  const targetY = getFloorElevationY(floor);
   const alreadyAtFloor = Math.abs(st.cabinY - targetY) < 0.08;
   if (alreadyAtFloor) {
     st.currentFloor = floor;
     st.cabinY = targetY;
     if (st.phase === 'doors_open') {
-      st.dwellTimer = 6.5;
+      st.dwellTimer = 12.0;
     } else if (st.phase !== 'doors_opening') {
       st.phase = 'doors_opening';
-      st.dwellTimer = 6.5;
+      st.dwellTimer = 12.0;
     }
   } else {
     if (st.doorOpen > 0.05) {
@@ -164,14 +250,14 @@ export function callElevatorToFloor(floor: 1 | 2): void {
   st.version += 1;
 }
 
-export function commandElevatorGoTo(floor: 1 | 2): void {
+export function commandElevatorGoTo(floor: BuildingFloor): void {
   const st = liveElevatorState;
-  const targetY = floor === 2 ? FLOOR2_DECK_Y : 0;
+  const targetY = getFloorElevationY(floor);
   if (Math.abs(st.cabinY - targetY) < 0.08) {
     // Already at that floor -> open doors so player can walk out
     st.targetFloor = floor;
     st.phase = 'doors_opening';
-    st.dwellTimer = 6.5;
+    st.dwellTimer = 12.0;
   } else {
     st.targetFloor = floor;
     st.phase = st.doorOpen > 0.04 ? 'doors_closing' : 'moving';
@@ -183,13 +269,18 @@ export function openElevatorDoorsNow(): void {
   const st = liveElevatorState;
   if (st.phase === 'moving') return;
   st.phase = 'doors_opening';
-  st.dwellTimer = 6.5;
+  st.dwellTimer = 12.0;
   st.version += 1;
 }
 
 /* ============================================================================
    INTERACTIVE ESCALATOR CONSTANTS & LIVE STATE
    ============================================================================ */
+
+export const ESCALATOR_STEP_COUNT = 22;
+export const ESCALATOR_SPEED = 0.14; // Normalized slope units per second (exact sync between 3D steps & riders)
+export const ESCALATOR_RISE_Y = FLOOR2_DECK_Y - 0.28;
+export const ESCALATOR_TREAD_TOP_BASE_Y = 0.16; // Exact top surface Y of bright flat horizontal tread at p = 0
 
 export const ESCALATOR_SPEC = {
   centerX: 24.5,
@@ -198,17 +289,69 @@ export const ESCALATOR_SPEC = {
   upTrackZ: -1.14,
   downTrackZ: 1.14,
   trackHalfW: 0.92,
-  floor2Y: FLOOR2_DECK_Y
+  floor2Y: FLOOR2_DECK_Y,
+  stepCount: ESCALATOR_STEP_COUNT,
+  speed: ESCALATOR_SPEED,
+  riseY: ESCALATOR_RISE_Y,
+  treadTopBaseY: ESCALATOR_TREAD_TOP_BASE_Y
 } as const;
 
 export const liveEscalatorState = {
-  /** Active auto-ride direction when player steps onto moving escalator */
+  /** Active ride direction when player rides moving escalator up/down */
   riding: null as null | 'up' | 'down',
-  /** Normalized progress along slope (0 = Floor 1 bottom, 1 = Floor 2 top) */
+  /** Normalized progress along slope (0 = Floor 1 bottom, 1 = Floor 2 top), locked to exact bright tread center */
   progress: 0,
+  /** Live fractional step-belt phase in [0, 1) synced every frame by DualMovingEscalators */
+  beltPhase: 0,
   /** Brief cooldown after dismounting so player doesn't immediately re-trigger */
-  cooldownUntilMs: 0
+  cooldownUntilMs: 0,
+  /** Non-null when player stands near Floor 1 bottom ('up') or Floor 2 top ('down') */
+  nearbyDirection: null as null | 'up' | 'down'
 };
+
+/**
+ * Snaps an entry progress `rawU` onto the exact center of the nearest bright horizontal tread
+ * for the given live `beltPhase`, ensuring riders NEVER stand on dark vertical risers.
+ */
+export function snapEscalatorProgressToBrightTread(dir: 'up' | 'down', rawU: number): number {
+  const N = ESCALATOR_STEP_COUNT;
+  const ph = ((liveEscalatorState.beltPhase % 1) + 1) % 1;
+  if (dir === 'up') {
+    // UP step i is at p = (i / N + ph) % 1
+    const k = Math.round((rawU - ph) * N);
+    let p = (k / N + ph) % 1;
+    if (p < 0) p += 1;
+    if (p > 0.5) p = ((k + 1) / N + ph) % 1;
+    return Math.max(0.0, Math.min(0.98, p));
+  }
+  // DOWN step i is at p = (i / N - ph + 1) % 1
+  const k = Math.round((rawU + ph) * N);
+  let p = (k / N - ph) % 1;
+  if (p < 0) p += 1;
+  if (p < 0.5) p = ((k - 1) / N - ph + 1) % 1;
+  return Math.max(0.02, Math.min(1.0, p));
+}
+
+const escalatorListeners = new Set<() => void>();
+
+export function notifyEscalatorState(): void {
+  escalatorListeners.forEach((cb) => cb());
+}
+
+export function subscribeEscalatorState(cb: () => void): () => void {
+  escalatorListeners.add(cb);
+  return () => {
+    escalatorListeners.delete(cb);
+  };
+}
+
+export function startEscalatorRide(dir: 'up' | 'down'): void {
+  if (liveEscalatorState.riding !== null) return;
+  liveEscalatorState.riding = dir;
+  liveEscalatorState.progress = snapEscalatorProgressToBrightTread(dir, dir === 'up' ? 0.03 : 0.97);
+  liveEscalatorState.nearbyDirection = null;
+  notifyEscalatorState();
+}
 
 /* ============================================================================
    CENTRAL FOUNTAIN BENCHES & DIVERSE MULTI-OCCUPANT SEATS

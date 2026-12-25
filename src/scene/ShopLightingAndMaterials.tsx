@@ -1,5 +1,9 @@
 import { useEffect, useMemo } from 'react';
 import * as THREE from 'three';
+import {
+  createFeatheredVolumetricConeMaterial,
+  getSharedFeatheredGaussianGlowTexture
+} from './MallCinematicShopLighting';
 
 export interface PbrTexturePair {
   colorMap: THREE.CanvasTexture;
@@ -18,15 +22,18 @@ export function createRetailLightConeAlphaTexture(brightAtTop = true): THREE.Can
   if (ctx) {
     const grad = ctx.createLinearGradient(0, 0, 0, 128);
     if (brightAtTop) {
-      grad.addColorStop(0.0, 'rgba(255,255,255,0.52)');
-      grad.addColorStop(0.24, 'rgba(255,255,255,0.22)');
-      grad.addColorStop(0.58, 'rgba(255,255,255,0.06)');
+      // Feathered top & long airy bottom fade -> ultra-translucent natural light shaft with zero hard edges!
+      grad.addColorStop(0.0, 'rgba(255,255,255,0.0)');
+      grad.addColorStop(0.06, 'rgba(255,255,255,0.28)');
+      grad.addColorStop(0.28, 'rgba(255,255,255,0.12)');
+      grad.addColorStop(0.62, 'rgba(255,255,255,0.032)');
       grad.addColorStop(1.0, 'rgba(255,255,255,0.0)');
     } else {
       grad.addColorStop(0.0, 'rgba(255,255,255,0.0)');
-      grad.addColorStop(0.38, 'rgba(255,255,255,0.06)');
-      grad.addColorStop(0.76, 'rgba(255,255,255,0.24)');
-      grad.addColorStop(1.0, 'rgba(255,255,255,0.54)');
+      grad.addColorStop(0.38, 'rgba(255,255,255,0.032)');
+      grad.addColorStop(0.74, 'rgba(255,255,255,0.13)');
+      grad.addColorStop(0.94, 'rgba(255,255,255,0.28)');
+      grad.addColorStop(1.0, 'rgba(255,255,255,0.0)');
     }
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, 64, 128);
@@ -376,17 +383,17 @@ export function createRetailWoodMaps(opts: {
 export function RetailCeilingDownlightGrid({
   ceilingY,
   positions,
-  coneAlpha,
-  poolAlpha,
+  coneAlpha: _coneAlpha,
+  poolAlpha: _poolAlpha,
   bezelColor = '#1e2128',
   emissiveColor = '#fff7ea',
   coneColor = '#fff2db',
-  coneLength = 2.75,
-  coneTopRadius = 0.13,
-  coneBottomRadius = 0.78,
-  coneOpacity = 0.068,
-  floorPoolY = 0.011,
-  floorPoolOpacity = 0.075,
+  coneLength = 2.85,
+  coneTopRadius = 0.14,
+  coneBottomRadius = 1.05,
+  coneOpacity = 0.22,
+  floorPoolY = 0.014,
+  floorPoolOpacity = 0.18,
   showFloorPools = true
 }: {
   ceilingY: number;
@@ -404,11 +411,23 @@ export function RetailCeilingDownlightGrid({
   floorPoolOpacity?: number;
   showFloorPools?: boolean;
 }) {
+  const featheredConeMat = useMemo(
+    () => createFeatheredVolumetricConeMaterial(coneColor, Math.max(0.18, coneOpacity)),
+    [coneColor, coneOpacity]
+  );
+  const gaussianGlowTex = useMemo(() => getSharedFeatheredGaussianGlowTexture(), []);
+
+  useEffect(() => {
+    return () => {
+      featheredConeMat.dispose();
+    };
+  }, [featheredConeMat]);
+
   return (
     <group name="retailCeilingDownlightGrid">
       {positions.map(([lx, lz], idx) => (
         <group key={`dl-${idx}`}>
-          {/* Recessed architectural spotlight can + glowing diffuser + volumetric downward beam */}
+          {/* Recessed architectural spotlight can + glowing diffuser + feathered-rim volumetric dome */}
           <group position={[lx, ceilingY - 0.016, lz]}>
             <mesh>
               <cylinderGeometry args={[0.155, 0.172, 0.032, 16]} />
@@ -419,44 +438,47 @@ export function RetailCeilingDownlightGrid({
               <meshStandardMaterial
                 color="#ffffff"
                 emissive={emissiveColor}
-                emissiveIntensity={3.4}
+                emissiveIntensity={3.8}
                 toneMapped={false}
               />
             </mesh>
-            <mesh position={[0, -0.008, 0]} rotation={[Math.PI / 2, 0, 0]}>
-              <ringGeometry args={[0.135, 0.30, 18]} />
+            {/* Soft Gaussian corona glow right around the lamp face */}
+            <mesh position={[0, -0.022, 0]} rotation={[Math.PI / 2, 0, 0]} renderOrder={5}>
+              <planeGeometry args={[0.92, 0.92]} />
               <meshBasicMaterial
                 color={coneColor}
+                map={gaussianGlowTex}
                 transparent
-                opacity={0.055}
-                depthWrite={false}
-                blending={THREE.AdditiveBlending}
-              />
-            </mesh>
-            <mesh position={[0, -coneLength * 0.5, 0]}>
-              <cylinderGeometry args={[coneTopRadius, coneBottomRadius, coneLength, 14, 1, true]} />
-              <meshBasicMaterial
-                color={coneColor}
-                alphaMap={coneAlpha}
-                transparent
-                opacity={coneOpacity * 0.45}
+                opacity={0.42}
                 depthWrite={false}
                 side={THREE.DoubleSide}
                 blending={THREE.AdditiveBlending}
               />
             </mesh>
+            {/* Outer strongly-feathered funnel dome + concentrated inner hot-core cone */}
+            <mesh position={[0, -coneLength * 0.5, 0]} material={featheredConeMat} renderOrder={4}>
+              <cylinderGeometry args={[coneTopRadius, coneBottomRadius, coneLength, 20, 1, true]} />
+            </mesh>
+            <mesh position={[0, -coneLength * 0.35, 0]} material={featheredConeMat} renderOrder={5}>
+              <cylinderGeometry
+                args={[coneTopRadius * 0.55, coneBottomRadius * 0.45, coneLength * 0.70, 16, 1, true]}
+              />
+            </mesh>
           </group>
 
-          {/* Soft luminous radial spotlight pool projected gently on the tiled shop floor */}
+          {/* Soft Gaussian luminous spotlight pool projected gently on the tiled shop floor */}
           {showFloorPools && (
-            <mesh position={[lx, floorPoolY, lz]} rotation={[-Math.PI / 2, 0, 0]}>
-              <planeGeometry args={[2.1, 2.1]} />
+            <mesh position={[lx, floorPoolY, lz]} rotation={[-Math.PI / 2, 0, 0]} renderOrder={2}>
+              <planeGeometry args={[coneBottomRadius * 2.35, coneBottomRadius * 2.35]} />
               <meshBasicMaterial
                 color={coneColor}
-                alphaMap={poolAlpha}
+                map={gaussianGlowTex}
                 transparent
-                opacity={floorPoolOpacity * 0.62}
+                opacity={Math.min(0.24, Math.max(0.14, floorPoolOpacity))}
                 depthWrite={false}
+                polygonOffset
+                polygonOffsetFactor={-3}
+                polygonOffsetUnits={-3}
                 blending={THREE.AdditiveBlending}
               />
             </mesh>
@@ -490,6 +512,7 @@ export function SoftContactShadow({
     <mesh
       position={[position[0], position[1], position[2]]}
       rotation={[-Math.PI / 2, 0, rotationY]}
+      renderOrder={1}
     >
       <planeGeometry args={[width, depth]} />
       <meshBasicMaterial
@@ -498,6 +521,9 @@ export function SoftContactShadow({
         transparent
         opacity={opacity}
         depthWrite={false}
+        polygonOffset
+        polygonOffsetFactor={-2}
+        polygonOffsetUnits={-2}
       />
     </mesh>
   );

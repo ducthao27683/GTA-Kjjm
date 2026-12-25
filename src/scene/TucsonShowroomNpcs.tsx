@@ -11,7 +11,7 @@ import {
   getSharedSculptedShoeGeometries,
   getSharedSculptedTorsoGeometry
 } from './npcGeometryAndTextures';
-import { LIVE_NPC_COLLIDERS, resolveObstacleCollision } from './mallLayout';
+import { isNpcSuppressedAt, LIVE_NPC_COLLIDERS, resolveObstacleCollision } from './mallLayout';
 import {
   liveCombatBus,
   pickRandomGroundPose,
@@ -1214,6 +1214,16 @@ function TucsonPgGirlNpc({ env }: { env: THREE.Texture }) {
     if (!root) return;
 
     const store = useGameStore.getState();
+    if (isNpcSuppressedAt(sim.x, sim.z)) {
+      if (root.visible) root.visible = false;
+      LIVE_NPC_COLLIDERS.delete(id);
+      if (liveCombatBus.nearbyPgNpcId === id) {
+        liveCombatBus.nearbyPgNpcId = null;
+        store.setNearbyPgNpc(null);
+      }
+      return;
+    }
+    if (!root.visible) root.visible = true;
     const px = livePlayerTransform.x;
     const pz = livePlayerTransform.z;
     const dxP = px - sim.x;
@@ -1903,6 +1913,19 @@ function TucsonSuitSalesmanNpc({ env }: { env: THREE.Texture }) {
     if (!root) return;
 
     const store = useGameStore.getState();
+    if (isNpcSuppressedAt(sim.x, sim.z)) {
+      if (root.visible) root.visible = false;
+      LIVE_NPC_COLLIDERS.delete(id);
+      if (store.nearbyFightableNpcId === id) {
+        store.setNearbyFightableNpcId(null);
+      }
+      if (liveCombatBus.activeNpcId === id) {
+        liveCombatBus.activeNpcId = null;
+        store.setActiveAngryNpcId(null);
+      }
+      return;
+    }
+    if (!root.visible) root.visible = true;
     const px = livePlayerTransform.x;
     const pz = livePlayerTransform.z;
     const dxP = px - sim.x;
@@ -2698,10 +2721,13 @@ function DroppedCarKeyMesh({ env }: { env: THREE.Texture }) {
  * Complete Hyundai Showroom Host Cast + Interactive Dropped Smart Key Fob.
  */
 export function TucsonShowroomNpcs({ env }: { env: THREE.Texture }) {
+  const isInCar = useGameStore((s) => s.carBoardingState !== 'outside');
   return (
     <group name="tucsonShowroomNpcsGroup">
-      <TucsonPgGirlNpc env={env} />
-      <TucsonSuitSalesmanNpc env={env} />
+      <group visible={!isInCar}>
+        <TucsonPgGirlNpc env={env} />
+        <TucsonSuitSalesmanNpc env={env} />
+      </group>
       <DroppedCarKeyMesh env={env} />
     </group>
   );

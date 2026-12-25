@@ -12,6 +12,7 @@ import {
   type ResolveChibiPaletteOptions
 } from './ChibiAvatar';
 import {
+  isNpcSuppressedAt,
   LIVE_NPC_COLLIDERS,
   SHOPS_LAYOUT,
   resolveObstacleCollision,
@@ -23,6 +24,8 @@ import {
   computeNpcGroundPose,
   type NpcGroundPose
 } from './combatState';
+import { playNpcPanicScreamSfx } from './npcPostureRules';
+import { liveScooterState } from './vinfastState';
 import {
   computeNpcAgileCarDodge,
   liveCarState,
@@ -1036,6 +1039,109 @@ const MALL_PATROL_SHOPPERS: PatrolShopperArchetype[] = [
       propKind: 'balloon',
       balloonColor: '#fb7185'
     }
+  },
+  // Wide-roaming Hall Shopper pushing a loaded WinMart silver mesh shopping cart
+  {
+    id: 'shopper_hall_cart_pusher',
+    walkSpeed: 0.78,
+    pauseSeconds: 2.0,
+    waypoints: [
+      [11.0, 32.0],
+      [11.0, 10.5],
+      [26.0, 10.5],
+      [34.0, 10.5],
+      [34.0, -10.5],
+      [11.0, -10.5]
+    ],
+    startWaypointIndex: 0,
+    paletteOpts: {
+      seed: 6201,
+      gender: 'female',
+      propKind: 'shopping_cart'
+    }
+  },
+  // Wide-roaming Hall Shopper pulling a loaded WinMart rolling basket
+  {
+    id: 'shopper_hall_basket_puller',
+    walkSpeed: 0.84,
+    pauseSeconds: 1.8,
+    waypoints: [
+      [-11.0, 34.0],
+      [-11.0, 10.2],
+      [-32.0, 10.2],
+      [-32.0, -10.2],
+      [-11.0, -10.2]
+    ],
+    startWaypointIndex: 1,
+    paletteOpts: {
+      seed: 6202,
+      gender: 'female',
+      propKind: 'rolling_basket'
+    }
+  },
+  // 3 Dispersed Gangster / Thug ("Đầu gấu") Patrol NPCs — fightable alongside Guards & Police!
+  {
+    id: 'gangster_north_concourse',
+    walkSpeed: 0.96,
+    pauseSeconds: 1.4,
+    waypoints: [
+      [-33.0, -33.0],
+      [-8.5, -33.0],
+      [12.0, -33.0],
+      [33.0, -33.0]
+    ],
+    startWaypointIndex: 0,
+    paletteOpts: {
+      seed: 6301,
+      gender: 'male',
+      shopId: 'gangster-north',
+      outfitKindOverride: 'streetwear_oversize',
+      topColorOverride: '#18181b',
+      bottomColorOverride: '#27272a',
+      wearSunglasses: true
+    }
+  },
+  {
+    id: 'gangster_south_concourse',
+    walkSpeed: 0.94,
+    pauseSeconds: 1.5,
+    waypoints: [
+      [-34.0, 33.0],
+      [-10.0, 33.0],
+      [10.0, 33.0],
+      [-10.0, 10.5]
+    ],
+    startWaypointIndex: 1,
+    paletteOpts: {
+      seed: 6302,
+      gender: 'male',
+      shopId: 'gangster-south',
+      outfitKindOverride: 'streetwear_oversize',
+      topColorOverride: '#7f1d1d',
+      bottomColorOverride: '#111827',
+      wearSunglasses: true
+    }
+  },
+  {
+    id: 'gangster_east_arcade',
+    walkSpeed: 0.95,
+    pauseSeconds: 1.4,
+    waypoints: [
+      [33.0, -24.0],
+      [33.0, -10.5],
+      [10.8, -10.5],
+      [10.8, -33.0]
+    ],
+    startWaypointIndex: 2,
+    paletteOpts: {
+      seed: 6303,
+      gender: 'male',
+      shopId: 'gangster-east',
+      outfitKindOverride: 'streetwear_oversize',
+      topColorOverride: '#312e81',
+      bottomColorOverride: '#0f172a',
+      wearSunglasses: true
+    }
   }
 ];
 
@@ -1252,6 +1358,32 @@ function PatrollingShopperInstance({
     const toPlayerZ = pz - sim.z;
     const distToPlayer = Math.hypot(toPlayerX, toPlayerZ);
 
+    // Hide & steer away patrolling shoppers whenever in car OR inside mirror exclusion zone!
+    if (isNpcSuppressedAt(sim.x, sim.z)) {
+      if (grp.visible) grp.visible = false;
+      LIVE_NPC_COLLIDERS.delete(config.id);
+      const stNow = useGameStore.getState();
+      if ((stNow.isMirrorMode || stNow.isSportMirrorMode) && distToPlayer < 8.4) {
+        const dtPush = Math.min(rawDelta, 0.05);
+        const awayLen = Math.max(distToPlayer, 0.001);
+        const pushX = sim.x - (toPlayerX / awayLen) * 2.2 * dtPush;
+        const pushZ = sim.z - (toPlayerZ / awayLen) * 2.2 * dtPush;
+        const [rx, rz] = resolveObstacleCollision(pushX, pushZ, bodyRadius);
+        sim.x = rx;
+        sim.z = rz;
+        grp.position.set(sim.x, 0, sim.z);
+      }
+      return;
+    }
+    if (!LIVE_NPC_COLLIDERS.has(config.id)) {
+      LIVE_NPC_COLLIDERS.set(config.id, {
+        x: sim.x,
+        z: sim.z,
+        radius: bodyRadius,
+        isStaff: false
+      });
+    }
+
     // Progressive 3-tier Distance LOD for hallway/atrium NPCs:
     // Tier 0 (<= 14m): Full detail + fine accessories/props + shadows + expressions
     // Tier 1 (14m–25.5m): Core silhouette only (hides fine props/accessories & shadows), 1/3 tick cadence
@@ -1336,6 +1468,57 @@ function PatrollingShopperInstance({
       return;
     }
     const isCarSeated = storeState.carBoardingState !== 'outside';
+    if (isCarSeated) {
+      // Hide hall/corridor NPCs completely & remove colliders while driving the car!
+      LIVE_NPC_COLLIDERS.delete(config.id);
+      if (groupRef.current) groupRef.current.visible = false;
+      return;
+    }
+
+    // Fast vehicle panic scatter + random screams when motorbike / scooter / patin approaches within 5.8m!
+    const [curPx, , curPz] = storeState.playerPosition;
+    const ridingFastVehicle =
+      storeState.isRidingScooter || liveScooterState.isRiding || storeState.activeSportGear !== 'none';
+    const vehX = liveScooterState.isRiding ? liveScooterState.x : curPx;
+    const vehZ = liveScooterState.isRiding ? liveScooterState.z : curPz;
+    const vehDist = Math.hypot(sim.x - vehX, sim.z - vehZ);
+    if (ridingFastVehicle && vehDist < 5.8) {
+      const awayX = sim.x - vehX;
+      const awayZ = sim.z - vehZ;
+      const fleeAngle = Math.atan2(awayX, awayZ) + (index % 2 === 0 ? 0.55 : -0.55);
+      const fleeStep = Math.min(0.24, dt * 3.15);
+      const [fx, fz] = resolveObstacleCollision(
+        sim.x + Math.sin(fleeAngle) * fleeStep,
+        sim.z + Math.cos(fleeAngle) * fleeStep,
+        bodyRadius
+      );
+      sim.x = fx;
+      sim.z = fz;
+      sim.rotY += normalizeAngle(fleeAngle - sim.rotY) * Math.min(1, dt * 14.0);
+      sim.panicUntil = Math.max(sim.panicUntil, t + 2.2);
+      if (t - sim.lastScreamAt > 2.2) {
+        sim.lastScreamAt = t;
+        playNpcPanicScreamSfx(palette.gender === 'female');
+        soundManager.playCrowdPanicScream(palette.gender === 'male', index + Math.floor(t * 2), palette.isChild);
+      }
+    } else if (!config.id.startsWith('gangster_')) {
+      // Quick polite sidestep dodge when player walks directly toward an ordinary hall NPC (< 2.0m)!
+      const pDist = Math.hypot(sim.x - curPx, sim.z - curPz);
+      if (pDist > 0.05 && pDist < 2.0 && _playerMotion.speed > 0.25) {
+        const sideSign = index % 2 === 0 ? 1 : -1;
+        const awayAngle = Math.atan2(sim.x - curPx, sim.z - curPz) + sideSign * 0.72;
+        const dodgeStep = dt * 1.65;
+        const [dx2, dz2] = resolveObstacleCollision(
+          sim.x + Math.sin(awayAngle) * dodgeStep,
+          sim.z + Math.cos(awayAngle) * dodgeStep,
+          bodyRadius
+        );
+        sim.x = dx2;
+        sim.z = dz2;
+        sim.rotY += normalizeAngle(awayAngle - sim.rotY) * Math.min(1, dt * 10.0);
+      }
+    }
+
     const carSpeed = liveCarState.speed;
     const absCarSpeed = Math.abs(carSpeed);
     const isCarKnockdown = false;
@@ -2735,10 +2918,12 @@ function FamilyMemberInstance({
     const rig = rigRefs.current;
     if (!grp || !rig.torso || !rig.head) return;
     const st = useGameStore.getState();
-    if (st.carBoardingState !== 'outside' || st.isRidingScooter) {
+    if (st.carBoardingState !== 'outside' || st.isRidingScooter || isNpcSuppressedAt(simRef.current.x, simRef.current.z)) {
+      if (grp.visible) grp.visible = false;
       LIVE_NPC_COLLIDERS.delete(member.id);
       return;
     }
+    if (!grp.visible) grp.visible = true;
 
     const dt = Math.min(rawDelta, 0.05);
     const t = state.clock.elapsedTime;
@@ -3204,10 +3389,26 @@ function ShopMirrorNpcInstance({ spec, index }: { spec: ShopMirrorNpcSpec; index
     if (!group) return;
 
     const store = useGameStore.getState();
-    if (store.carBoardingState !== 'outside' || store.isRidingScooter) {
+    if (
+      store.carBoardingState !== 'outside' ||
+      store.isRidingScooter ||
+      isNpcSuppressedAt(sim.x, sim.z, spec.shopId)
+    ) {
+      if (group.visible) group.visible = false;
       LIVE_NPC_COLLIDERS.delete(spec.id);
+      if (liveCombatBus.nearbyMirrorNpcId === spec.id) {
+        liveCombatBus.nearbyMirrorNpcId = null;
+        store.setNearbyMirrorNpc(null);
+      }
+      if (store.isMirrorMode && store.mirrorShopId === spec.shopId) {
+        sim.phase = 'browsing';
+        sim.x = spec.browsePos[0];
+        sim.z = spec.browsePos[1];
+        group.position.set(sim.x, 0, sim.z);
+      }
       return;
     }
+    if (!group.visible) group.visible = true;
     const [px, , pz] = store.playerPosition;
     const dxP = px - sim.x;
     const dzP = pz - sim.z;
@@ -3691,8 +3892,8 @@ const WALKING_PATROL_SHOPPERS = MALL_PATROL_SHOPPERS.filter((s) => !s.paletteOpt
 const WALKING_SHOPPER_BY_ID = new Map(WALKING_PATROL_SHOPPERS.map((s) => [s.id, s]));
 const MIRROR_SHOPPER_BY_ID = new Map(SHOP_MIRROR_NPCS.map((s) => [s.id, s]));
 
-const PATROL_POOL_SIZE = 14;
-const PATROL_MIGRATION_RADIUS_SQ = 38 * 38;
+const PATROL_POOL_SIZE = 20;
+const PATROL_MIGRATION_RADIUS_SQ = 46 * 46;
 const MIRROR_POOL_SIZE = 4;
 const MIRROR_MIGRATION_RADIUS_SQ = 38 * 38;
 
@@ -3837,10 +4038,7 @@ export function NpcCharacters() {
 
   return (
     <group name="aeonMallPatrollingShoppers" visible={!isDrivingVehicle}>
-      {/* Exactly 2 Wheelchair NPCs across the entire mall, on strictly disjoint South & North routes */}
-      {WHEELCHAIR_SHOPPERS.map((shopper, idx) => (
-        <PatrollingShopperInstance key={shopper.id} config={shopper} index={100 + idx} />
-      ))}
+      {/* Patrolling walkers (all strictly standing/walking on feet — zero floating mid-air seated rigs!) */}
 
       {/* Fixed reusable pool of 14 walking shopper rigs migrating seamlessly across zones */}
       {patrolPoolIds.map((shopperId, slotIdx) => {

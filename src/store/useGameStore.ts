@@ -34,9 +34,14 @@ import {
 import { livePlayerTransform } from '../scene/characterRefinement';
 import {
   getShopConfig,
+  hasUnobstructedReach,
   isPlayerInsideShopAndNearShelf,
-  resolveObstacleCollision
+  liveNpcSuppressionState,
+  resolveObstacleCollision,
+  resolvePlayerCollision
 } from '../scene/mallLayout';
+import { resolvePlayerAgainstCar } from '../scene/carState';
+import { FLOOR2_DECK_Y, FLOOR4_DECK_Y, isPointOnFloor2Walkable } from '../scene/verticalTransportState';
 import {
   getSalonStationById,
   liveSalonState,
@@ -74,10 +79,14 @@ import {
   resetDamagedAtms
 } from '../scene/atmState';
 import {
+  isFightableNpcId,
   liveCombatBus,
   triggerPlayerCombatMove,
   triggerWorldItemPickup
 } from '../scene/combatState';
+import type { AuthSessionUser, UserCharacterRecord } from '../auth/authService';
+
+export type AuthFlowScreen = 'login' | 'create_character' | 'manage_characters';
 
 export interface ParkedScooterSpot {
   x: number;
@@ -105,6 +114,9 @@ export type FacialExpression =
   | 'puzzled'
   | 'sad'
   | 'calm';
+
+export type PlayableCharacterId = 'huong' | 'kjj';
+export type PlayableOutfitPreset = 'default' | 'elegant' | 'street';
 
 export interface Vec2 {
   x: number;
@@ -178,8 +190,8 @@ export interface DroppedCarriedBagsInfo {
 
 export interface ElevatorHudState {
   inside: boolean;
-  nearFloor: 1 | 2 | null;
-  currentFloor: 1 | 2;
+  nearFloor: 1 | 2 | 4 | null;
+  currentFloor: 1 | 2 | 4;
   phase: ElevatorPhase;
   doorOpen: number;
 }
@@ -194,6 +206,38 @@ export interface GameState {
   catalogLoading: boolean;
   catalogError: string | null;
   loadCatalog: () => Promise<void>;
+
+  // Firebase / Local Mock Gmail Authentication & User Character Sub-Collection Session
+  authUser: AuthSessionUser | null;
+  authHydrated: boolean;
+  authBusy: boolean;
+  authScreen: AuthFlowScreen;
+  isGuestTrialMode: boolean;
+  userCharacters: UserCharacterRecord[];
+  activeCharacterProfile: UserCharacterRecord | null;
+  setAuthSessionState: (patch: {
+    authUser?: AuthSessionUser | null;
+    authHydrated?: boolean;
+    authBusy?: boolean;
+    authScreen?: AuthFlowScreen;
+    isGuestTrialMode?: boolean;
+    userCharacters?: UserCharacterRecord[];
+    activeCharacterProfile?: UserCharacterRecord | null;
+  }) => void;
+  startGuestTrialMode: () => void;
+  exitGuestTrialMode: () => void;
+  enterGameWithCharacter: (character: UserCharacterRecord) => void;
+  resetSessionForLogout: () => void;
+
+  // Playable main character selection ("Hương" vs "Kjj") in the Royal Exhibition Hall
+  selectedCharacterId: PlayableCharacterId;
+  selectedOutfitPreset: PlayableOutfitPreset;
+  hasConfirmedCharacterSelect: boolean;
+  setSelectedCharacterId: (id: PlayableCharacterId) => void;
+  setSelectedOutfitPreset: (preset: PlayableOutfitPreset) => void;
+  confirmCharacterSelection: (id?: PlayableCharacterId) => void;
+  reopenCharacterSelection: () => void;
+  logoutToCharacterSelect: () => void;
   npcs: NpcMetadata[];
   loadNpcs: () => Promise<void>;
 
@@ -473,12 +517,14 @@ export interface GameState {
   nearbyBbqSeatId: string | null;
   nearbyOccupiedBbqTableId: string | null;
   seatedBbqSeatId: string | null;
+  isBbqPhoneBrowsing: boolean;
   bbqMenuOpen: boolean;
   bbqTableVersion: number;
   setNearbyBbqSeatId: (seatId: string | null) => void;
   setNearbyOccupiedBbqTableId: (tableId: string | null) => void;
   sitAtBbqSeat: (seatId: string) => void;
   standUpFromBbqSeat: () => void;
+  toggleBbqPhoneBrowsing: () => void;
   setBbqMenuOpen: (open: boolean) => void;
   triggerBbqGrill: () => void;
   triggerBbqEat: () => void;
@@ -641,6 +687,52 @@ export interface GameState {
   paySecurityFine: () => void;
   fightSecurityGuard: () => void;
   clearAtmAlarm: (toast?: string) => void;
+
+  // GAME CENTER: Token Bar (5.000đ / 1 Xèng), Royal-Blue Round Arcade Stools & 3D Arcade Machines
+  arcadeTokens: number;
+  nearbyTokenBar: boolean;
+  tokenBarModalOpen: boolean;
+  nearbyArcadeSeatId: string | null;
+  seatedArcadeSeatId: string | null;
+  nearbyFishSeatId: string | null;
+  seatedFishSeatId: string | null;
+  fishInsertedCoins: number;
+  isFishShooterOpen: boolean;
+  nearbyGunCabinetId: string | null;
+  activeGunCabinetId: string | null;
+  nearbyClawZoneId: string | null;
+  activeClawZoneId: string | null;
+  nearbyBilliardsTable: boolean;
+  isBilliardsOpen: boolean;
+  activeBilliardsNpcIndex: number;
+  wonPlushies: Array<{ uid: string; name: string; emoji: string; color: string }>;
+  setGameCenterProximity: (
+    nearBar: boolean,
+    arcadeSeatId: string | null,
+    gunCabinetId?: string | null,
+    clawZoneId?: string | null
+  ) => void;
+  openTokenBarModal: () => void;
+  closeTokenBarModal: () => void;
+  buyArcadeTokens: (qty: number) => boolean;
+  sitAtArcadeSeat: (seatId: string) => void;
+  standUpFromArcadeSeat: () => void;
+  insertTokenAndPlaySeatedMachine: () => boolean;
+  sitAtFishArcadeSeat: (seatId: string) => void;
+  standUpFromFishArcadeSeat: () => void;
+  insertTokenToFishMachine: (qty?: number) => boolean;
+  openFishShooterGame: () => void;
+  closeFishShooterGame: (remainingCoins?: number) => void;
+  openGunArcadeGame: (cabinetId: string) => void;
+  closeGunArcadeGame: () => void;
+  openClawMachineGame: (zoneId: string) => void;
+  closeClawMachineGame: () => void;
+  setNearbyBilliardsTable: (near: boolean) => void;
+  openBilliardsGame: () => void;
+  closeBilliardsGame: () => void;
+  collectWonPlushie: (plushie: { name: string; emoji: string; color: string }) => void;
+  spendArcadeToken: (qty?: number) => boolean;
+  awardArcadeTokens: (qty: number, reason?: string) => void;
 }
 
 const ALL_OUTFIT_SLOTS: OutfitSlot[] = [
@@ -730,6 +822,147 @@ export const useGameStore = create<GameState>((set, get) => ({
   catalog: null,
   catalogLoading: false,
   catalogError: null,
+
+  authUser: null,
+  authHydrated: false,
+  authBusy: true,
+  authScreen: 'login',
+  isGuestTrialMode: true,
+  userCharacters: [],
+  activeCharacterProfile: null,
+  setAuthSessionState: (patch) =>
+    set((state) => ({
+      authUser: patch.authUser !== undefined ? patch.authUser : state.authUser,
+      authHydrated: patch.authHydrated !== undefined ? patch.authHydrated : state.authHydrated,
+      authBusy: patch.authBusy !== undefined ? patch.authBusy : state.authBusy,
+      authScreen: patch.authScreen !== undefined ? patch.authScreen : state.authScreen,
+      isGuestTrialMode:
+        patch.isGuestTrialMode !== undefined ? patch.isGuestTrialMode : state.isGuestTrialMode,
+      userCharacters:
+        patch.userCharacters !== undefined ? patch.userCharacters : state.userCharacters,
+      activeCharacterProfile:
+        patch.activeCharacterProfile !== undefined
+          ? patch.activeCharacterProfile
+          : state.activeCharacterProfile
+    })),
+  startGuestTrialMode: () =>
+    set({
+      isGuestTrialMode: true,
+      hasConfirmedCharacterSelect: false,
+      activeCharacterProfile: null,
+      selectedCharacterId: 'kjj',
+      selectedOutfitPreset: 'default'
+    }),
+  exitGuestTrialMode: () =>
+    set({
+      isGuestTrialMode: false,
+      hasConfirmedCharacterSelect: false,
+      activeCharacterProfile: null
+    }),
+  enterGameWithCharacter: (character) =>
+    set((state) => {
+      const defaultHair = '#241c1a';
+      const customHair =
+        character.colors?.hairColor &&
+        character.colors.hairColor.toLowerCase() !== defaultHair
+          ? character.colors.hairColor
+          : state.salonAppliedHairColor;
+      return {
+        activeCharacterProfile: character,
+        selectedCharacterId: 'kjj',
+        selectedOutfitPreset: 'default',
+        salonAppliedHairColor: customHair,
+        hasConfirmedCharacterSelect: true
+      };
+    }),
+  resetSessionForLogout: () => {
+    soundManager.setShopAlarmSirenActive(false);
+    set({
+      authUser: null,
+      authHydrated: true,
+      authBusy: false,
+      authScreen: 'login',
+      isGuestTrialMode: true,
+      userCharacters: [],
+      activeCharacterProfile: null,
+      hasConfirmedCharacterSelect: false,
+      selectedCharacterId: 'kjj',
+      selectedOutfitPreset: 'default',
+      isShopDrawerOpen: false,
+      isMirrorMode: false,
+      isSportMirrorMode: false,
+      isCharacterView: false,
+      activeNpcDialog: null,
+      isVinFastModalOpen: false,
+      isSportShopModalOpen: false,
+      isBakeryMenuOpen: false,
+      activeWinMartZoneModal: null,
+      bbqMenuOpen: false,
+      salonCatalogOpen: false,
+      carBoardingState: 'outside',
+      isRidingScooter: false,
+      activeSportGear: 'none',
+      seatedCafeSeatId: null,
+      seatedBbqSeatId: null,
+      seatedFountainSeatId: null,
+      seatedSalonStationId: null,
+      restroomToiletStallId: null,
+      restroomToiletSeated: false,
+      moveInput: { x: 0, y: 0 },
+      atmAlarmActive: false,
+      securityGuardPhase: 'idle',
+      activeSecurityGuardId: null,
+      lastToast: null
+    });
+  },
+
+  selectedCharacterId: 'kjj',
+  selectedOutfitPreset: 'default',
+  hasConfirmedCharacterSelect: false,
+  setSelectedCharacterId: (id) =>
+    set({
+      selectedCharacterId: id,
+      selectedOutfitPreset: 'default'
+    }),
+  setSelectedOutfitPreset: () => set({ selectedOutfitPreset: 'default' }),
+  confirmCharacterSelection: (id) =>
+    set((state) => ({
+      selectedCharacterId: id ?? state.selectedCharacterId,
+      selectedOutfitPreset: 'default',
+      hasConfirmedCharacterSelect: true
+    })),
+  reopenCharacterSelection: () =>
+    set((state) => {
+      if (
+        state.carBoardingState !== 'outside' ||
+        state.isRidingScooter ||
+        state.activeSportGear !== 'none'
+      ) {
+        return { lastToast: 'Hãy xuống xe trước khi mở menu thao tác khác hoặc đổi nhân vật!' };
+      }
+      return {
+        hasConfirmedCharacterSelect: false,
+        authScreen:
+          state.authUser && state.userCharacters.length === 0
+            ? 'create_character'
+            : state.authUser
+              ? 'manage_characters'
+              : 'login',
+        isShopDrawerOpen: false,
+        isMirrorMode: false
+      };
+    }),
+  logoutToCharacterSelect: () =>
+    set({
+      hasConfirmedCharacterSelect: false,
+      isShopDrawerOpen: false,
+      isMirrorMode: false,
+      isRidingScooter: false,
+      activeSportGear: 'none',
+      carBoardingState: 'outside',
+      seatedArcadeSeatId: null,
+      seatedFishSeatId: null
+    }),
 
   loadCatalog: async () => {
     if (get().catalog || get().catalogLoading) return;
@@ -907,12 +1140,12 @@ export const useGameStore = create<GameState>((set, get) => ({
   adjustCamera: (deltaYaw, deltaPitch) =>
     set((state) => ({
       cameraYaw: state.cameraYaw + deltaYaw,
-      cameraPitch: Math.max(0.08, Math.min(0.68, state.cameraPitch + deltaPitch))
+      cameraPitch: Math.max(-0.04, Math.min(0.72, state.cameraPitch + deltaPitch))
     })),
   setCameraZoom: (zoom) =>
     set((state) => {
-      // Allow zooming right inside the Tucson cabin when seated; keep Mirror Mode safe!
-      const minZ = state.carBoardingState === 'seated' ? 0.12 : state.isMirrorMode ? 0.50 : 0.42;
+      // Allow zooming right inside the Tucson cabin when seated, or close-up shoulder shot (0.36) on foot!
+      const minZ = state.carBoardingState === 'seated' ? 0.12 : state.isMirrorMode ? 0.50 : 0.36;
       const maxZ = state.isMirrorMode ? 1.08 : 1.85;
       return {
         cameraZoom: Math.max(minZ, Math.min(maxZ, zoom))
@@ -920,7 +1153,7 @@ export const useGameStore = create<GameState>((set, get) => ({
     }),
   adjustCameraZoom: (delta) =>
     set((state) => {
-      const minZ = state.carBoardingState === 'seated' ? 0.12 : state.isMirrorMode ? 0.50 : 0.42;
+      const minZ = state.carBoardingState === 'seated' ? 0.12 : state.isMirrorMode ? 0.50 : 0.36;
       const maxZ = state.isMirrorMode ? 1.08 : 1.85;
       return {
         cameraZoom: Math.max(minZ, Math.min(maxZ, state.cameraZoom + delta))
@@ -978,7 +1211,14 @@ export const useGameStore = create<GameState>((set, get) => ({
   isShopDrawerOpen: false,
   setShopDrawerOpen: (open) =>
     set((state) => {
-      if (open && state.carBoardingState !== 'outside') return state;
+      if (
+        open &&
+        (state.carBoardingState !== 'outside' ||
+          state.isRidingScooter ||
+          state.activeSportGear !== 'none')
+      ) {
+        return { lastToast: 'Hãy xuống xe trước khi mở menu thao tác khác!' };
+      }
       return {
         isShopDrawerOpen: open,
         activeNpcDialog: open ? null : state.activeNpcDialog,
@@ -989,7 +1229,13 @@ export const useGameStore = create<GameState>((set, get) => ({
   activeShopGroupFilter: null,
   openShopCatalog: (shopId, groupFilter = null) =>
     set((state) => {
-      if (state.carBoardingState !== 'outside') return state;
+      if (
+        state.carBoardingState !== 'outside' ||
+        state.isRidingScooter ||
+        state.activeSportGear !== 'none'
+      ) {
+        return { lastToast: 'Hãy xuống xe trước khi mở menu thao tác khác!' };
+      }
       if (
         !state.isShopDrawerOpen &&
         !state.isMirrorMode &&
@@ -1766,13 +2012,22 @@ export const useGameStore = create<GameState>((set, get) => ({
   isRidingScooter: false,
 
   openVinFastModal: () =>
-    set({
-      isVinFastModalOpen: true,
-      isShopDrawerOpen: false,
-      activeNpcDialog: null,
-      inspectedProductItem: null,
-      moveInput: { x: 0, y: 0 },
-      isMoving: false
+    set((state) => {
+      if (
+        state.carBoardingState !== 'outside' ||
+        state.isRidingScooter ||
+        state.activeSportGear !== 'none'
+      ) {
+        return { lastToast: 'Hãy xuống xe trước khi mở menu thao tác khác!' };
+      }
+      return {
+        isVinFastModalOpen: true,
+        isShopDrawerOpen: false,
+        activeNpcDialog: null,
+        inspectedProductItem: null,
+        moveInput: { x: 0, y: 0 },
+        isMoving: false
+      };
     }),
 
   closeVinFastModal: () => set({ isVinFastModalOpen: false }),
@@ -1995,9 +2250,19 @@ export const useGameStore = create<GameState>((set, get) => ({
 
   nearbyFightableNpcId: null,
   setNearbyFightableNpcId: (npcId) =>
-    set((state) => (state.nearbyFightableNpcId === npcId ? state : { nearbyFightableNpcId: npcId })),
+    set((state) => {
+      const allowedId = isFightableNpcId(npcId) ? npcId : null;
+      return state.nearbyFightableNpcId === allowedId ? state : { nearbyFightableNpcId: allowedId };
+    }),
   enterCombatWithNpc: (npcId) =>
     set((state) => {
+      if (
+        state.carBoardingState !== 'outside' ||
+        state.isRidingScooter ||
+        state.activeSportGear !== 'none'
+      ) {
+        return { lastToast: 'Hãy xuống xe trước khi đánh nhau!' };
+      }
       const carryingRetail = state.carriedRetailShopId !== null;
       const retailCount = carryingRetail
         ? Math.max(
@@ -2956,6 +3221,7 @@ export const useGameStore = create<GameState>((set, get) => ({
   nearbyBbqSeatId: null,
   nearbyOccupiedBbqTableId: null,
   seatedBbqSeatId: null,
+  isBbqPhoneBrowsing: false,
   bbqMenuOpen: false,
   bbqTableVersion: 0,
 
@@ -2975,6 +3241,7 @@ export const useGameStore = create<GameState>((set, get) => ({
       }
       return {
         seatedBbqSeatId: seatId,
+        isBbqPhoneBrowsing: false,
         nearbyBbqSeatId: null,
         nearbyOccupiedBbqTableId: null,
         bbqMenuOpen: false,
@@ -2987,7 +3254,7 @@ export const useGameStore = create<GameState>((set, get) => ({
         moveInput: { x: 0, y: 0 },
         isMoving: false,
         bbqTableVersion: state.bbqTableVersion + 1,
-        lastToast: 'Đã ngồi vào bàn nướng BBQ! Bạn có thể nướng thịt, gắp ăn, uống nước hoặc gọi thêm món.',
+        lastToast: 'Đã ngồi vào bàn nướng BBQ (đã đặt iPhone lên bàn)! Bạn có thể nướng, gắp ăn hoặc cầm điện thoại xem.',
         expressionCue: { expression: 'smile', until: performance.now() + 2800 }
       };
     }),
@@ -2999,9 +3266,29 @@ export const useGameStore = create<GameState>((set, get) => ({
       liveBbqState.playerActionTableId = null;
       return {
         seatedBbqSeatId: null,
+        isBbqPhoneBrowsing: false,
         bbqMenuOpen: false,
         bbqTableVersion: state.bbqTableVersion + 1,
-        lastToast: 'Đã bỏ đồ ăn uống xuống bàn, cầm iPhone 18 và đứng dậy khỏi bàn BBQ.'
+        lastToast: 'Đã bỏ đồ ăn uống xuống bàn, cầm iPhone và đứng dậy khỏi bàn BBQ.'
+      };
+    }),
+
+  toggleBbqPhoneBrowsing: () =>
+    set((state) => {
+      if (!state.seatedBbqSeatId) return state;
+      const next = !state.isBbqPhoneBrowsing;
+      if (next) {
+        liveBbqState.playerAction = 'idle';
+        liveBbqState.playerActionUntilMs = 0;
+      }
+      soundManager.playPlaceCup();
+      return {
+        isBbqPhoneBrowsing: next,
+        bbqTableVersion: state.bbqTableVersion + 1,
+        lastToast: next
+          ? 'Đã cầm iPhone từ mặt bàn lên tay xem điện thoại.'
+          : 'Đã đặt điện thoại xuống mặt bàn để rảnh tay ăn uống.',
+        expressionCue: { expression: next ? 'calm' : 'neutral', until: performance.now() + 2200 }
       };
     }),
 
@@ -3018,8 +3305,9 @@ export const useGameStore = create<GameState>((set, get) => ({
       liveBbqState.playerActionTableId = seat.tableId;
       soundManager.playPlaceCup();
       return {
+        isBbqPhoneBrowsing: false,
         bbqTableVersion: state.bbqTableVersion + 1,
-        lastToast: 'Đang lật thịt nướng xèo xèo thơm lừng trên bếp than hồng!',
+        lastToast: 'Đặt điện thoại xuống bàn và lật thịt nướng trên bếp than hồng!',
         expressionCue: { expression: 'smile', until: performance.now() + 2600 }
       };
     }),
@@ -3033,8 +3321,9 @@ export const useGameStore = create<GameState>((set, get) => ({
       liveBbqState.playerActionTableId = seat.tableId;
       soundManager.playSipDrink();
       return {
+        isBbqPhoneBrowsing: false,
         bbqTableVersion: state.bbqTableVersion + 1,
-        lastToast: 'Đang gắp thịt nướng BBQ đưa lên miệng thưởng thức!',
+        lastToast: 'Đặt điện thoại lên bàn, cầm bát đũa gắp thịt nướng BBQ thưởng thức!',
         expressionCue: { expression: 'smile', until: performance.now() + 2800 }
       };
     }),
@@ -3048,8 +3337,9 @@ export const useGameStore = create<GameState>((set, get) => ({
       liveBbqState.playerActionTableId = seat.tableId;
       soundManager.playSipDrink();
       return {
+        isBbqPhoneBrowsing: false,
         bbqTableVersion: state.bbqTableVersion + 1,
-        lastToast: 'Nâng cốc nước bằng tay phải uống mát lạnh cực đã tại Golden Gate BBQ!',
+        lastToast: 'Đặt điện thoại lên bàn và nâng cốc nước mát lạnh tại Golden Gate BBQ!',
         expressionCue: { expression: 'smile', until: performance.now() + 2600 }
       };
     }),
@@ -3267,15 +3557,24 @@ export const useGameStore = create<GameState>((set, get) => ({
   purchasedBakeryItems: [],
 
   openSportShopModal: (category = 'all') =>
-    set(() => ({
-      isSportShopModalOpen: true,
-      sportShopInitialTab: category,
-      isBakeryMenuOpen: false,
-      isShopDrawerOpen: false,
-      activeNpcDialog: null,
-      inspectedProductItem: null,
-      moveInput: { x: 0, y: 0 }
-    })),
+    set((state) => {
+      if (
+        state.carBoardingState !== 'outside' ||
+        state.isRidingScooter ||
+        state.activeSportGear !== 'none'
+      ) {
+        return { lastToast: 'Hãy xuống xe trước khi mở menu thao tác khác!' };
+      }
+      return {
+        isSportShopModalOpen: true,
+        sportShopInitialTab: category,
+        isBakeryMenuOpen: false,
+        isShopDrawerOpen: false,
+        activeNpcDialog: null,
+        inspectedProductItem: null,
+        moveInput: { x: 0, y: 0 }
+      };
+    }),
 
   closeSportShopModal: () => set({ isSportShopModalOpen: false }),
 
@@ -3304,15 +3603,24 @@ export const useGameStore = create<GameState>((set, get) => ({
     set((state) => (state.nearbyBakeryShop === near ? state : { nearbyBakeryShop: near })),
 
   openBakeryMenu: (category = 'all') =>
-    set(() => ({
-      isBakeryMenuOpen: true,
-      bakeryMenuInitialTab: category,
-      isSportShopModalOpen: false,
-      isShopDrawerOpen: false,
-      activeNpcDialog: null,
-      inspectedProductItem: null,
-      moveInput: { x: 0, y: 0 }
-    })),
+    set((state) => {
+      if (
+        state.carBoardingState !== 'outside' ||
+        state.isRidingScooter ||
+        state.activeSportGear !== 'none'
+      ) {
+        return { lastToast: 'Hãy xuống xe trước khi mở menu thao tác khác!' };
+      }
+      return {
+        isBakeryMenuOpen: true,
+        bakeryMenuInitialTab: category,
+        isSportShopModalOpen: false,
+        isShopDrawerOpen: false,
+        activeNpcDialog: null,
+        inspectedProductItem: null,
+        moveInput: { x: 0, y: 0 }
+      };
+    }),
 
   closeBakeryMenu: () => set({ isBakeryMenuOpen: false }),
 
@@ -3625,8 +3933,8 @@ export const useGameStore = create<GameState>((set, get) => ({
   stopTreadmill: () => {
     liveSportGymState.activity = 'none';
     liveSportGymState.isPlaying = false;
-    const stepOffX = SPORT_TREADMILL_STATION.x - Math.sin(SPORT_TREADMILL_STATION.rotY) * 1.48;
-    const stepOffZ = SPORT_TREADMILL_STATION.z - Math.cos(SPORT_TREADMILL_STATION.rotY) * 1.48;
+    const stepOffX = SPORT_TREADMILL_STATION.x - Math.sin(SPORT_TREADMILL_STATION.rotY) * 1.75;
+    const stepOffZ = SPORT_TREADMILL_STATION.z - Math.cos(SPORT_TREADMILL_STATION.rotY) * 1.75;
     livePlayerTransform.x = stepOffX;
     livePlayerTransform.y = 0;
     livePlayerTransform.z = stepOffZ;
@@ -3669,8 +3977,8 @@ export const useGameStore = create<GameState>((set, get) => ({
     liveSportGymState.activity = 'none';
     liveSportGymState.isPlaying = false;
     const sideAngle = SPORT_SPIN_BIKE_STATION.rotY + Math.PI * 0.5;
-    const stepOffX = SPORT_SPIN_BIKE_STATION.x + Math.sin(sideAngle) * 0.92;
-    const stepOffZ = SPORT_SPIN_BIKE_STATION.z + Math.cos(sideAngle) * 0.92;
+    const stepOffX = SPORT_SPIN_BIKE_STATION.x + Math.sin(sideAngle) * 1.28;
+    const stepOffZ = SPORT_SPIN_BIKE_STATION.z + Math.cos(sideAngle) * 1.28;
     livePlayerTransform.x = stepOffX;
     livePlayerTransform.y = 0;
     livePlayerTransform.z = stepOffZ;
@@ -3759,15 +4067,15 @@ export const useGameStore = create<GameState>((set, get) => ({
     let stepOffX = livePlayerTransform.x;
     let stepOffZ = livePlayerTransform.z;
     if (prev === 'treadmill') {
-      stepOffX = SPORT_TREADMILL_STATION.x - Math.sin(SPORT_TREADMILL_STATION.rotY) * 1.48;
-      stepOffZ = SPORT_TREADMILL_STATION.z - Math.cos(SPORT_TREADMILL_STATION.rotY) * 1.48;
+      stepOffX = SPORT_TREADMILL_STATION.x - Math.sin(SPORT_TREADMILL_STATION.rotY) * 1.75;
+      stepOffZ = SPORT_TREADMILL_STATION.z - Math.cos(SPORT_TREADMILL_STATION.rotY) * 1.75;
     } else if (prev === 'spin_bike') {
       const sideAngle = SPORT_SPIN_BIKE_STATION.rotY + Math.PI * 0.5;
-      stepOffX = SPORT_SPIN_BIKE_STATION.x + Math.sin(sideAngle) * 0.92;
-      stepOffZ = SPORT_SPIN_BIKE_STATION.z + Math.cos(sideAngle) * 0.92;
+      stepOffX = SPORT_SPIN_BIKE_STATION.x + Math.sin(sideAngle) * 1.28;
+      stepOffZ = SPORT_SPIN_BIKE_STATION.z + Math.cos(sideAngle) * 1.28;
     } else if (prev !== 'none') {
-      stepOffX = SPORT_GYM_BENCH_STATION.x + Math.sin(SPORT_GYM_BENCH_STATION.rotY) * 1.62;
-      stepOffZ = SPORT_GYM_BENCH_STATION.z + Math.cos(SPORT_GYM_BENCH_STATION.rotY) * 1.62;
+      stepOffX = SPORT_GYM_BENCH_STATION.x + Math.sin(SPORT_GYM_BENCH_STATION.rotY) * 2.15;
+      stepOffZ = SPORT_GYM_BENCH_STATION.z + Math.cos(SPORT_GYM_BENCH_STATION.rotY) * 2.15;
     }
     livePlayerTransform.x = stepOffX;
     livePlayerTransform.y = 0;
@@ -3990,42 +4298,73 @@ export const useGameStore = create<GameState>((set, get) => ({
       liveSportGearState.forwardActive = false;
       liveSportGearState.reverseActive = false;
 
-      const rightX = Math.cos(livePlayerTransform.rotY);
-      const rightZ = -Math.sin(livePlayerTransform.rotY);
-      const fwdX = Math.sin(livePlayerTransform.rotY);
-      const fwdZ = Math.cos(livePlayerTransform.rotY);
+      const snapFloorY =
+        livePlayerTransform.y > 12.0 ? FLOOR4_DECK_Y : livePlayerTransform.y > 2.5 ? FLOOR2_DECK_Y : 0;
 
-      const pickSafeDropSpot = (offsetDist: number, clearanceR: number): [number, number] => {
+      const pickSafeDropSpot = (
+        offsetDist: number,
+        clearanceR: number,
+        otherSpot?: { x: number; z: number } | null
+      ): [number, number] => {
         const px = livePlayerTransform.x;
         const pz = livePlayerTransform.z;
-        const candidates: Array<[number, number]> = [
-          [px + rightX * offsetDist, pz + rightZ * offsetDist],
-          [px - rightX * offsetDist, pz - rightZ * offsetDist],
-          [px - fwdX * offsetDist, pz - fwdZ * offsetDist],
-          [px + fwdX * offsetDist, pz + fwdZ * offsetDist],
-          [px, pz]
+        const baseYaw = livePlayerTransform.rotY;
+        const onFloor2 = snapFloorY > 2.5 && snapFloorY < 12.0;
+
+        const isSpotClear = (cx: number, cz: number): boolean => {
+          if (otherSpot && Math.hypot(cx - otherSpot.x, cz - otherSpot.z) < 0.72) return false;
+          if (onFloor2) {
+            return isPointOnFloor2Walkable(cx, cz, false);
+          }
+          // Reject Central Fountain water basin (radius ~4.55m)
+          if (Math.hypot(cx, cz) < 4.65) return false;
+          if (!hasUnobstructedReach(px, pz, cx, cz)) return false;
+          const [p1x, p1z] = resolvePlayerCollision(cx, cz, clearanceR);
+          if (Math.hypot(p1x - cx, p1z - cz) > 0.015) return false;
+          const [p2x, p2z] = resolveObstacleCollision(cx, cz, clearanceR);
+          if (Math.hypot(p2x - cx, p2z - cz) > 0.015) return false;
+          const [p3x, p3z] = resolvePlayerAgainstCar(cx, cz, clearanceR);
+          if (Math.hypot(p3x - cx, p3z - cz) > 0.015) return false;
+          return true;
+        };
+
+        // Test 12 radial directions (right, left, behind, front, then 30°/60° diagonals) at full offset, then half offset
+        const angleOffsets = [
+          Math.PI * 0.5,
+          -Math.PI * 0.5,
+          Math.PI,
+          0,
+          Math.PI * 0.25,
+          -Math.PI * 0.25,
+          Math.PI * 0.75,
+          -Math.PI * 0.75,
+          Math.PI / 6,
+          -Math.PI / 6,
+          (5 * Math.PI) / 6,
+          (-5 * Math.PI) / 6
         ];
-        let bestPos: [number, number] = resolveObstacleCollision(px, pz, clearanceR);
-        let bestScore = Infinity;
-        for (const [cx, cz] of candidates) {
-          const [rx, rz] = resolveObstacleCollision(cx, cz, clearanceR);
-          const shift = Math.hypot(rx - cx, rz - cz);
-          if (shift < bestScore) {
-            bestScore = shift;
-            bestPos = [rx, rz];
-            if (shift < 0.03) break;
+        for (const distMult of [1.0, 0.62]) {
+          const d = offsetDist * distMult;
+          for (const aOff of angleOffsets) {
+            const ang = baseYaw + aOff;
+            const cx = px + Math.sin(ang) * d;
+            const cz = pz + Math.cos(ang) * d;
+            if (isSpotClear(cx, cz)) {
+              return [cx, cz];
+            }
           }
         }
-        return bestPos;
+        // Fallback: guaranteed valid right where the player is standing (never flung into walls/furniture!)
+        return [px, pz];
       };
 
       if (state.activeSportGear === 'patin') {
-        const [dropX, dropZ] = pickSafeDropSpot(0.52, 0.34);
+        const [dropX, dropZ] = pickSafeDropSpot(0.56, 0.44, state.parkedScooter);
         return {
           activeSportGear: 'none',
           parkedPatin: {
             x: dropX,
-            y: livePlayerTransform.y,
+            y: snapFloorY,
             z: dropZ,
             rotY: livePlayerTransform.rotY,
             colorId: state.selectedPatinColor
@@ -4035,12 +4374,12 @@ export const useGameStore = create<GameState>((set, get) => ({
         };
       }
       if (state.activeSportGear === 'kick_scooter') {
-        const [dropX, dropZ] = pickSafeDropSpot(0.68, 0.48);
+        const [dropX, dropZ] = pickSafeDropSpot(0.74, 0.64, state.parkedPatin);
         return {
           activeSportGear: 'none',
           parkedScooter: {
             x: dropX,
-            y: livePlayerTransform.y,
+            y: snapFloorY,
             z: dropZ,
             rotY: livePlayerTransform.rotY,
             colorId: state.selectedKickScooterColor
@@ -4097,6 +4436,13 @@ export const useGameStore = create<GameState>((set, get) => ({
 
   openAtmModal: (bayIndex) =>
     set((state) => {
+      if (
+        state.carBoardingState !== 'outside' ||
+        state.isRidingScooter ||
+        state.activeSportGear !== 'none'
+      ) {
+        return { lastToast: 'Hãy xuống xe trước khi dùng cây ATM!' };
+      }
       const targetIdx = bayIndex ?? state.nearbyAtmBayIndex;
       if (targetIdx === null || targetIdx === undefined) return state;
       const bay = getAtmBayState(targetIdx);
@@ -4161,6 +4507,14 @@ export const useGameStore = create<GameState>((set, get) => ({
 
   kickNearbyAtm: (bayIndex) => {
     const state = get();
+    if (
+      state.carBoardingState !== 'outside' ||
+      state.isRidingScooter ||
+      state.activeSportGear !== 'none'
+    ) {
+      set({ lastToast: 'Hãy xuống xe trước khi đá cây ATM!' });
+      return;
+    }
     const targetIdx = bayIndex ?? state.nearbyAtmBayIndex;
     if (targetIdx === null || targetIdx === undefined) return;
     const spec = ATM_BAY_SPECS[targetIdx];
@@ -4302,9 +4656,277 @@ export const useGameStore = create<GameState>((set, get) => ({
           : state.activeAngryNpcId,
       lastToast: toast ?? state.lastToast
     }));
+  },
+
+  arcadeTokens: 0,
+  nearbyTokenBar: false,
+  tokenBarModalOpen: false,
+  nearbyArcadeSeatId: null,
+  seatedArcadeSeatId: null,
+  nearbyFishSeatId: null,
+  seatedFishSeatId: null,
+  fishInsertedCoins: 0,
+  isFishShooterOpen: false,
+  nearbyGunCabinetId: null,
+  activeGunCabinetId: null,
+  nearbyClawZoneId: null,
+  activeClawZoneId: null,
+  nearbyBilliardsTable: false,
+  isBilliardsOpen: false,
+  activeBilliardsNpcIndex: Math.floor(Math.random() * 4),
+  wonPlushies: [],
+
+  setGameCenterProximity: (nearBar, arcadeSeatId, gunCabinetId = null, clawZoneId = null) =>
+    set((state) => {
+      if (
+        state.nearbyTokenBar === nearBar &&
+        state.nearbyArcadeSeatId === arcadeSeatId &&
+        state.nearbyGunCabinetId === gunCabinetId &&
+        state.nearbyClawZoneId === clawZoneId
+      ) {
+        return state;
+      }
+      return {
+        nearbyTokenBar: nearBar,
+        nearbyArcadeSeatId: arcadeSeatId,
+        nearbyFishSeatId: arcadeSeatId && arcadeSeatId.startsWith('fish-table-') ? arcadeSeatId : null,
+        nearbyGunCabinetId: gunCabinetId,
+        nearbyClawZoneId: clawZoneId
+      };
+    }),
+
+  openTokenBarModal: () => set({ tokenBarModalOpen: true }),
+  closeTokenBarModal: () => set({ tokenBarModalOpen: false }),
+
+  buyArcadeTokens: (qty) => {
+    const count = Math.min(5000, Math.max(50, Math.floor(qty)));
+    const cost = count * 5000;
+    const state = get();
+    if (state.walletBalance < cost) {
+      set({
+        lastToast: `Ví không đủ tiền! Cần ${cost.toLocaleString('vi-VN')}đ để mua ${count.toLocaleString('vi-VN')} Xèng.`
+      });
+      return false;
+    }
+    soundManager.playSalonCompleteChime();
+    set({
+      walletBalance: state.walletBalance - cost,
+      arcadeTokens: state.arcadeTokens + count,
+      lastToast: `Đã mua ${count.toLocaleString('vi-VN')} Xèng (${cost.toLocaleString('vi-VN')}đ). Hiện có ${(state.arcadeTokens + count).toLocaleString('vi-VN')} Xèng!`
+    });
+    return true;
+  },
+
+  sitAtArcadeSeat: (seatId) => {
+    if (get().activeSportGear !== 'none') {
+      set({ lastToast: 'Hãy xuống khỏi Patin / Xe Scooter trước khi ngồi chơi game!' });
+      return;
+    }
+    soundManager.playPlateRollTick();
+    const isFish = seatId.startsWith('fish-table-');
+    set({
+      seatedArcadeSeatId: seatId,
+      seatedFishSeatId: isFish ? seatId : null,
+      moveInput: { x: 0, y: 0 },
+      tokenBarModalOpen: false,
+      lastToast: 'Đã ngồi ghế máy chơi game! Bấm "Đút Xèng" để bắt đầu lượt chơi.'
+    });
+  },
+
+  standUpFromArcadeSeat: () => {
+    soundManager.playPlateRollTick();
+    set({
+      seatedArcadeSeatId: null,
+      seatedFishSeatId: null,
+      isFishShooterOpen: false,
+      activeGunCabinetId: null,
+      activeClawZoneId: null,
+      moveInput: { x: 0, y: 0 }
+    });
+  },
+
+  insertTokenAndPlaySeatedMachine: () => {
+    const state = get();
+    const seatId = state.seatedArcadeSeatId ?? state.seatedFishSeatId;
+    if (!seatId) {
+      set({ lastToast: 'Hãy ngồi xuống ghế đôn trước máy game để Đút Xèng!' });
+      return false;
+    }
+    if (seatId.startsWith('bar-stool-')) {
+      set({ tokenBarModalOpen: true });
+      return true;
+    }
+    if (state.arcadeTokens < 1) {
+      set({
+        lastToast: 'Bạn chưa có Xèng! Hãy bấm "Đứng lên" và lại Quầy bán Xèng mua (5.000đ / 1 Xèng).'
+      });
+      return false;
+    }
+    soundManager.playSalonCompleteChime();
+    if (seatId.startsWith('fish-table-')) {
+      const entryTokens = state.arcadeTokens >= 10 ? 10 : 1;
+      set({
+        arcadeTokens: state.arcadeTokens - entryTokens,
+        fishInsertedCoins: state.fishInsertedCoins + entryTokens * 1000,
+        isFishShooterOpen: true,
+        tokenBarModalOpen: false
+      });
+      return true;
+    }
+    if (seatId.startsWith('gun-cabinet-')) {
+      const cabId = seatId.replace(/-seat$/, '');
+      set({
+        arcadeTokens: state.arcadeTokens - 1,
+        activeGunCabinetId: cabId,
+        tokenBarModalOpen: false
+      });
+      return true;
+    }
+    if (seatId.startsWith('claw-zone-')) {
+      const zoneId = seatId.replace(/-seat$/, '');
+      set({
+        arcadeTokens: state.arcadeTokens - 1,
+        activeClawZoneId: zoneId,
+        tokenBarModalOpen: false
+      });
+      return true;
+    }
+    return false;
+  },
+
+  sitAtFishArcadeSeat: (seatId) => {
+    get().sitAtArcadeSeat(seatId);
+  },
+
+  standUpFromFishArcadeSeat: () => {
+    get().standUpFromArcadeSeat();
+  },
+
+  insertTokenToFishMachine: (qty = 1) => {
+    const count = Math.max(1, Math.floor(qty));
+    const state = get();
+    if (state.arcadeTokens < count) {
+      set({
+        lastToast: 'Bạn chưa có đủ Xèng! Hãy lại Quầy bán Xèng mua với giá 5.000đ / 1 Xèng.'
+      });
+      return false;
+    }
+    const addedCoins = count * 1000;
+    soundManager.playPlateRollTick();
+    set({
+      arcadeTokens: state.arcadeTokens - count,
+      fishInsertedCoins: state.fishInsertedCoins + addedCoins,
+      lastToast: `Đã nạp ${count} Xèng (+${addedCoins.toLocaleString('vi-VN')} Đạn thường)!`
+    });
+    return true;
+  },
+
+  openFishShooterGame: () => {
+    const state = get();
+    if (state.fishInsertedCoins <= 0) {
+      set({
+        lastToast: 'Hãy bấm "Đút Xèng" trước khi nhấn PLAY!'
+      });
+      return;
+    }
+    soundManager.playSalonCompleteChime();
+    set({ isFishShooterOpen: true });
+  },
+
+  closeFishShooterGame: (remainingCoins) => {
+    set((state) => ({
+      isFishShooterOpen: false,
+      fishInsertedCoins:
+        typeof remainingCoins === 'number' ? Math.max(0, Math.floor(remainingCoins)) : state.fishInsertedCoins
+    }));
+  },
+
+  openGunArcadeGame: (cabinetId) => {
+    soundManager.playPlateRollTick();
+    set({ activeGunCabinetId: cabinetId, tokenBarModalOpen: false });
+  },
+
+  closeGunArcadeGame: () => {
+    set({ activeGunCabinetId: null });
+  },
+
+  openClawMachineGame: (zoneId) => {
+    soundManager.playPlateRollTick();
+    set({ activeClawZoneId: zoneId, tokenBarModalOpen: false });
+  },
+
+  closeClawMachineGame: () => {
+    set({ activeClawZoneId: null });
+  },
+
+  setNearbyBilliardsTable: (near) =>
+    set((state) => (state.nearbyBilliardsTable === near ? state : { nearbyBilliardsTable: near })),
+
+  openBilliardsGame: () => {
+    soundManager.playSalonCompleteChime();
+    set({
+      isBilliardsOpen: true,
+      tokenBarModalOpen: false,
+      moveInput: { x: 0, y: 0 }
+    });
+  },
+
+  closeBilliardsGame: () => {
+    set((state) => ({
+      isBilliardsOpen: false,
+      // Rotate to a random challenger NPC after finishing or leaving so the table always feels alive
+      activeBilliardsNpcIndex: (state.activeBilliardsNpcIndex + 1) % 4,
+      moveInput: { x: 0, y: 0 }
+    }));
+  },
+
+  collectWonPlushie: (plushie) => {
+    soundManager.playSalonCompleteChime();
+    set((state) => {
+      const next = [
+        ...state.wonPlushies,
+        { uid: `plush-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`, ...plushie }
+      ];
+      return {
+        wonPlushies: next,
+        lastToast: `🧸 Đã nhặt ${plushie.emoji} ${plushie.name} vào túi! (Tổng: ${next.length} thú cưng)`
+      };
+    });
+  },
+
+  spendArcadeToken: (qty = 1) => {
+    const count = Math.max(1, Math.floor(qty));
+    const state = get();
+    if (state.arcadeTokens < count) {
+      set({ lastToast: 'Bạn cần mua thêm Xèng tại Quầy bán Xèng (5.000đ / 1 Xèng)!' });
+      return false;
+    }
+    soundManager.playPlateRollTick();
+    set({ arcadeTokens: state.arcadeTokens - count });
+    return true;
+  },
+
+  awardArcadeTokens: (qty, reason) => {
+    const count = Math.max(1, Math.floor(qty));
+    soundManager.playSalonCompleteChime();
+    set((state) => ({
+      arcadeTokens: state.arcadeTokens + count,
+      lastToast: reason ?? `🎉 Bạn vừa kiếm được +${count} Xèng thưởng!`
+    }));
   }
 }));
 
 if (import.meta.env.DEV && typeof window !== 'undefined') {
   (window as unknown as { __aeonStore?: typeof useGameStore }).__aeonStore = useGameStore;
 }
+
+const syncNpcSuppressionBus = (state: ReturnType<typeof useGameStore.getState>) => {
+  liveNpcSuppressionState.inCar = state.carBoardingState !== 'outside';
+  liveNpcSuppressionState.isMirrorMode = state.isMirrorMode;
+  liveNpcSuppressionState.mirrorShopId = state.mirrorShopId;
+  liveNpcSuppressionState.isSportMirrorMode = state.isSportMirrorMode;
+  liveNpcSuppressionState.playerX = state.playerPosition[0];
+  liveNpcSuppressionState.playerZ = state.playerPosition[2];
+};
+syncNpcSuppressionBus(useGameStore.getState());
+useGameStore.subscribe(syncNpcSuppressionBus);

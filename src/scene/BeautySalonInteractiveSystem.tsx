@@ -325,6 +325,7 @@ function ActiveSalonServiceStaff() {
   const salonAppliedPedicureColor = useGameStore((s) => s.salonAppliedPedicureColor);
   const isCharacterView = useGameStore((s) => s.isCharacterView);
   const isMirrorMode = useGameStore((s) => s.isMirrorMode);
+  const isInCar = useGameStore((s) => s.carBoardingState !== 'outside');
 
   const station = getSalonStationById(seatedSalonStationId);
   const staffGroupRef = useRef<THREE.Group>(null);
@@ -745,7 +746,7 @@ function ActiveSalonServiceStaff() {
       />
 
       {/* Floating Specialist Role Label (hidden in Mirror/Character view) */}
-      {!isCharacterView && !isMirrorMode && (
+      {!isCharacterView && !isMirrorMode && !isInCar && (
         <Billboard position={[0, staffMeta.pose === 'seated' ? 1.56 : 1.88, 0]}>
           <Text fontSize={0.095} fontWeight={800} color="#fef3c7" anchorX="center" anchorY="middle">
             {staffMeta.name}
@@ -946,7 +947,8 @@ function ActiveSalonServiceStaff() {
 function GuidedZoneFloorMarkers() {
   const guidedZone = useGameStore((s) => s.salonGuidedZone);
   const chasedIds = useGameStore((s) => s.chasedSalonStationIds);
-  if (!guidedZone) return null;
+  const hideGuides = useGameStore((s) => s.isMirrorMode || s.carBoardingState !== 'outside');
+  if (!guidedZone || hideGuides) return null;
 
   const targetKind =
     guidedZone === 'shampoo' ? 'shampoo' : guidedZone === 'blowdry' ? 'blowdry' : 'dye';

@@ -17,7 +17,7 @@ import {
   liveScooterHazard,
   recordHardImpact
 } from './carState';
-import { LIVE_NPC_COLLIDERS, resolveObstacleCollision } from './mallLayout';
+import { isNpcSuppressedAt, LIVE_NPC_COLLIDERS, resolveObstacleCollision } from './mallLayout';
 import {
   liveCombatBus,
   pickRandomGroundPose,
@@ -37,7 +37,13 @@ import {
   type PgFaceExpression
 } from './TucsonShowroomNpcs';
 import { getSharedCottonWeaveBump } from './npcGeometryAndTextures';
+import {
+  getSharedBrushedMetalWearMap,
+  getSharedCarbonWearMap,
+  getSharedRoundedBoxGeo
+} from './roundedCushionGeo';
 import { markSharedGpuAsset } from './staticModelLocalCache';
+import { SoftTranslucentGearHalo } from './SportTryOnProps';
 import {
   buildSculptedBareCalfGeometry,
   buildSculptedBikiniCupGeometry,
@@ -457,6 +463,26 @@ function VinFastScooterMesh({
   const blinkFrontRMatRef = useRef<THREE.MeshStandardMaterial>(null);
   const taillightMatRef = useRef<THREE.MeshStandardMaterial>(null);
   const headlightLensGlareRef = useRef<THREE.MeshBasicMaterial>(null);
+  const leftGripRef = useRef<THREE.Mesh>(null);
+  const rightGripRef = useRef<THREE.Mesh>(null);
+
+  useEffect(() => {
+    if (!isOwned) return;
+    liveScooterState.rootObj = rootRef.current;
+    liveScooterState.leanObj = leanGroupRef.current;
+    liveScooterState.forkObj = forkSteerRef.current;
+    liveScooterState.leftGripObj = leftGripRef.current;
+    liveScooterState.rightGripObj = rightGripRef.current;
+    return () => {
+      if (liveScooterState.rootObj === rootRef.current) {
+        liveScooterState.rootObj = null;
+        liveScooterState.leanObj = null;
+        liveScooterState.forkObj = null;
+        liveScooterState.leftGripObj = null;
+        liveScooterState.rightGripObj = null;
+      }
+    };
+  }, [isOwned]);
 
   const headlightGlareTex = useMemo(() => {
     const c = document.createElement('canvas');
@@ -768,6 +794,12 @@ function VinFastScooterMesh({
     if (frontWheelRef.current) frontWheelRef.current.rotation.x = liveScooterState.wheelSpin;
     if (rearWheelRef.current) rearWheelRef.current.rotation.x = liveScooterState.wheelSpin;
 
+    liveScooterState.rootObj = rootRef.current;
+    liveScooterState.leanObj = leanGroupRef.current;
+    liveScooterState.forkObj = forkSteerRef.current;
+    liveScooterState.leftGripObj = leftGripRef.current;
+    liveScooterState.rightGripObj = rightGripRef.current;
+
     const hlIntensity = isFlashing ? 1.8 + flashPulse * 5.8 : ridingNow ? 4.4 : isUnlocked ? 2.2 : 0.45;
     if (headlightRingMatRef.current) headlightRingMatRef.current.emissiveIntensity = hlIntensity;
     if (headlightCoreMatRef.current) headlightCoreMatRef.current.emissiveIntensity = hlIntensity * 1.25;
@@ -876,14 +908,15 @@ function VinFastScooterMesh({
           </mesh>
         </group>
 
-        {/* Flush Crystal-Clear Vertical Side DRL / Turn Signal Strips on Front Apron Cheeks (Photo 2!) */}
+        {/* Flush Crystal-Clear Vertical Side DRL / Turn Signal Strips (Beveled Rounded Housing!) */}
         {([-1, 1] as const).map((side) => (
           <mesh
             key={`front-drl-${side}`}
             position={[side * 0.148, 0.675, 0.468]}
             rotation={[-0.36, side * 0.56, side * -0.10]}
+            castShadow
+            geometry={getSharedRoundedBoxGeo(0.024, 0.148, 0.014, 0.008, 0.004)}
           >
-            <boxGeometry args={[0.024, 0.148, 0.014]} />
             <meshStandardMaterial
               ref={side === -1 ? blinkFrontLMatRef : blinkFrontRMatRef}
               color="#fff4d6"
@@ -915,15 +948,24 @@ function VinFastScooterMesh({
           />
         </mesh>
 
-        {/* Silver Recessed Folding Passenger Footpegs on Both Rear Lower Flanks (Photos 1 & 2!) */}
+        {/* Silver Recessed Folding Passenger Footpegs (Beveled CNC Aluminum + Subtle Scuff Texture) */}
         {([-1, 1] as const).map((side) => (
           <mesh
             key={`footpeg-${side}`}
             position={[side * 0.196, 0.372, -0.245]}
             rotation={[0.26, side * 0.12, 0]}
+            castShadow
+            receiveShadow
+            geometry={getSharedRoundedBoxGeo(0.024, 0.026, 0.105, 0.008, 0.004)}
           >
-            <boxGeometry args={[0.024, 0.026, 0.105]} />
-            <meshStandardMaterial color="#d8e0eb" metalness={0.88} roughness={0.22} envMap={env} />
+            <meshStandardMaterial
+              color="#d8e0eb"
+              metalness={0.88}
+              roughness={0.24}
+              bumpMap={getSharedBrushedMetalWearMap()}
+              bumpScale={0.004}
+              envMap={env}
+            />
           </mesh>
         ))}
 
@@ -935,14 +977,15 @@ function VinFastScooterMesh({
           <meshStandardMaterial color="#dce3ec" roughness={0.22} metalness={0.88} envMap={env} />
         </mesh>
 
-        {/* === 4. FLUSH TAIL INDICATORS, RUBY LED TAILLIGHT, REAR FENDER & LIVE 29A PLATE === */}
+        {/* === 4. FLUSH TAIL INDICATORS, RUBY LED TAILLIGHT, BEVELED REAR FENDER & LIVE 29A PLATE === */}
         {([-1, 1] as const).map((side) => (
           <mesh
             key={`rear-blink-${side}`}
             position={[side * 0.132, 0.652, -0.742]}
             rotation={[0.32, side * 0.42, 0]}
+            castShadow
+            geometry={getSharedRoundedBoxGeo(0.020, 0.032, 0.095, 0.008, 0.004)}
           >
-            <boxGeometry args={[0.020, 0.032, 0.095]} />
             <meshStandardMaterial
               color="#f8fafc"
               emissive="#ff9500"
@@ -951,9 +994,8 @@ function VinFastScooterMesh({
             />
           </mesh>
         ))}
-        {/* Sleek recessed ruby LED tail bar */}
-        <mesh position={[0, 0.642, -0.848]}>
-          <boxGeometry args={[0.165, 0.052, 0.026]} />
+        {/* Sleek recessed beveled ruby LED tail bar */}
+        <mesh position={[0, 0.642, -0.848]} castShadow geometry={getSharedRoundedBoxGeo(0.165, 0.052, 0.026, 0.012, 0.006)}>
           <meshStandardMaterial
             ref={taillightMatRef}
             color="#ff1a2c"
@@ -962,16 +1004,20 @@ function VinFastScooterMesh({
             roughness={0.16}
           />
         </mesh>
-        {/* Angled rear splash fender + mudguard */}
-        <mesh position={[0, 0.455, -0.865]} rotation={[0.32, 0, 0]} castShadow>
-          <boxGeometry args={[0.135, 0.255, 0.026]} />
-          <meshStandardMaterial {...darkTrimMat} />
+        {/* Angled beveled rear splash fender + carbon-weave textured mudguard */}
+        <mesh
+          position={[0, 0.455, -0.865]}
+          rotation={[0.32, 0, 0]}
+          castShadow
+          receiveShadow
+          geometry={getSharedRoundedBoxGeo(0.135, 0.255, 0.026, 0.016, 0.007)}
+        >
+          <meshStandardMaterial {...darkTrimMat} bumpMap={getSharedCarbonWearMap()} bumpScale={0.006} />
         </mesh>
-        {/* Live 3D Vietnamese License Plate ("29A - XXX.XX") */}
+        {/* Live 3D Vietnamese License Plate ("29A - XXX.XX") with beveled frame */}
         {plateTex ? (
           <group position={[0, 0.465, -0.895]} rotation={[0.28, Math.PI, 0]}>
-            <mesh>
-              <boxGeometry args={[0.21, 0.155, 0.014]} />
+            <mesh castShadow receiveShadow geometry={getSharedRoundedBoxGeo(0.21, 0.155, 0.014, 0.012, 0.004)}>
               <meshStandardMaterial color="#cbd5e1" roughness={0.32} metalness={0.55} />
             </mesh>
             <mesh position={[0, 0, 0.009]}>
@@ -980,8 +1026,12 @@ function VinFastScooterMesh({
             </mesh>
           </group>
         ) : (
-          <mesh position={[0, 0.475, -0.888]} rotation={[0.28, 0, 0]}>
-            <boxGeometry args={[0.15, 0.10, 0.01]} />
+          <mesh
+            position={[0, 0.475, -0.888]}
+            rotation={[0.28, 0, 0]}
+            castShadow
+            geometry={getSharedRoundedBoxGeo(0.15, 0.10, 0.01, 0.010, 0.003)}
+          >
             <meshStandardMaterial color="#103978" roughness={0.42} />
           </mesh>
         )}
@@ -1132,7 +1182,11 @@ function VinFastScooterMesh({
             {([-1, 1] as const).map((side) => (
               <group key={side}>
                 {/* Ribbed matte-black handlebar grip */}
-                <mesh position={[side * 0.235, 0.006, -0.026]} rotation={[0, 0, Math.PI / 2]}>
+                <mesh
+                  ref={side === 1 ? leftGripRef : rightGripRef}
+                  position={[side * 0.235, 0.006, -0.026]}
+                  rotation={[0, 0, Math.PI / 2]}
+                >
                   <cylinderGeometry args={[0.018, 0.019, 0.175, 14]} />
                   <meshStandardMaterial color="#181b21" roughness={0.86} />
                 </mesh>
@@ -1167,17 +1221,12 @@ function VinFastScooterMesh({
           </group>
         </group>
 
-        {/* Subtle glowing golden/green indicator ring beneath owned scooter when parked */}
+        {/* Soft translucent glowing floor halo surrounding owned scooter when parked/dismounted */}
         {isOwned && !isRiding && (
-          <mesh position={[0, 0.02, 0]} rotation={[-Math.PI / 2, 0, 0]}>
-            <ringGeometry args={[0.58, 0.72, 32]} />
-            <meshBasicMaterial
-              color={isUnlocked ? '#22c55e' : '#facc15'}
-              transparent
-              opacity={0.72}
-              side={THREE.DoubleSide}
-            />
-          </mesh>
+          <SoftTranslucentGearHalo
+            radius={0.92}
+            colorHex={isUnlocked ? '#34d399' : '#fde047'}
+          />
         )}
       </group>
     </group>
@@ -1402,6 +1451,17 @@ function VinFastBikiniPgGirl({
     const [px, , pz] = store.playerPosition;
     const curX = cfg.position[0] + pgSim.offsetX;
     const curZ = cfg.position[2] + pgSim.offsetZ;
+    if (isNpcSuppressedAt(curX, curZ)) {
+      if (rootRef.current && rootRef.current.visible) rootRef.current.visible = false;
+      LIVE_NPC_COLLIDERS.delete(cfg.id);
+      if (liveCombatBus.nearbyPgNpcId === cfg.id) {
+        liveCombatBus.nearbyPgNpcId = null;
+        store.setNearbyPgNpc(null);
+      }
+      return;
+    }
+    if (rootRef.current && !rootRef.current.visible) rootRef.current.visible = true;
+    LIVE_NPC_COLLIDERS.set(cfg.id, { x: curX, z: curZ, radius: 0.34, isStaff: true });
     const dxP = px - curX;
     const dzP = pz - curZ;
     const distP = Math.hypot(dxP, dzP);
@@ -1933,6 +1993,19 @@ function VinFastSalesLadyNpc({
     const nowMs = performance.now();
     const sim = simRef.current;
     const store = useGameStore.getState();
+    if (isNpcSuppressedAt(sim.x, sim.z)) {
+      if (rootRef.current && rootRef.current.visible) rootRef.current.visible = false;
+      LIVE_NPC_COLLIDERS.delete('vinfast-salesman');
+      if (store.nearbyFightableNpcId === salesId) {
+        store.setNearbyFightableNpcId(null);
+      }
+      if (liveCombatBus.activeNpcId === salesId) {
+        liveCombatBus.activeNpcId = null;
+        store.setActiveAngryNpcId(null);
+      }
+      return;
+    }
+    if (rootRef.current && !rootRef.current.visible) rootRef.current.visible = true;
     const [px, , pz] = store.playerPosition;
     const dxP = px - sim.x;
     const dzP = pz - sim.z;
@@ -2437,6 +2510,7 @@ export function VinFastShowroom({
   const plateNumber = useGameStore((s) => s.vinFastPlateNumber);
   const vinFastUnlocked = useGameStore((s) => s.vinFastUnlocked);
   const isRidingScooter = useGameStore((s) => s.isRidingScooter);
+  const isInCar = useGameStore((s) => s.carBoardingState !== 'outside');
 
   const marqueeTex = useMemo(createVinFastMarqueeTexture, []);
   const skylineTex = useMemo(createVinFastCenterSkylineTexture, []);
@@ -2654,7 +2728,7 @@ export function VinFastShowroom({
       <DroppedVinFastKeyBundle />
 
       {/* === 3 BLENDER-SCULPTED BIKINI PG DANCERS & FEMALE SALES CONSULTANT (KEEP MOUNTED FOR ZERO STUTTER) === */}
-      <group visible={isActiveZone}>
+      <group visible={isActiveZone && !isInCar}>
         {VINFAST_BIKINI_PGS.map((cfg) => (
           <VinFastBikiniPgGirl key={cfg.id} cfg={cfg} kit={femaleKit} env={env} />
         ))}

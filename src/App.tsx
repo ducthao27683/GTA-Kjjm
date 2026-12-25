@@ -2,16 +2,37 @@ import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type React
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import { AeonMallWorld } from './scene/AeonMallWorld';
-import { NpcCharacters } from './scene/NpcCharacters';
+import { NPCStreamManagerHost } from './scene/NPCStreamManager';
 import { ShopStaffNpc } from './scene/ShopStaffNpc';
+import { useFloorIsolationState } from './scene/MallLodEngine';
 import { PlayerCharacter } from './scene/PlayerCharacter';
+import { ProtagonistControllerHost } from './scene/ProtagonistController';
 import { CameraOcclusionController } from './scene/CameraOcclusionController';
+import { CinematicComposerGate } from './scene/CinematicPostProcessing';
+import { GpuStreamingSchedulerHost } from './scene/gpuStreamingScheduler';
+import {
+  GpuMemoryMonitorHost,
+  MAX_MOBILE_PIXEL_RATIO
+} from './scene/GpuMemoryMonitor';
+import {
+  PcPerformanceOptimizerHost,
+  getGraphicsQualityProfile
+} from './scene/pcPerformanceOptimizer';
 import { MobileControls } from './components/MobileControls';
 import { ShopHUD } from './components/ShopHUD';
 import { NpcStylistModal } from './components/NpcStylistModal';
 import { VinFastDealershipModal } from './components/VinFastDealershipModal';
 import { GtaLoadingScreen } from './components/GtaLoadingScreen';
+import { RoyalCharacterSelectOverlay } from './components/RoyalCharacterSelectOverlay';
+import { RoyalCharacterSelectStage } from './scene/RoyalCharacterSelectStage';
+import {
+  registerLogoutCleanup,
+  subscribeToAuthChanges,
+  syncSessionAndResolveCharacterRoute
+} from './auth/authService';
 import { preloadAllGameAssetsToLocalCache } from './scene/gameAssetPreloader';
+import { bindKtx2RendererSupport, getSharedDracoLoader } from './scene/gltfCompressionRuntime';
+import { setGlobalMaxTextureAnisotropy } from './scene/staticModelLocalCache';
 import { useGameStore } from './store/useGameStore';
 import { soundManager } from './audio/soundManager';
 
@@ -68,13 +89,34 @@ function DeferredMount({ delayMs, children }: { delayMs: number; children: React
 }
 
 /**
+ * Restores standard gameplay perspective FOV (50°) when transitioning from the Royal Gallery into AEON Mall.
+ */
+function GameplayCameraFovReset() {
+  const camera = useThree((s) => s.camera);
+  useEffect(() => {
+    const persp = camera as THREE.PerspectiveCamera;
+    if (persp.isPerspectiveCamera && persp.fov !== 50) {
+      persp.fov = 50;
+      persp.updateProjectionMatrix();
+    }
+  }, [camera]);
+  return null;
+}
+
+/**
  * Targets crisp HD/Retina rendering (capped at 1.5x DPR to prevent GPU fill-rate
  * stalls on high-density displays) and adapts smoothly down to 1.0x when frame times rise.
  */
 function AdaptiveRetinaController({ isSoftwareGl }: { isSoftwareGl: boolean }) {
   const setDpr = useThree((s) => s.setDpr);
   const currentDprRef = useRef<number>(
-    isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 1.5)
+    isSoftwareGl
+      ? 1
+      : Math.min(
+          window.devicePixelRatio || 1,
+          MAX_MOBILE_PIXEL_RATIO,
+          getGraphicsQualityProfile().maxDpr
+        )
   );
   const ewmaDtRef = useRef<number>(1 / 60);
   const cooldownRef = useRef<number>(1.2);
@@ -82,36 +124,78 @@ function AdaptiveRetinaController({ isSoftwareGl }: { isSoftwareGl: boolean }) {
   useFrame((_, rawDelta) => {
     if (isSoftwareGl) return;
     const dt = Math.min(rawDelta, 0.1);
-    ewmaDtRef.current = ewmaDtRef.current * 0.9 + dt * 0.1;
+    ewmaDtRef.current = ewmaDtRef.current * 0.88 + dt * 0.12;
     cooldownRef.current -= dt;
     if (cooldownRef.current > 0) return;
 
-    const nativeMax = Math.min(window.devicePixelRatio || 1, 1.5);
-    const minRetina = 1.0;
-    const cur = currentDprRef.current;
+    const prof = getGraphicsQualityProfile();
+    const nativeMax = Math.min(
+      window.devicePixelRatio || 1,
+      MAX_MOBILE_PIXEL_RATIO,
+      prof.maxDpr
+    );
+    const minRetina = prof.minDpr;
+    let cur = currentDprRef.current;
 
-    if (ewmaDtRef.current > 1 / 38 && cur > minRetina + 0.05) {
-      const next = Math.max(minRetina, +(cur - 0.25).toFixed(2));
+    if (cur > nativeMax + 0.02) {
+      cur = nativeMax;
+      currentDprRef.current = cur;
+      setDpr(cur);
+      cooldownRef.current = 0.8;
+      return;
+    }
+
+    if (ewmaDtRef.current > 1 / 46 && cur > minRetina + 0.04) {
+      const next = Math.max(minRetina, +(cur - 0.12).toFixed(2));
       currentDprRef.current = next;
       setDpr(next);
-      cooldownRef.current = 1.0;
-    } else if (ewmaDtRef.current < 1 / 54 && cur < nativeMax - 0.05) {
-      const next = Math.min(nativeMax, +(cur + 0.15).toFixed(2));
+      cooldownRef.current = 0.9;
+    } else if (ewmaDtRef.current < 1 / 56 && cur < nativeMax - 0.04) {
+      const next = Math.min(nativeMax, +(cur + 0.08).toFixed(2));
       currentDprRef.current = next;
       setDpr(next);
-      cooldownRef.current = 1.8;
+      cooldownRef.current = 2.2;
     }
   });
 
   return null;
 }
 
+function Floor1And2MallNpcLayer() {
+  const floorIso = useFloorIsolationState();
+  // Unmount Floor 1/2 Shop Staff & Shoppers completely when stepped onto Floor 4 or inside an Apartment!
+  if (!floorIso.mountLowerMall || !floorIso.mountFloor1Details) return null;
+  return (
+    <>
+      <DeferredMount delayMs={0}>
+        <Suspense fallback={null}>
+          <ShopStaffNpc />
+        </Suspense>
+      </DeferredMount>
+      <DeferredMount delayMs={0}>
+        <Suspense fallback={null}>
+          <NPCStreamManagerHost />
+        </Suspense>
+      </DeferredMount>
+    </>
+  );
+}
+
 export default function App() {
   const loadCatalog = useGameStore((s) => s.loadCatalog);
   const loadNpcs = useGameStore((s) => s.loadNpcs);
+  const authUser = useGameStore((s) => s.authUser);
+  const isGuestTrialMode = useGameStore((s) => s.isGuestTrialMode);
+  const setAuthSessionState = useGameStore((s) => s.setAuthSessionState);
+  const resetSessionForLogout = useGameStore((s) => s.resetSessionForLogout);
+  const hasConfirmedCharacterSelect = useGameStore((s) => s.hasConfirmedCharacterSelect);
+  const isBilliardsOpen = useGameStore((s) => s.isBilliardsOpen);
   const isSoftwareGl = useMemo(detectSoftwareWebGL, []);
   const targetDpr = useMemo<[number, number] | number>(
-    () => (isSoftwareGl ? 1 : [1, 1.5]),
+    () =>
+      isSoftwareGl
+        ? 1
+        : [0.75, Math.min(MAX_MOBILE_PIXEL_RATIO, getGraphicsQualityProfile().maxDpr)],
     [isSoftwareGl]
   );
 
@@ -145,9 +229,9 @@ export default function App() {
       const t2 = window.setTimeout(() => {
         setGameReady(true);
         soundManager.ensureBgmStarted();
-      }, 460);
+      }, 240);
       finishTimersRef.current.push(t2);
-    }, 260);
+    }, 120);
     finishTimersRef.current.push(t1);
   }, []);
 
@@ -155,6 +239,65 @@ export default function App() {
     sceneReadyRef.current = true;
     realPercentRef.current = 100;
   }, []);
+
+  // Lắng nghe onAuthStateChanged để tự động giữ phiên khi tải lại trang + đồng bộ users/{uid} & characters
+  useEffect(() => {
+    let cancelled = false;
+    const unregisterCleanup = registerLogoutCleanup(() => {
+      resetSessionForLogout();
+    });
+
+    const unsubscribeAuth = subscribeToAuthChanges(async (nextUser) => {
+      if (cancelled) return;
+      if (!nextUser) {
+        setAuthSessionState({
+          authUser: null,
+          authHydrated: true,
+          authBusy: false,
+          authScreen: 'login',
+          userCharacters: [],
+          activeCharacterProfile: null
+        });
+        return;
+      }
+
+      setAuthSessionState({
+        authUser: nextUser,
+        authHydrated: true,
+        authBusy: true,
+        isGuestTrialMode: false
+      });
+
+      try {
+        const { characters, nextScreen } = await syncSessionAndResolveCharacterRoute(nextUser);
+        if (cancelled) return;
+        setAuthSessionState({
+          authUser: nextUser,
+          authHydrated: true,
+          authBusy: false,
+          isGuestTrialMode: false,
+          userCharacters: characters,
+          authScreen: nextScreen
+        });
+      } catch {
+        if (cancelled) return;
+        setAuthSessionState({
+          authUser: nextUser,
+          authHydrated: true,
+          authBusy: false,
+          isGuestTrialMode: false,
+          userCharacters: [],
+          authScreen: 'create_character'
+        });
+      }
+    });
+
+    return () => {
+      cancelled = true;
+      unregisterCleanup();
+      unsubscribeAuth();
+    };
+  }, [setAuthSessionState, resetSessionForLogout]);
 
   useEffect(() => {
     soundManager.initAutoUnlock();
@@ -198,7 +341,7 @@ export default function App() {
   // while WebGL compiles shaders & mounts shop/NPC layers seamlessly behind the splash.
   useEffect(() => {
     if (gameReady) return;
-    const MIN_SPLASH_MS = 2300;
+    const MIN_SPLASH_MS = 1150;
     let rafId = 0;
 
     const stageLabelForPct = (pct: number): string => {
@@ -265,7 +408,8 @@ export default function App() {
     <div className="canvas-wrapper">
       {preloadDone && (
         <Canvas
-          shadows={isSoftwareGl ? false : 'soft'}
+          frameloop={isBilliardsOpen ? 'never' : 'always'}
+          shadows={!isSoftwareGl ? 'soft' : false}
           dpr={targetDpr}
           camera={{ position: [0, 2.2, 9.0], fov: 50, near: 0.16, far: 165 }}
           gl={{
@@ -274,13 +418,18 @@ export default function App() {
             stencil: false,
             depth: true,
             toneMapping: THREE.ACESFilmicToneMapping,
-            toneMappingExposure: 1.06
+            toneMappingExposure: 1.05
           }}
           onCreated={({ gl }) => {
+            gl.setPixelRatio(Math.min(window.devicePixelRatio || 1, MAX_MOBILE_PIXEL_RATIO));
             gl.outputColorSpace = THREE.SRGBColorSpace;
-            if (!isSoftwareGl) {
-              gl.shadowMap.type = THREE.PCFSoftShadowMap;
-            }
+            gl.shadowMap.enabled = !isSoftwareGl;
+            gl.shadowMap.type = THREE.PCFSoftShadowMap;
+            gl.shadowMap.autoUpdate = false;
+            gl.shadowMap.needsUpdate = !isSoftwareGl;
+            setGlobalMaxTextureAnisotropy(Math.min(4, gl.capabilities.getMaxAnisotropy() || 1));
+            getSharedDracoLoader();
+            bindKtx2RendererSupport(gl);
             const dom = gl.domElement;
             dom.addEventListener(
               'webglcontextlost',
@@ -289,40 +438,48 @@ export default function App() {
               },
               false
             );
-            dom.addEventListener(
-              'webglcontextrestored',
-              () => {
-                gl.shadowMap.needsUpdate = true;
-              },
-              false
-            );
           }}
         >
-          <color attach="background" args={['#f4f1f5']} />
-          <fog attach="fog" args={['#eef3f8', 58, 132]} />
+          <color
+            attach="background"
+            args={[hasConfirmedCharacterSelect ? '#ebe6df' : '#e9eef3']}
+          />
+          {!hasConfirmedCharacterSelect && (
+            <fog attach="fog" args={['#e9eef3', 34.0, 72.0]} />
+          )}
           <SceneFirstFrameSignal onReady={handleSceneFirstFrame} />
           <AdaptiveRetinaController isSoftwareGl={isSoftwareGl} />
-          <CameraOcclusionController />
-          <Suspense fallback={null}>
-            <AeonMallWorld />
-          </Suspense>
-          <Suspense fallback={null}>
-            <PlayerCharacter />
-          </Suspense>
-          <DeferredMount delayMs={0}>
+          <GpuMemoryMonitorHost />
+          <GpuStreamingSchedulerHost />
+          <PcPerformanceOptimizerHost isSoftwareGl={isSoftwareGl} />
+          <CinematicComposerGate isSoftwareGl={isSoftwareGl} />
+          {/* Pre-warm AEON MALL 3D ngay khi vào màn chọn nhân vật */}
+          <group visible={hasConfirmedCharacterSelect}>
             <Suspense fallback={null}>
-              <ShopStaffNpc />
+              <AeonMallWorld />
             </Suspense>
-          </DeferredMount>
-          <DeferredMount delayMs={120}>
+          </group>
+          {!hasConfirmedCharacterSelect ? (
             <Suspense fallback={null}>
-              <NpcCharacters />
+              <RoyalCharacterSelectStage />
             </Suspense>
-          </DeferredMount>
+          ) : (
+            <>
+              <GameplayCameraFovReset />
+              <CameraOcclusionController />
+              <Suspense fallback={null}>
+                <PlayerCharacter />
+              </Suspense>
+              <ProtagonistControllerHost />
+              <Floor1And2MallNpcLayer />
+            </>
+          )}
         </Canvas>
       )}
 
-      {gameReady && (
+      {gameReady && !hasConfirmedCharacterSelect && <RoyalCharacterSelectOverlay />}
+
+      {gameReady && hasConfirmedCharacterSelect && (
         <>
           <MobileControls />
           <ShopHUD />

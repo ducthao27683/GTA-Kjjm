@@ -188,7 +188,14 @@ export const liveScooterState = {
   // Per-scooter saved parked transforms so player can switch between ANY of the 5 scooters with the master keys!
   parkedScooters: {} as Partial<
     Record<VinFastColorId, { x: number; y: number; z: number; yaw: number; unlocked: boolean }>
-  >
+  >,
+
+  // Live Three.js scene-graph handles of the active owned scooter for zero-lag 1:1 handlebar grip IK
+  rootObj: null as THREE.Object3D | null,
+  leanObj: null as THREE.Object3D | null,
+  forkObj: null as THREE.Object3D | null,
+  leftGripObj: null as THREE.Object3D | null,
+  rightGripObj: null as THREE.Object3D | null
 };
 
 /** Drop a shiny ring of VinFast master scooter keys onto the mall floor from the knocked-down sales NPC. */
@@ -279,7 +286,7 @@ export function worldToScooterLocal(wx: number, wz: number): [number, number] {
 
 /** World position of the rider's seat pocket shifted forward on the front saddle so both hands grip the handlebars cleanly. */
 export function getScooterSeatWorldPos(): [number, number, number] {
-  const [wx, wz] = scooterLocalToWorld(0, -0.09);
+  const [wx, wz] = scooterLocalToWorld(0, -0.055);
   return [wx, liveScooterState.y + 0.742, wz];
 }
 

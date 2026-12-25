@@ -2,18 +2,23 @@ import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal, useFrame, useThree } from '@react-three/fiber';
 import { Billboard, Text } from '@react-three/drei';
 import * as THREE from 'three';
+import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
+import { liveProtagonistLookOffset } from './ProtagonistController';
+import { getSharedRoundedBoxGeo } from './roundedCushionGeo';
 import { useGameStore, type FacialExpression } from '../store/useGameStore';
 import { soundManager } from '../audio/soundManager';
 import {
   detectShopAtPosition,
   getShopConfig,
   hasUnobstructedReach,
+  resolveObstacleCollision,
   resolvePlayerCollision,
   SHOPS_LAYOUT,
   winmartLocalToWorld
 } from './mallLayout';
 import { detectBlueprintZoneName, isPositionInsideAnyShop } from './MallLodEngine';
 import { liveCombatBus, livePickupAnim } from './combatState';
+import { computePhoenixBobY, liveFloor2State } from './floor2FlightAndWeaponState';
 import {
   ATRIUM_MASSAGE_CHAIRS,
   getMassageChairById,
@@ -38,6 +43,19 @@ import {
   liveBbqState
 } from './bbqState';
 import {
+  isDefaultFootwearMeshName,
+  ModularGlbPartOverlay,
+  resolveSalonHairGlbUrl
+} from './modularCharacterSystem';
+import {
+  findNearestArcadeMachineSeat,
+  findNearestClawZone,
+  findNearestGunCabinet,
+  getArcadeMachineSeatById,
+  isNearTokenBar,
+  type ArcadeMachineSeatDef
+} from './gameCenterState';
+import {
   findNearbyRestroomAction,
   getRestroomStallById,
   liveRestroomState
@@ -48,6 +66,7 @@ import {
   liveSportGearState,
   liveSportGymState,
   PATIN_PALETTES,
+  SPORT_BOXING_BAG_STATION,
   SPORT_GEAR_PHYSICS,
   SPORT_GYM_BENCH_STATION,
   SPORT_MIRROR_STATION,
@@ -73,6 +92,7 @@ import {
   isBakerySeatOccupiedByNpc
 } from './bakeryDiningState';
 import { BakeryOrderMesh3D } from './BakeryOrderMesh3D';
+import { BakeryBreadGlbProp, BbqFoodBowlGlbProp } from './Tang1FoodDrinkGlbProps';
 import {
   WINMART_BASKET_PICKUP_SPOTS,
   WINMART_CARRIER_PICKUP_TARGETS,
@@ -92,14 +112,26 @@ import {
   ELEVATOR_CABIN_A_RECT,
   ESCALATOR_SPEC,
   FLOOR2_DECK_Y,
+  FLOOR4_DECK_Y,
   FOUNTAIN_BENCH_SEATS,
+  callElevatorToFloor,
   getFountainSeatById,
   isFountainSeatOccupied,
   isPointInsideElevatorCabinA,
   liveElevatorState,
   liveEscalatorState,
-  resolveFloor2Position
+  snapEscalatorProgressToBrightTread,
+  notifyEscalatorState,
+  resolveFloor2Position,
+  resolveFloor4Position
 } from './verticalTransportState';
+import {
+  findNearestCorridorApartmentDoor,
+  liveVillaState,
+  notifyVillaUI,
+  resolveVillaWorldCollision,
+  VILLA_STAGE_ORIGIN
+} from './villaApartmentState';
 import {
   getDriverDoorHandleWorldPos,
   getDriverDoorOpenStandWorldPos,
@@ -132,34 +164,32 @@ import {
 } from './safeTextureLoader';
 import {
   CHARACTER_REFINEMENT_CONFIG,
+  configureRefinedBodySkinMaterial,
   configureRefinedFaceMaterial,
   configureRefinedHairMaterial,
+  configureRefinedHuongBodySkinMaterial,
+  configureRefinedHuongFaceMaterial,
   createBlackLotusTopTexture,
   createRefinedExpressionTexture,
   livePlayerTransform,
-  refineCharacterBodyContour,
   sculptStudioFaceGeometry,
   sculptStudioHairGeometry,
-  sculptStudioHipGluteShape,
-  sculptStudioLegsAndAnkles,
-  sculptStudioTorsoWidth,
-  sculptStudioUpperArms,
-  tailorWardrobeMeshToBody,
-  type FaceBlendShaderUniforms
+  type FaceBlendShaderUniforms,
+  type HuongSkinSyncUniform
 } from './characterRefinement';
 
-const OPTIONAL_CHARACTER_GLB = import.meta.glob('../../public/models/character.glb', {
+const OPTIONAL_CHARACTER_GLB = import.meta.glob('../../public/models/characters/kjjm/character.glb', {
   query: '?url',
   import: 'default'
 });
 const HAS_CUSTOM_GLB = Object.keys(OPTIONAL_CHARACTER_GLB).length > 0;
-const HAS_STUDIO_GLB = Object.keys(import.meta.glob('../../public/models/character-studio.glb', {
+const HAS_STUDIO_GLB = Object.keys(import.meta.glob('../../public/models/characters/kjjm/character-studio.glb', {
   query: '?url',
   import: 'default'
 })).length > 0;
-const CHARACTER_MODEL_URL = HAS_STUDIO_GLB ? '/models/character-studio.glb' : '/models/character.glb';
-const WARDROBE_MODEL_URL = '/models/character-wardrobe.glb';
-const FULLBODY2_MODEL_URL = '/models/FullBody2.glb';
+const CHARACTER_MODEL_URL = HAS_STUDIO_GLB ? '/models/characters/kjjm/character-studio.glb?v=11' : '/models/characters/kjjm/character.glb';
+const KJJ_OUTFIT_CHIC_URL = CHARACTER_MODEL_URL;
+const WARDROBE_MODEL_URL = '/models/characters/kjjm/Outfit/wardrobe_pack.glb';
 
 // Pre-allocated zero-GC vectors for 1:1 fist-grip to barbell / cable-bar world-matrix sync
 const _gymVecA = new THREE.Vector3();
@@ -326,6 +356,11 @@ interface BoneRestEntry {
   parentCharQuat: THREE.Quaternion;
   parentCharQuatInv: THREE.Quaternion;
   currentAngles: THREE.Vector3; // Smoothed (pitch X, yaw Y, roll Z) in character space
+  restDirChar?: THREE.Vector3;
+  boneLen?: number;
+  charScene?: THREE.Object3D;
+  restBoneCharQuat?: THREE.Quaternion;
+  restPalmChar?: THREE.Vector3;
 }
 
 function createAeonBagTexture(): THREE.CanvasTexture {
@@ -1217,11 +1252,11 @@ function AccessoryAttachment({ item }: { item: CatalogItem | null }) {
 /**
  * Blender-detailed 3D Try-On Footwear (Stiletto High Heels & Mary Jane Flats)
  * Portaled onto `foot_l` / `foot_r` with the exact decomposed inverse-bind matrix so every shoe
- * wraps around the character's measured bare foot (X∈[0.048,0.138], Y∈[0.051,0.140], Z∈[-0.012,0.199])
+ * wraps around the character's measured bare foot (Xâˆˆ[0.048,0.138], Yâˆˆ[0.051,0.140], Zâˆˆ[-0.012,0.199])
  * to the millimeter while touching the floor cleanly at Y=0!
  */
 /**
- * Detailed 3D Inline Roller Skate ("Giầy trượt Patin" — Hồng / Xanh / Đỏ) portaled onto
+ * Detailed 3D Inline Roller Skate ("Giáº§y trÆ°á»£t Patin" â€” Há»“ng / Xanh / Äá») portaled onto
  * `foot_l` / `foot_r` with CNC aluminum rail, hard sport boot, ankle cuff & 4 spinning glowing wheels!
  */
 function PatinSkateAttachment({
@@ -1241,7 +1276,7 @@ function PatinSkateAttachment({
     return { pos: p, quat: q, scl: s };
   }, [bindInvMatrix]);
 
-  const wheelRefs = useRef<Array<THREE.Mesh | null>>([null, null, null, null]);
+  const wheelRefs = useRef<Array<THREE.Object3D | null>>([null, null, null, null]);
   useFrame(() => {
     const spin = liveSportGearState.wheelSpin;
     for (let i = 0; i < 4; i++) {
@@ -1252,78 +1287,113 @@ function PatinSkateAttachment({
 
   const pal = PATIN_PALETTES[colorId] ?? PATIN_PALETTES.pink;
   const sign = side === 'left' ? 1 : -1;
-  const cx = sign * 0.0928;
-  const wheelZ = [-0.02, 0.052, 0.124, 0.196];
+  const cx = sign * 0.094;
+  const wheelZ = [-0.024, 0.048, 0.120, 0.192];
 
   return (
     <group position={pos} quaternion={quat} scale={scl}>
       <group name={`patinSkate_${side}`}>
-        {/* Hard sport outer boot wrapping bare foot */}
-        <mesh position={[cx, 0.088, 0.092]} scale={[1.06, 0.96, 2.28]} castShadow>
-          <cylinderGeometry args={[0.052, 0.054, 0.084, 20]} />
-          <meshPhysicalMaterial color={pal.bootHex} roughness={0.28} clearcoat={0.55} />
+        {/* Wider, chunkier rounded cushioned sole/midsole platform ("bàn/đế to hơn, các góc bo tròn hơn") */}
+        <mesh
+          position={[cx, 0.056, 0.088]}
+          castShadow
+          geometry={getSharedRoundedBoxGeo(0.118, 0.022, 0.276, 0.018, 0.009)}
+        >
+          <meshPhysicalMaterial color={pal.cuffHex} roughness={0.30} clearcoat={0.48} />
         </mesh>
-        {/* Rounded toe cap */}
-        <mesh position={[cx, 0.078, 0.195]} scale={[1.0, 0.78, 1.1]} castShadow>
-          <sphereGeometry args={[0.052, 16, 12]} />
-          <meshPhysicalMaterial color={pal.cuffHex} roughness={0.25} clearcoat={0.65} />
+
+        {/* Plump, smoothly rounded hard-shell lower boot body */}
+        <mesh
+          position={[cx, 0.084, 0.086]}
+          castShadow
+          geometry={getSharedRoundedBoxGeo(0.112, 0.064, 0.238, 0.030, 0.020)}
+        >
+          <meshPhysicalMaterial color={pal.bootHex} roughness={0.25} clearcoat={0.68} />
         </mesh>
-        {/* High protective ankle cuff + buckle strap */}
-        <mesh position={[cx, 0.155, 0.036]} castShadow>
-          <cylinderGeometry args={[0.056, 0.054, 0.105, 20]} />
-          <meshPhysicalMaterial color={pal.cuffHex} roughness={0.3} clearcoat={0.45} />
+
+        {/* Wide sculpted rounded toe dome */}
+        <mesh position={[cx, 0.078, 0.192]} scale={[1.04, 0.76, 1.16]} castShadow>
+          <sphereGeometry args={[0.054, 18, 14]} />
+          <meshPhysicalMaterial color={pal.bootHex} roughness={0.25} clearcoat={0.68} />
         </mesh>
-        <mesh position={[cx, 0.172, 0.088]} rotation={[0.14, 0, 0]}>
-          <boxGeometry args={[0.072, 0.022, 0.024]} />
-          <meshStandardMaterial color="#f1f5f9" metalness={0.75} roughness={0.22} />
+
+        {/* Wide sculpted rounded heel cup */}
+        <mesh position={[cx, 0.088, -0.014]} scale={[1.02, 0.88, 0.96]} castShadow>
+          <sphereGeometry args={[0.054, 18, 14]} />
+          <meshPhysicalMaterial color={pal.cuffHex} roughness={0.30} clearcoat={0.45} />
         </mesh>
+
+        {/* SHORT low-cut rounded ankle cuff + soft padded torus collar ("ống ngắn hơn" — top ~0.148m instead of 0.208m!) */}
+        <mesh position={[cx, 0.122, 0.034]} castShadow>
+          <cylinderGeometry args={[0.054, 0.057, 0.048, 22]} />
+          <meshPhysicalMaterial color={pal.cuffHex} roughness={0.28} clearcoat={0.48} />
+        </mesh>
+        <mesh position={[cx, 0.145, 0.034]} rotation={[Math.PI / 2, 0, 0]}>
+          <torusGeometry args={[0.052, 0.0085, 10, 22]} />
+          <meshStandardMaterial color="#f8fafc" roughness={0.62} />
+        </mesh>
+
+        {/* Rounded 45-deg instep buckle strap */}
+        <mesh
+          position={[cx, 0.120, 0.098]}
+          rotation={[0.32, 0, 0]}
+          geometry={getSharedRoundedBoxGeo(0.114, 0.018, 0.030, 0.008, 0.006)}
+        >
+          <meshStandardMaterial color="#f1f5f9" metalness={0.72} roughness={0.24} />
+        </mesh>
+
         {/* Sporty white front laces */}
-        {[0.125, 0.152, 0.176].map((lz, i) => (
-          <mesh key={i} position={[cx, 0.124 - i * 0.014, lz]} rotation={[0.28, 0, 0]}>
-            <boxGeometry args={[0.058, 0.008, 0.012]} />
+        {[0.126, 0.152, 0.176].map((lz, i) => (
+          <mesh
+            key={i}
+            position={[cx, 0.114 - i * 0.012, lz]}
+            rotation={[0.28, 0, 0]}
+            geometry={getSharedRoundedBoxGeo(0.062, 0.008, 0.013, 0.003, 0.003)}
+          >
             <meshStandardMaterial color={pal.laceHex} roughness={0.6} />
           </mesh>
         ))}
 
-        {/* CNC extruded aluminum wheel frame rail */}
-        <mesh position={[cx - 0.017, 0.034, 0.088]} castShadow>
-          <boxGeometry args={[0.008, 0.036, 0.252]} />
+        {/* Wider, rounded CNC brushed-aluminum wheel frame chassis */}
+        <mesh
+          position={[cx, 0.034, 0.086]}
+          castShadow
+          geometry={getSharedRoundedBoxGeo(0.058, 0.028, 0.272, 0.012, 0.008)}
+        >
           <meshStandardMaterial color="#cbd5e1" metalness={0.86} roughness={0.2} />
-        </mesh>
-        <mesh position={[cx + 0.017, 0.034, 0.088]} castShadow>
-          <boxGeometry args={[0.008, 0.036, 0.252]} />
-          <meshStandardMaterial color="#cbd5e1" metalness={0.86} roughness={0.2} />
-        </mesh>
-        <mesh position={[cx, 0.048, 0.088]}>
-          <boxGeometry args={[0.044, 0.012, 0.24]} />
-          <meshStandardMaterial color="#94a3b8" metalness={0.8} roughness={0.24} />
         </mesh>
 
-        {/* 4 Inline Glowing PU Wheels */}
+        {/* 4 Plump Rounded Inline PU Wheels with Metallic Hub Bearings */}
         {wheelZ.map((wz, idx) => (
-          <mesh
+          <group
             key={idx}
             ref={(el) => {
               wheelRefs.current[idx] = el;
             }}
             position={[cx, 0.006, wz]}
-            rotation={[0, 0, Math.PI / 2]}
-            castShadow
           >
-            <cylinderGeometry args={[0.031, 0.031, 0.022, 16]} />
-            <meshStandardMaterial
-              color={pal.wheelHex}
-              emissive={pal.bootHex}
-              emissiveIntensity={0.48}
-              roughness={0.28}
-            />
-          </mesh>
+            <mesh rotation={[0, Math.PI / 2, 0]} castShadow>
+              <torusGeometry args={[0.021, 0.0115, 12, 22]} />
+              <meshStandardMaterial
+                color={pal.wheelHex}
+                emissive={pal.bootHex}
+                emissiveIntensity={0.44}
+                roughness={0.24}
+              />
+            </mesh>
+            <mesh rotation={[0, 0, Math.PI / 2]}>
+              <cylinderGeometry args={[0.015, 0.015, 0.022, 14]} />
+              <meshStandardMaterial color="#e2e8f0" metalness={0.86} roughness={0.20} />
+            </mesh>
+          </group>
         ))}
 
-        {/* Rear rubber heel brake block (right skate) */}
+        {/* Smoothly rounded rear rubber heel brake block (right skate) */}
         {side === 'right' && (
-          <mesh position={[cx, 0.022, -0.064]}>
-            <boxGeometry args={[0.036, 0.038, 0.036]} />
+          <mesh
+            position={[cx, 0.022, -0.068]}
+            geometry={getSharedRoundedBoxGeo(0.044, 0.034, 0.038, 0.010, 0.008)}
+          >
             <meshStandardMaterial color="#1e293b" roughness={0.82} />
           </mesh>
         )}
@@ -1331,9 +1401,8 @@ function PatinSkateAttachment({
     </group>
   );
 }
-
 /**
- * Detailed 3D Rideable Colorful Youth Kick Scooter ("Xe Scooter trẻ trung") mounted beneath
+ * Detailed 3D Rideable Colorful Youth Kick Scooter ("Xe Scooter tráº» trung") mounted beneath
  * the standing character with steerable T-bar stem, LED deck rails, and spinning PU wheels!
  */
 function RideableKickScooterMesh({ colorId }: { colorId: KickScooterColorId }) {
@@ -1341,6 +1410,23 @@ function RideableKickScooterMesh({ colorId }: { colorId: KickScooterColorId }) {
   const frontWheelRef = useRef<THREE.Mesh>(null);
   const rearWheelRef = useRef<THREE.Mesh>(null);
   const bodyRef = useRef<THREE.Group>(null);
+  const leftGripRef = useRef<THREE.Mesh>(null);
+  const rightGripRef = useRef<THREE.Mesh>(null);
+
+  useEffect(() => {
+    liveSportGearState.kickBodyObj = bodyRef.current;
+    liveSportGearState.kickForkObj = forkRef.current;
+    liveSportGearState.kickLeftGripObj = leftGripRef.current;
+    liveSportGearState.kickRightGripObj = rightGripRef.current;
+    return () => {
+      if (liveSportGearState.kickBodyObj === bodyRef.current) {
+        liveSportGearState.kickBodyObj = null;
+        liveSportGearState.kickForkObj = null;
+        liveSportGearState.kickLeftGripObj = null;
+        liveSportGearState.kickRightGripObj = null;
+      }
+    };
+  }, []);
 
   useFrame(() => {
     if (forkRef.current) {
@@ -1355,6 +1441,10 @@ function RideableKickScooterMesh({ colorId }: { colorId: KickScooterColorId }) {
     if (bodyRef.current) {
       bodyRef.current.rotation.z = liveSportGearState.leanAngle * 0.55;
     }
+    liveSportGearState.kickBodyObj = bodyRef.current;
+    liveSportGearState.kickForkObj = forkRef.current;
+    liveSportGearState.kickLeftGripObj = leftGripRef.current;
+    liveSportGearState.kickRightGripObj = rightGripRef.current;
   });
 
   const pal = KICK_SCOOTER_PALETTES[colorId] ?? KICK_SCOOTER_PALETTES.cyan;
@@ -1468,7 +1558,13 @@ function RideableKickScooterMesh({ colorId }: { colorId: KickScooterColorId }) {
           </mesh>
           {/* Cushioned rubber grips (Left & Right) */}
           {([-0.165, 0.165] as const).map((gx, idx) => (
-            <mesh key={idx} position={[gx, 0.895, 0]} rotation={[0, 0, Math.PI / 2]} castShadow>
+            <mesh
+              key={idx}
+              ref={gx > 0 ? leftGripRef : rightGripRef}
+              position={[gx, 0.895, 0]}
+              rotation={[0, 0, Math.PI / 2]}
+              castShadow
+            >
               <cylinderGeometry args={[0.022, 0.022, 0.125, 16]} />
               <meshStandardMaterial color="#1f2937" roughness={0.85} />
             </mesh>
@@ -1797,7 +1893,7 @@ const _bbqPropTargetEuler = new THREE.Euler(0, 0, 0, 'YXZ');
 
 /**
  * Ceramic Korean BBQ rice & dipping bowl cupped upright in the player's LEFT hand,
- * held cleanly under the chin & at chest level ("tay trái cầm bát giơ hứng dưới cằm và ngang ngực").
+ * held cleanly under the chin & at chest level ("tay trÃ¡i cáº§m bÃ¡t giÆ¡ há»©ng dÆ°á»›i cáº±m vÃ  ngang ngá»±c").
  */
 function BbqHandheldBowlProp() {
   const bowlRef = useRef<THREE.Group | null>(null);
@@ -1814,38 +1910,7 @@ function BbqHandheldBowlProp() {
 
   return (
     <group ref={bowlRef} name="bbqLeftHandBowlProp" position={[0.006, 0.056, 0.042]}>
-      {/* Glazed cream-white ceramic outer bowl body seated directly in upturned palm */}
-      <mesh position={[0, 0.028, 0]} castShadow>
-        <cylinderGeometry args={[0.064, 0.038, 0.056, 20]} />
-        <meshPhysicalMaterial color="#faf7f2" roughness={0.18} clearcoat={0.55} />
-      </mesh>
-      {/* Subtle dark ceramic foot ring & warm crimson-gold rim accent */}
-      <mesh position={[0, 0.002, 0]}>
-        <cylinderGeometry args={[0.036, 0.035, 0.006, 16]} />
-        <meshStandardMaterial color="#d6cfc4" roughness={0.55} />
-      </mesh>
-      <mesh position={[0, 0.056, 0]} rotation={[Math.PI / 2, 0, 0]}>
-        <torusGeometry args={[0.064, 0.0032, 8, 22]} />
-        <meshStandardMaterial color="#b45309" roughness={0.32} metalness={0.35} />
-      </mesh>
-      {/* Steamed fluffy white rice mound inside the bowl */}
-      <mesh position={[0, 0.044, 0]} scale={[1, 0.45, 1]}>
-        <sphereGeometry args={[0.056, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.55]} />
-        <meshStandardMaterial color="#fffdf9" roughness={0.78} />
-      </mesh>
-      {/* Savory seared BBQ meat slice + crisp kimchi & green scallion garnish on top of rice */}
-      <mesh position={[0.014, 0.064, 0.006]} rotation={[0.12, 0.35, 0.08]}>
-        <boxGeometry args={[0.032, 0.009, 0.022]} />
-        <meshStandardMaterial color="#7c2d12" roughness={0.36} />
-      </mesh>
-      <mesh position={[-0.018, 0.061, -0.008]} rotation={[0.08, -0.4, 0]}>
-        <boxGeometry args={[0.022, 0.007, 0.018]} />
-        <meshStandardMaterial color="#dc2626" roughness={0.44} />
-      </mesh>
-      <mesh position={[-0.004, 0.066, 0.016]}>
-        <sphereGeometry args={[0.008, 8, 6]} />
-        <meshStandardMaterial color="#4d9e38" roughness={0.65} />
-      </mesh>
+      <BbqFoodBowlGlbProp position={[0, 0, 0]} scale={0.72} />
     </group>
   );
 }
@@ -1869,7 +1934,7 @@ function BbqHandheldDiningProp({ action }: { action: 'grill' | 'eat' | 'drink' }
       if (parent) {
         const remMs = Math.max(0, liveBbqState.playerActionUntilMs - now);
         const u = THREE.MathUtils.clamp(1 - remMs / 2400, 0, 1);
-        // Tilt cup rim smoothly toward lips during peak sipping phase (u ∈ [0.34, 0.74])
+        // Tilt cup rim smoothly toward lips during peak sipping phase (u âˆˆ [0.34, 0.74])
         const tipWave =
           u >= 0.32 && u <= 0.76 ? Math.sin(((u - 0.32) / 0.44) * Math.PI) : 0;
         parent.getWorldQuaternion(_bbqPropParentQuat);
@@ -1889,7 +1954,7 @@ function BbqHandheldDiningProp({ action }: { action: 'grill' | 'eat' | 'drink' }
   if (action === 'drink') {
     return (
       <group ref={drinkGlassRef} name="bbqRightHandDrinkGlass" position={[0.014, 0.072, 0.028]}>
-        {/* Chilled glass tumbler — rim sits cleanly at y = +0.068 above grip center */}
+        {/* Chilled glass tumbler â€” rim sits cleanly at y = +0.068 above grip center */}
         <mesh position={[0, 0.020, 0]} castShadow>
           <cylinderGeometry args={[0.030, 0.024, 0.096, 18]} />
           <meshPhysicalMaterial color="#e0f7ea" roughness={0.08} transparent opacity={0.82} />
@@ -1986,7 +2051,7 @@ function createIPhone17FacebookTexture(): THREE.CanvasTexture {
     ctx.fillStyle = '#1877F2';
     ctx.fillRect(14, 81, 44, 3);
 
-    // "Bạn đang nghĩ gì?" composer card
+    // "Báº¡n Ä‘ang nghÄ© gÃ¬?" composer card
     ctx.fillStyle = '#ffffff';
     ctx.fillRect(0, 90, 256, 50);
     ctx.fillStyle = '#f4a7b9';
@@ -2000,7 +2065,7 @@ function createIPhone17FacebookTexture(): THREE.CanvasTexture {
     ctx.stroke();
     ctx.fillStyle = '#65676b';
     ctx.font = '500 12px sans-serif';
-    ctx.fillText('Bạn đang nghĩ gì?', 60, 119);
+    ctx.fillText('Báº¡n Ä‘ang nghÄ© gÃ¬?', 60, 119);
 
     // Facebook Stories row
     ctx.fillStyle = '#ffffff';
@@ -2039,11 +2104,11 @@ function createIPhone17FacebookTexture(): THREE.CanvasTexture {
     ctx.fillText('AEON Mall Vietnam', 46, 275);
     ctx.fillStyle = '#65676b';
     ctx.font = '400 10px sans-serif';
-    ctx.fillText('Vừa xong · 🌎', 46, 289);
+    ctx.fillText('Vá»«a xong Â· ðŸŒŽ', 46, 289);
 
     ctx.fillStyle = '#1c1e21';
     ctx.font = '400 12px sans-serif';
-    ctx.fillText('Cuối tuần dạo Highlands & WinMart ✨', 14, 312);
+    ctx.fillText('Cuá»‘i tuáº§n dáº¡o Highlands & WinMart âœ¨', 14, 312);
 
     // Colorful feed photo attachment
     const postGrad = ctx.createLinearGradient(12, 322, 244, 434);
@@ -2069,7 +2134,7 @@ function createIPhone17FacebookTexture(): THREE.CanvasTexture {
     ctx.font = '600 11px sans-serif';
     ctx.textAlign = 'left';
     ctx.fillText('1,2K', 36, 454);
-    ctx.fillText('👍 Thích    💬 Bình luận    ↗ Chia sẻ', 18, 476);
+    ctx.fillText('ðŸ‘ ThÃ­ch    ðŸ’¬ BÃ¬nh luáº­n    â†— Chia sáº»', 18, 476);
 
     // Home indicator bar
     ctx.fillStyle = '#1c1e21';
@@ -2343,6 +2408,192 @@ const _vForeAxis = new THREE.Vector3();
 const _vAxisX = new THREE.Vector3(1, 0, 0);
 const _vAxisY = new THREE.Vector3(0, 1, 0);
 
+// Zero-GC scratch objects for 2-bone analytical handlebar grip IK (VinFast + Kick Scooter)
+const _ikShoulder = new THREE.Vector3();
+const _ikElbow = new THREE.Vector3();
+const _ikWrist = new THREE.Vector3();
+const _ikGripChar = new THREE.Vector3();
+const _ikGripWorldL = new THREE.Vector3();
+const _ikGripWorldR = new THREE.Vector3();
+const _ikToWrist = new THREE.Vector3();
+const _ikBendDir = new THREE.Vector3();
+const _ikUpperDir = new THREE.Vector3();
+const _ikLowerDir = new THREE.Vector3();
+const _ikGripFwd = new THREE.Vector3();
+const _ikPalmRest = new THREE.Vector3();
+const _ikPalmCur = new THREE.Vector3();
+const _ikPalmDes = new THREE.Vector3();
+const _ikQuatUpper = new THREE.Quaternion();
+const _ikQuatLower = new THREE.Quaternion();
+const _ikQuatHand = new THREE.Quaternion();
+const _ikQuatTwist = new THREE.Quaternion();
+const _ikRootWorldQ = new THREE.Quaternion();
+const _ikSceneWorldQ = new THREE.Quaternion();
+const _ikSceneWorldQInv = new THREE.Quaternion();
+const _ikLiveParentQ = new THREE.Quaternion();
+
+function applyLiveCharSpaceBoneQuat(
+  entry: BoneRestEntry,
+  charDeltaQuat: THREE.Quaternion,
+  sceneWorldQuatInv: THREE.Quaternion,
+  slerpAlpha: number
+) {
+  if (entry.bone.parent) {
+    entry.bone.parent.getWorldQuaternion(_ikLiveParentQ);
+    _ikLiveParentQ.premultiply(sceneWorldQuatInv);
+  } else {
+    _ikLiveParentQ.identity();
+  }
+  const restCharQ = entry.restBoneCharQuat ?? entry.restWorldQuat;
+  _qTemp.copy(_ikLiveParentQ).invert().multiply(charDeltaQuat).multiply(restCharQ);
+  entry.bone.quaternion.slerp(_qTemp, slerpAlpha);
+  _euler.setFromQuaternion(charDeltaQuat, 'YXZ');
+  entry.currentAngles.set(_euler.x, _euler.y, _euler.z);
+}
+
+/**
+ * Exact 2-bone analytical IK placing the character's pronated palm & curled fingers
+ * coaxially around a 3D handlebar grip target expressed in character `root` local space.
+ * Converts into `clonedScene` local space (handling inner deck offsets + body scale) and
+ * resolves `upperarm -> lowerarm -> hand` sequentially against LIVE parent bone rotations.
+ */
+function solveArmToGripTarget(
+  rig: Record<string, BoneRestEntry>,
+  charRoot: THREE.Object3D,
+  side: 'left' | 'right',
+  gripLocalX: number,
+  gripLocalY: number,
+  gripLocalZ: number,
+  gripFwdX: number,
+  gripFwdY: number,
+  gripFwdZ: number,
+  smoothAlpha: number
+) {
+  const sfx = side === 'left' ? 'l' : 'r';
+  const sideSign = side === 'left' ? 1 : -1;
+  const upper = rig[`upperarm_${sfx}`];
+  const lower = rig[`lowerarm_${sfx}`];
+  const hand = rig[`hand_${sfx}`];
+  if (!upper || !lower || !hand || !upper.restDirChar || !lower.restDirChar || !hand.restDirChar) {
+    return;
+  }
+
+  const charScene = upper.charScene ?? charRoot;
+  upper.bone.updateWorldMatrix(true, false);
+  charRoot.getWorldQuaternion(_ikRootWorldQ);
+  charScene.getWorldQuaternion(_ikSceneWorldQ);
+  _ikSceneWorldQInv.copy(_ikSceneWorldQ).invert();
+
+  // Read live shoulder position in clonedScene local space (includes spine pitch/yaw/lean + seat/deck offset)
+  upper.bone.getWorldPosition(_ikShoulder);
+  charScene.worldToLocal(_ikShoulder);
+
+  // Convert handlebar grip target from charRoot local space into clonedScene local space
+  _ikGripChar.set(gripLocalX, gripLocalY, gripLocalZ);
+  if (charScene !== charRoot) {
+    charRoot.localToWorld(_ikGripChar);
+    charScene.worldToLocal(_ikGripChar);
+  }
+
+  _ikGripFwd.set(gripFwdX, gripFwdY, gripFwdZ);
+  if (charScene !== charRoot) {
+    _ikGripFwd.applyQuaternion(_ikRootWorldQ).applyQuaternion(_ikSceneWorldQInv);
+  }
+  _ikGripFwd.normalize();
+
+  // Inner-palm normal perpendicular to BOTH _ikGripFwd and the steered horizontal handlebar cylinder axis
+  const hLen = Math.hypot(_ikGripFwd.x, _ikGripFwd.z);
+  if (hLen > 1e-4) {
+    const hx = _ikGripFwd.x / hLen;
+    const hz = _ikGripFwd.z / hLen;
+    _ikPalmDes.set(hx * _ikGripFwd.y, -hLen, hz * _ikGripFwd.y).normalize();
+  } else {
+    _ikPalmDes.set(0, -1, 0);
+  }
+
+  // Place wrist joint so the cylindrical hollow formed by the 4 curled fingers + wrapped thumb
+  // sits coaxially around the handlebar rubber grip tube (measured from character-studio.glb:
+  // fwd = 0.88 * handLen = 7.78cm ahead of wrist, palm = 2.2cm out from inner palm plane)
+  const fistFwdOffset = (hand.boneLen ?? 0.0884) * 0.88;
+  const fistPalmOffset = 0.022;
+  _ikWrist
+    .copy(_ikGripChar)
+    .addScaledVector(_ikGripFwd, -fistFwdOffset)
+    .addScaledVector(_ikPalmDes, -fistPalmOffset);
+
+  const L1 = upper.boneLen ?? 0.1942;
+  const L2 = lower.boneLen ?? 0.1701;
+  _ikToWrist.subVectors(_ikWrist, _ikShoulder);
+  const rawDist = _ikToWrist.length();
+  const minDist = Math.max(0.06, Math.abs(L1 - L2) + 0.015);
+  const maxDist = (L1 + L2) * 0.996;
+  const D = THREE.MathUtils.clamp(rawDist, minDist, maxDist);
+  if (rawDist > 1e-5) {
+    _ikToWrist.multiplyScalar(1 / rawDist);
+  } else {
+    _ikToWrist.set(0, -0.5, 0.866);
+  }
+
+  // Clamp wrist along shoulder->wrist ray only if physical reach is exceeded
+  _ikWrist.copy(_ikShoulder).addScaledVector(_ikToWrist, D);
+
+  // Natural rider elbow bend plane pointing downward & slightly outward-backward
+  _ikBendDir.set(sideSign * 0.42, -0.87, -0.25);
+  const projOnLine = _ikBendDir.dot(_ikToWrist);
+  _ikBendDir.addScaledVector(_ikToWrist, -projOnLine);
+  if (_ikBendDir.lengthSq() < 1e-5) {
+    _ikBendDir.set(sideSign * 0.3, -1, 0);
+    _ikBendDir.addScaledVector(_ikToWrist, -_ikBendDir.dot(_ikToWrist));
+  }
+  _ikBendDir.normalize();
+
+  // Law of cosines for exact elbow direction
+  const cosAngle = THREE.MathUtils.clamp((L1 * L1 + D * D - L2 * L2) / (2 * L1 * D), -1, 1);
+  const sinAngle = Math.sqrt(Math.max(0, 1 - cosAngle * cosAngle));
+  _ikUpperDir
+    .copy(_ikToWrist)
+    .multiplyScalar(cosAngle)
+    .addScaledVector(_ikBendDir, sinAngle)
+    .normalize();
+
+  const ikAlpha = Math.min(1, smoothAlpha * 3.2);
+
+  // 1) Upper arm against LIVE clavicle orientation, then propagate world matrix to elbow
+  _ikQuatUpper.setFromUnitVectors(upper.restDirChar, _ikUpperDir);
+  applyLiveCharSpaceBoneQuat(upper, _ikQuatUpper, _ikSceneWorldQInv, ikAlpha);
+  upper.bone.updateWorldMatrix(false, true);
+
+  // 2) Forearm from ACTUAL live elbow position straight to _ikWrist against LIVE upperarm orientation
+  lower.bone.getWorldPosition(_ikElbow);
+  charScene.worldToLocal(_ikElbow);
+  _ikLowerDir.subVectors(_ikWrist, _ikElbow);
+  if (_ikLowerDir.lengthSq() > 1e-6) {
+    _ikLowerDir.normalize();
+  } else {
+    _ikLowerDir.copy(_ikUpperDir);
+  }
+  _ikQuatLower.setFromUnitVectors(lower.restDirChar, _ikLowerDir);
+  applyLiveCharSpaceBoneQuat(lower, _ikQuatLower, _ikSceneWorldQInv, ikAlpha);
+  lower.bone.updateWorldMatrix(false, true);
+
+  // 3) Hand aimed along _ikGripFwd & twisted around _ikGripFwd so true anatomical inner palm faces _ikPalmDes
+  _ikQuatHand.setFromUnitVectors(hand.restDirChar, _ikGripFwd);
+  if (hand.restPalmChar) {
+    _ikPalmRest.copy(hand.restPalmChar);
+  } else {
+    _ikPalmRest.set(-sideSign * 0.9084, -0.4165, -0.037).normalize();
+  }
+  _ikPalmCur.copy(_ikPalmRest).applyQuaternion(_ikQuatHand);
+  _ikPalmCur.addScaledVector(_ikGripFwd, -_ikPalmCur.dot(_ikGripFwd));
+
+  if (_ikPalmCur.lengthSq() > 1e-5 && _ikPalmDes.lengthSq() > 1e-5) {
+    _ikPalmCur.normalize();
+    _ikQuatTwist.setFromUnitVectors(_ikPalmCur, _ikPalmDes);
+    _ikQuatHand.premultiply(_ikQuatTwist);
+  }
+  applyLiveCharSpaceBoneQuat(hand, _ikQuatHand, _ikSceneWorldQInv, ikAlpha);
+}
+
 function applyCharacterSpaceBoneRotation(
   entry: BoneRestEntry | undefined,
   targetPitchX: number,
@@ -2410,105 +2661,44 @@ function applyLocalSpaceBoneRotation(
  * Skeleton (zero duplicate bone work), and loads garment textures on demand!
  */
 function MirrorWardrobeOverlay({
+  isHuong = false,
   mainSkeleton,
   mainBindMatrix,
   equippedOutfit,
   maxAnisotropy
 }: {
+  isHuong?: boolean;
   mainSkeleton: THREE.Skeleton;
   mainBindMatrix: THREE.Matrix4;
   equippedOutfit: ReturnType<typeof useGameStore.getState>['equippedOutfit'];
   maxAnisotropy: number;
 }) {
   const wardrobeGltf = useSafeGLTF(WARDROBE_MODEL_URL);
-  const fullBody2Gltf = useSafeGLTF(FULLBODY2_MODEL_URL);
   const garmentTexCacheRef = useRef<Record<string, THREE.Texture>>({});
 
-  // Bind the Blender-detailed FullBody2.glb anatomical torso core + permanent black bra & briefs
-  // directly onto the player's live skeleton so changing/loading garments NEVER exposes gaps or sensitive parts!
-  const anatomicalUnderlayMeshes = useMemo(() => {
-    if (!fullBody2Gltf) return [];
-    const seen = new Set<string>();
-    const list: THREE.SkinnedMesh[] = [];
-    const nodes = (fullBody2Gltf.nodes ?? {}) as Record<string, THREE.Object3D>;
-    const UNDERLAY_NAMES = new Set([
-      'Mesh_Body_AnatomicalCore',
-      'Mesh_Underwear_Bra',
-      'Mesh_Underwear_Briefs'
-    ]);
-    const isFullBody2PreBaked = Boolean(
-      (fullBody2Gltf.asset as { extras?: { aeonSculptBaked?: boolean } } | undefined)?.extras
-        ?.aeonSculptBaked
-    );
-    for (const node of Object.values(nodes)) {
-      if (
-        (node as THREE.SkinnedMesh).isSkinnedMesh &&
-        UNDERLAY_NAMES.has(node.name) &&
-        !seen.has(node.uuid)
-      ) {
-        seen.add(node.uuid);
-        const sm = node as THREE.SkinnedMesh;
-        sm.castShadow = true;
-        sm.receiveShadow = true;
-        sm.frustumCulled = false;
-        sm.visible = true;
-        sm.bind(mainSkeleton, mainBindMatrix);
-        // Only apply legacy pre-bake torso/hip sculpts if the GLB is not already pre-baked
-        if (!isFullBody2PreBaked) {
-          sculptStudioTorsoWidth(sm);
-          sculptStudioHipGluteShape(sm);
-        }
-        // Apply refined waist/hip cinch, fuller lower buttocks, and smoothly tapered upper thighs
-        refineCharacterBodyContour(sm);
-        // Match subtle skin emissive tint on anatomical torso skin
-        if (sm.name === 'Mesh_Body_AnatomicalCore') {
-          const mats = Array.isArray(sm.material) ? sm.material : [sm.material];
-          for (const m of mats) {
-            const mat = m as THREE.MeshStandardMaterial;
-            if (mat && mat.color) {
-              mat.roughness = CHARACTER_REFINEMENT_CONFIG.skin.roughness;
-              mat.metalness = 0;
-              mat.emissive.set(CHARACTER_REFINEMENT_CONFIG.skin.emissiveTint);
-              mat.emissiveIntensity = CHARACTER_REFINEMENT_CONFIG.skin.emissiveIntensity;
-              mat.needsUpdate = true;
-            }
-          }
-        }
-        list.push(sm);
-      }
-    }
-    return list;
-  }, [fullBody2Gltf, mainSkeleton, mainBindMatrix]);
-
-  // Extract, tailor, & bind all try-on SkinnedMeshes directly onto the player's live skeleton.
+  // Extract & bind pre-tailored soft Blender try-on SkinnedMeshes directly onto the player's live skeleton.
   const wardrobeMeshes = useMemo(() => {
     if (!wardrobeGltf) return [];
-    const seen = new Set<string>();
+    const clonedWardrobeRoot = SkeletonUtils.clone(wardrobeGltf.scene);
     const list: THREE.SkinnedMesh[] = [];
-    const nodes = (wardrobeGltf.nodes ?? {}) as Record<string, THREE.Object3D>;
-    const isWardrobePreBaked = Boolean(
-      (wardrobeGltf.asset as { extras?: { aeonSculptBaked?: boolean } } | undefined)?.extras
-        ?.aeonSculptBaked
-    );
-    for (const node of Object.values(nodes)) {
-      if ((node as THREE.SkinnedMesh).isSkinnedMesh && !seen.has(node.uuid)) {
-        seen.add(node.uuid);
+    clonedWardrobeRoot.traverse((node) => {
+      if ((node as THREE.SkinnedMesh).isSkinnedMesh) {
         const sm = node as THREE.SkinnedMesh;
+        if (sm.geometry) {
+          sm.geometry = sm.geometry.clone();
+        }
+        if (Array.isArray(sm.material)) {
+          sm.material = sm.material.map((m) => m.clone());
+        } else if (sm.material) {
+          sm.material = sm.material.clone();
+        }
         sm.castShadow = true;
         sm.receiveShadow = true;
         sm.frustumCulled = false;
         sm.bind(mainSkeleton, mainBindMatrix);
-        // Only apply legacy pre-bake torso/hip sculpts if the wardrobe GLB is not already pre-baked
-        if (!isWardrobePreBaked) {
-          sculptStudioTorsoWidth(sm);
-          sculptStudioHipGluteShape(sm);
-        }
-        // Keep pants/garments in lockstep with fuller lower buttocks & tapered upper thighs, then tailor clearance
-        refineCharacterBodyContour(sm);
-        tailorWardrobeMeshToBody(sm);
         list.push(sm);
       }
-    }
+    });
     return list;
   }, [wardrobeGltf, mainSkeleton, mainBindMatrix]);
 
@@ -2583,18 +2773,28 @@ function MirrorWardrobeOverlay({
           }
           mat.roughness = 0.80;
           mat.metalness = 0.0;
-          if (mat.name.startsWith('Mat_PoloCollar')) {
+          if (mesh.name === 'Mesh_PoloCollar' || mat.name.startsWith('Mat_PoloCollar')) {
             mat.color.set(collarColor);
-          } else if (mat.name.startsWith('Mat_TopOversize') || mat.name.startsWith('Mat_Top')) {
+          } else if (
+            mesh.name === 'Mesh_Top' ||
+            mesh.name === 'Mesh_Top_Oversize' ||
+            mat.name.startsWith('Mat_TopOversize') ||
+            mat.name.startsWith('Mat_Top')
+          ) {
             const nextMap = topItem ? topTex : null;
             if (mat.map !== nextMap) {
               mat.map = nextMap;
               mat.needsUpdate = true;
             }
             mat.color.set(nextMap ? '#ffffff' : topColor);
-          } else if (mat.name.startsWith('Mat_SkirtPleated') || mat.name.startsWith('Mat_SkirtMidi')) {
+          } else if (
+            mesh.name === 'Mesh_Skirt_Pleated' ||
+            mesh.name === 'Mesh_Skirt_MidiWrap' ||
+            mat.name.startsWith('Mat_SkirtPleated') ||
+            mat.name.startsWith('Mat_SkirtMidi')
+          ) {
             mat.color.set(bottomColor);
-          } else if (mat.name.startsWith('Mat_LongPants')) {
+          } else if (mesh.name === 'Mesh_LongPants' || mat.name.startsWith('Mat_LongPants')) {
             const nextMap = isLongPants ? bottomTex : null;
             if (mat.map !== nextMap) {
               mat.map = nextMap;
@@ -2627,9 +2827,6 @@ function MirrorWardrobeOverlay({
 
   return (
     <group name="mirrorWardrobeOverlay">
-      {anatomicalUnderlayMeshes.map((mesh) => (
-        <primitive key={mesh.uuid} object={mesh} />
-      ))}
       {wardrobeMeshes.map((mesh) => (
         <primitive key={mesh.uuid} object={mesh} />
       ))}
@@ -2644,7 +2841,7 @@ const _cupTargetEuler = new THREE.Euler(0, 0, 0, 'YXZ');
 /**
  * Handheld Highlands Coffee cup carried in player's right hand:
  * Gyro-stabilized to world +Y up so it NEVER tilts or spills while idling, walking, running, or sitting,
- * and tilts a gentle 9° toward the lips only while taking a sip!
+ * and tilts a gentle 9Â° toward the lips only while taking a sip!
  */
 function CafeCarriedDrinkProp({
   drinkColor,
@@ -2682,7 +2879,7 @@ function CafeCarriedDrinkProp({
 
 /**
  * World-upright handheld Bakery & Gelato order in player's left hand (gelato cup, artisan pastry saucer,
- * mousse cake plate, or chilled fruit drink) — stays level while walking/seated and tilts gently toward
+ * mousse cake plate, or chilled fruit drink) â€” stays level while walking/seated and tilts gently toward
  * lips during eating/drinking!
  */
 function BakeryCarriedOrderProp({
@@ -2727,7 +2924,7 @@ function BakeryCarriedOrderProp({
   );
 }
 
-/** Optional handheld Highlands pastry box or Bánh Mì Que sleeve in player's left hand */
+/** Optional handheld Highlands pastry box or BÃ¡nh MÃ¬ Que sleeve in player's left hand */
 function CafeCarriedSnackProp({
   snackColor,
   snackKind
@@ -2736,22 +2933,10 @@ function CafeCarriedSnackProp({
   snackKind?: 'sunflower' | 'pastry' | 'banhmi';
 }) {
   if (snackKind === 'banhmi') {
+    void snackColor;
     return (
       <group name="cafeCarriedSnackProp" position={[0.008, 0.09, 0.036]} rotation={[1.32, 0.12, -0.18]}>
-        {/* Red-and-cream Highlands Bánh Mì Que paper sleeve */}
-        <mesh position={[0, -0.025, 0]} castShadow>
-          <boxGeometry args={[0.046, 0.13, 0.032]} />
-          <meshStandardMaterial color="#f5e6cf" roughness={0.78} />
-        </mesh>
-        <mesh position={[0, -0.02, 0.017]}>
-          <planeGeometry args={[0.036, 0.048]} />
-          <meshStandardMaterial color="#b22830" roughness={0.52} />
-        </mesh>
-        {/* Crisp toasted golden baguette protruding from sleeve */}
-        <mesh position={[0, 0.068, 0]} castShadow>
-          <capsuleGeometry args={[0.018, 0.085, 6, 10]} />
-          <meshStandardMaterial color={snackColor || '#d49448'} roughness={0.62} />
-        </mesh>
+        <BakeryBreadGlbProp position={[0, 0.01, -0.02]} rotation={[0, 0, Math.PI / 2]} scale={0.76} />
       </group>
     );
   }
@@ -2773,12 +2958,42 @@ function CafeCarriedSnackProp({
   );
 }
 
-/** 3D Bright Silver Wire-Mesh WinMart shopping cart pushed directly in front of player (100% identical to bay carts!) */
+/**
+ * Precomputed character-local coordinates of the pulled WinMart basket handle grip bar
+ * and pushed shopping cart front-collision helper so hands stay locked onto handles
+ * and the cart never clips/sinks into supermarket shelves.
+ */
+const BASKET_PROP_POS: [number, number, number] = [-0.22, 0, -0.38];
+const BASKET_PROP_ROT: [number, number, number] = [0.12, Math.PI, 0];
+const BASKET_PROP_SCALE = 1.09;
+const BASKET_HANDLE_GRIP_LOCAL = new THREE.Vector3(0, 0.84 * BASKET_PROP_SCALE, -0.194 * BASKET_PROP_SCALE)
+  .applyEuler(new THREE.Euler(BASKET_PROP_ROT[0], BASKET_PROP_ROT[1], BASKET_PROP_ROT[2]))
+  .add(new THREE.Vector3(BASKET_PROP_POS[0], BASKET_PROP_POS[1], BASKET_PROP_POS[2]));
+
+function resolveCartWalkCollision(px: number, pz: number, yaw: number): [number, number] {
+  let [cx, cz] = resolvePlayerCollision(px, pz, 0.36);
+  const fx = Math.sin(yaw);
+  const fz = Math.cos(yaw);
+  // Check both cart mid-body (0.46m ahead) and cart nose (0.74m ahead) against shelves/counters
+  for (const dist of [0.46, 0.74]) {
+    const testX = cx + fx * dist;
+    const testZ = cz + fz * dist;
+    const [colX, colZ] = resolveObstacleCollision(testX, testZ, 0.30);
+    const dx = colX - testX;
+    const dz = colZ - testZ;
+    if (dx !== 0 || dz !== 0) {
+      [cx, cz] = resolvePlayerCollision(cx + dx, cz + dz, 0.36);
+    }
+  }
+  return [cx, cz];
+}
+
+/** 3D Bright Silver Wire-Mesh WinMart shopping cart pushed directly in front of player (handlebar at z=0.40, y=0.91) */
 function WinMartPushedCartProp() {
   const basketItems = useGameStore((s) => s.winMartBasketItems);
-  // Rotate PI so the red push handlebar (+Z in canonical cart) faces the player (-Z) right into her hands!
+  // Rotate PI so the red push handlebar (+Z in canonical cart at 0.32) faces the player at z = 0.72 - 0.32 = 0.40!
   return (
-    <group name="winmartPushedCartProp" position={[0, 0, 0.76]} rotation={[0, Math.PI, 0]}>
+    <group name="winmartPushedCartProp" position={[0, 0, 0.72]} rotation={[0, Math.PI, 0]}>
       <WinMartSilverMeshCart3D items={basketItems} />
     </group>
   );
@@ -2820,8 +3035,9 @@ function WinMartPulledBasketProp({ parkedAtCheckout = false }: { parkedAtCheckou
   return (
     <group
       name="winmartPulledBasketProp"
-      position={parkedAtCheckout ? [-0.36, 0, -0.05] : [-0.30, 0, -0.52]}
-      rotation={[parkedAtCheckout ? 0 : 0.24, Math.PI, 0]}
+      position={parkedAtCheckout ? [-0.36, 0, -0.05] : BASKET_PROP_POS}
+      rotation={parkedAtCheckout ? [0, Math.PI, 0] : BASKET_PROP_ROT}
+      scale={parkedAtCheckout ? 1 : BASKET_PROP_SCALE}
     >
       <WinMartRollingBasket3D handleExtended={!parkedAtCheckout} items={basketItems} />
     </group>
@@ -2844,62 +3060,6 @@ function BankCardHandProp() {
   );
 }
 
-/**
- * BASE CHARACTER CLOTHING RULE:
- * Default base avatar strictly wears Denim Jeans / Denim Shorts WITH a full solid
- * crotch & inseam gusset ("quần bò có đũng kín", NEVER an open-bottom skirt).
- * This tailored pelvis + upper-inner-thigh denim gusset bridges pelvis-to-thighs seamlessly
- * in character bind space so lying supine on gym benches, sitting with spread legs,
- * cycling, or kicking NEVER exposes any hollow interior gap.
- */
-function BaseDenimJeansInseamShield({
-  part,
-  bindInvMatrix,
-  colorHex = '#2a4166'
-}: {
-  part: 'pelvis' | 'thigh_l' | 'thigh_r';
-  bindInvMatrix: THREE.Matrix4;
-  colorHex?: string;
-}) {
-  const { pos, quat, scl } = useMemo(() => {
-    const p = new THREE.Vector3();
-    const q = new THREE.Quaternion();
-    const s = new THREE.Vector3();
-    bindInvMatrix.decompose(p, q, s);
-    return { pos: p, quat: q, scl: s };
-  }, [bindInvMatrix]);
-
-  return (
-    <group position={pos} quaternion={quat} scale={scl} name={`baseDenimJeans_${part}`}>
-      {part === 'pelvis' ? (
-        <>
-          {/* Solid sculpted denim crotch/inseam saddle sealing pelvis completely from underneath */}
-          <mesh position={[0, 0.785, -0.004]} scale={[1.18, 0.72, 1.02]}>
-            <sphereGeometry args={[0.092, 18, 14]} />
-            <meshStandardMaterial color={colorHex} roughness={0.86} metalness={0.02} />
-          </mesh>
-          {/* Central denim inseam bridge strip between inner thighs */}
-          <mesh position={[0, 0.742, 0.002]} scale={[0.92, 0.56, 1.16]}>
-            <sphereGeometry args={[0.068, 16, 12]} />
-            <meshStandardMaterial color={colorHex} roughness={0.88} metalness={0.02} />
-          </mesh>
-        </>
-      ) : (
-        <>
-          {/* Snug upper-thigh denim jeans leg cuff so seated/supine thigh spread stays fully clothed */}
-          <mesh
-            position={[part === 'thigh_l' ? 0.088 : -0.088, 0.735, -0.002]}
-            rotation={[0, 0, part === 'thigh_l' ? -0.04 : 0.04]}
-          >
-            <cylinderGeometry args={[0.086, 0.078, 0.145, 18]} />
-            <meshStandardMaterial color={colorHex} roughness={0.86} metalness={0.02} />
-          </mesh>
-        </>
-      )}
-    </group>
-  );
-}
-
 interface SeatedFreeArmPose {
   upperPitch: number;
   upperYaw: number;
@@ -2914,10 +3074,10 @@ interface SeatedFreeArmPose {
 /**
  * Computes a smooth, naturally randomized idle arm pose for any seated arm NOT holding the phone/utensil.
  * Cycles organically across 4 distinct human postures:
- *   0: Hạ thẳng xuống theo thân người (relaxed straight down along torso/seat side)
- *   1: Đưa ngang trước bụng / đùi (forearm folded gently horizontally across belly/lap)
- *   2: Xòe chữ V sang bên cạnh (arm angled softly outward in a relaxed V-shape)
- *   3: Đặt nhẹ lên đùi / phía trên mặt bàn (relaxed lap or above-tabletop rest)
+ *   0: Háº¡ tháº³ng xuá»‘ng theo thÃ¢n ngÆ°á»i (relaxed straight down along torso/seat side)
+ *   1: ÄÆ°a ngang trÆ°á»›c bá»¥ng / Ä‘Ã¹i (forearm folded gently horizontally across belly/lap)
+ *   2: XÃ²e chá»¯ V sang bÃªn cáº¡nh (arm angled softly outward in a relaxed V-shape)
+ *   3: Äáº·t nháº¹ lÃªn Ä‘Ã¹i / phÃ­a trÃªn máº·t bÃ n (relaxed lap or above-tabletop rest)
  */
 function computeNaturalSeatedFreeArmPose(
   t: number,
@@ -2940,7 +3100,7 @@ function computeNaturalSeatedFreeArmPose(
 
   const getPose = (variant: number): SeatedFreeArmPose => {
     if (variant === 0) {
-      // 0: Hạ thẳng xuống theo thân người (relaxed straight down beside torso & hip)
+      // 0: Háº¡ tháº³ng xuá»‘ng theo thÃ¢n ngÆ°á»i (relaxed straight down beside torso & hip)
       return {
         upperPitch: -0.10,
         upperYaw: s * -0.04,
@@ -2953,7 +3113,7 @@ function computeNaturalSeatedFreeArmPose(
       };
     }
     if (variant === 1) {
-      // 1: Đưa ngang trước bụng / đùi (forearm draped horizontally across stomach/lap, safely behind any tabletop!)
+      // 1: ÄÆ°a ngang trÆ°á»›c bá»¥ng / Ä‘Ã¹i (forearm draped horizontally across stomach/lap, safely behind any tabletop!)
       return {
         upperPitch: -0.34,
         upperYaw: s * -0.20,
@@ -2966,7 +3126,7 @@ function computeNaturalSeatedFreeArmPose(
       };
     }
     if (variant === 2) {
-      // 2: Xòe chữ V sang bên cạnh (relaxed V-shape angled gently outward to the side)
+      // 2: XÃ²e chá»¯ V sang bÃªn cáº¡nh (relaxed V-shape angled gently outward to the side)
       return {
         upperPitch: -0.22,
         upperYaw: s * 0.10,
@@ -2978,7 +3138,7 @@ function computeNaturalSeatedFreeArmPose(
         handRoll: s * -0.06
       };
     }
-    // 3: Thư giãn trên đùi hoặc phía trên mặt bàn (strictly ABOVE tabletop when a table sits in front!)
+    // 3: ThÆ° giÃ£n trÃªn Ä‘Ã¹i hoáº·c phÃ­a trÃªn máº·t bÃ n (strictly ABOVE tabletop when a table sits in front!)
     if (hasTableInFront) {
       return {
         upperPitch: -1.04,
@@ -3039,10 +3199,59 @@ function CustomGlbCharacter({
 }) {
   const { gl } = useThree();
   const maxAnisotropy = useMemo(() => Math.min(8, gl.capabilities.getMaxAnisotropy()), [gl]);
+  const selectedCharacterId = useGameStore((s) => s.selectedCharacterId);
+  const selectedOutfitPreset = useGameStore((s) => s.selectedOutfitPreset);
+  const isHuong = false;
+  const isPreFittedOutfit = selectedOutfitPreset !== 'default';
+  const activeCharacterModelUrl =
+    selectedOutfitPreset === 'elegant'
+      ? KJJ_OUTFIT_CHIC_URL
+      : CHARACTER_MODEL_URL;
   const gltf = useSafeGLTF(
-    CHARACTER_MODEL_URL,
-    HAS_STUDIO_GLB && HAS_CUSTOM_GLB ? '/models/character.glb' : undefined
+    activeCharacterModelUrl,
+    !isHuong && selectedOutfitPreset === 'default' && HAS_STUDIO_GLB && HAS_CUSTOM_GLB
+      ? '/models/characters/kjjm/character.glb'
+      : undefined
   );
+  // Always clone gltf.scene so gameplay poses/bone scales/shaders NEVER mutate shared useSafeGLTF cache
+  // (which would otherwise leak seated poses & mutated shaders into RoyalCharacterSelectStage!)
+  const clonedScene = useMemo(() => {
+    if (!gltf) return null;
+    const clone = SkeletonUtils.clone(gltf.scene) as THREE.Group;
+    clone.traverse((obj) => {
+      const mesh = obj as THREE.Mesh;
+      if (mesh.isMesh) {
+        if (mesh.geometry) {
+          mesh.geometry = mesh.geometry.clone();
+        }
+        if (Array.isArray(mesh.material)) {
+          mesh.material = mesh.material.map((m) => m.clone());
+        } else if (mesh.material) {
+          mesh.material = mesh.material.clone();
+        }
+      }
+    });
+    return clone;
+  }, [gltf]);
+  useEffect(() => {
+    return () => {
+      rigMapRef.current = {};
+      faceMeshRef.current = null;
+      faceMatRef.current = null;
+      if (clonedScene) {
+        clonedScene.traverse((obj) => {
+          const mesh = obj as THREE.Mesh;
+          if (!mesh.isMesh) return;
+          mesh.geometry?.dispose();
+          if (Array.isArray(mesh.material)) {
+            mesh.material.forEach((m) => m.dispose());
+          } else {
+            mesh.material?.dispose();
+          }
+        });
+      }
+    };
+  }, [clonedScene, rigMapRef, faceMeshRef, faceMatRef]);
   const exprTextures = useSafeExpressionTextures(EXPRESSION_URLS);
   const equippedOutfit = useGameStore((s) => s.equippedOutfit);
   const isMirrorMode = useGameStore((s) => s.isMirrorMode);
@@ -3056,6 +3265,10 @@ function CustomGlbCharacter({
   const isSeatedBbq = Boolean(seatedBbqSeatId);
   const seatedSalonStationId = useGameStore((s) => s.seatedSalonStationId);
   const isSeatedSalon = Boolean(seatedSalonStationId);
+  const seatedArcadeSeatId = useGameStore((s) => s.seatedArcadeSeatId);
+  const seatedFishSeatId = useGameStore((s) => s.seatedFishSeatId);
+  const isSeatedArcade = Boolean(seatedArcadeSeatId || seatedFishSeatId);
+  const prevArcadeSeatRef = useRef<ArcadeMachineSeatDef | null>(null);
   const salonServicePhase = useGameStore((s) => s.salonServicePhase);
   const salonPreviewHairStyle = useGameStore((s) => s.salonPreviewHairStyle);
   const salonPreviewHairColor = useGameStore((s) => s.salonPreviewHairColor);
@@ -3071,6 +3284,7 @@ function CustomGlbCharacter({
   const tablePlacedCafeOrder = useGameStore((s) => s.tablePlacedCafeOrder);
   const cafeDrinkAnimUntil = useGameStore((s) => s.cafeDrinkAnimUntil);
   const isBakeryPhoneBrowsing = useGameStore((s) => s.isBakeryPhoneBrowsing);
+  const isBbqPhoneBrowsing = useGameStore((s) => s.isBbqPhoneBrowsing);
   const carriedBakeryOrder = useGameStore((s) => s.carriedBakeryOrder);
   const tablePlacedBakeryOrder = useGameStore((s) => s.tablePlacedBakeryOrder);
   const bakeryEatAnimUntil = useGameStore((s) => s.bakeryEatAnimUntil);
@@ -3182,6 +3396,10 @@ function CustomGlbCharacter({
     footRBindInv: THREE.Matrix4 | null;
     skeleton: THREE.Skeleton | null;
     bindMatrix: THREE.Matrix4 | null;
+    phoneAnchorPos: [number, number, number];
+    phoneAnchorRot: [number, number, number];
+    phonePocketPos: [number, number, number];
+    phonePocketRot: [number, number, number];
   }>({
     pelvis: null,
     thighL: null,
@@ -3201,8 +3419,13 @@ function CustomGlbCharacter({
     footLBindInv: null,
     footRBindInv: null,
     skeleton: null,
-    bindMatrix: null
+    bindMatrix: null,
+    phoneAnchorPos: [-0.0208, 0.0938, -0.0324],
+    phoneAnchorRot: [-0.5781, -0.6694, 0.3525],
+    phonePocketPos: [-0.085, 0.015, -0.115],
+    phonePocketRot: [0, Math.PI, 0]
   });
+  const pocketScreenLitRef = useRef<number>(0);
 
   // Pre-refine & upload all 9 1024x1024 sRGB expression textures (crisp eyebrow tails, fuller coral-rose lips, clear eyes)
   useEffect(() => {
@@ -3236,8 +3459,10 @@ function CustomGlbCharacter({
 
   // Bind 53-bone skeleton rest orientations in character space + inject smooth expression blend shader on Mat_Face
   useEffect(() => {
-    if (!gltf) return;
-    const scene = gltf.scene;
+    if (!gltf || !clonedScene) return;
+    defaultTopTexRef.current = null;
+    defaultBottomTexRef.current = null;
+    const scene = clonedScene;
     scene.position.set(0, 0, 0);
     scene.rotation.set(0, 0, 0);
     scene.scale.set(1, 1, 1);
@@ -3262,12 +3487,14 @@ function CustomGlbCharacter({
     let mainSkeleton: THREE.Skeleton | null = null;
     let mainBindMatrix: THREE.Matrix4 | null = null;
 
-    const isPreBakedSculpt = Boolean(
-      (gltf.asset as { extras?: { aeonSculptBaked?: boolean } } | undefined)?.extras?.aeonSculptBaked
-    );
-
-    const forearmScale = CHARACTER_REFINEMENT_CONFIG.arms.forearmLengthScale;
-    const invForearmScale = 1 / forearmScale;
+    // character-studio.glb is sculpted directly in Blender (WYSIWYG) â€” NEVER double-sculpt at runtime!
+    const isPreBakedSculpt =
+      !isHuong &&
+      (HAS_STUDIO_GLB ||
+        Boolean(
+          (gltf.asset as { extras?: { aeonSculptBaked?: boolean } } | undefined)?.extras?.aeonSculptBaked
+        ));
+    const huongSkinSync: HuongSkinSyncUniform = { value: null };
 
     scene.traverse((child) => {
       if ((child as THREE.Bone).isBone) {
@@ -3280,13 +3507,6 @@ function CustomGlbCharacter({
         const boneWorldQ = new THREE.Quaternion();
         bone.getWorldQuaternion(boneWorldQ);
         boneWorldQ.premultiply(sceneWorldQuatInv);
-
-        // Shorten forearms slightly while keeping hand & finger proportions 1:1
-        if (bone.name === 'lowerarm_l' || bone.name === 'lowerarm_r') {
-          bone.scale.set(1, forearmScale, 1);
-        } else if (bone.name === 'hand_l' || bone.name === 'hand_r') {
-          bone.scale.set(1, invForearmScale, 1);
-        }
 
         const posture = CHARACTER_REFINEMENT_CONFIG.posture;
         const initPitch =
@@ -3301,9 +3521,24 @@ function CustomGlbCharacter({
                   : bone.name === 'head'
                     ? posture.headPitch
                     : 0;
+        let restLocalQ = bone.quaternion.clone();
+        if (bone.name === 'upperarm_l' || bone.name === 'upperarm_r') {
+          // Relax both protagonists' symmetric 19Â° A-pose arms gently (-5.5Â°) to a natural ~13.5Â° hang
+          // (cleanly separated from hips & thighs with zero waist pinching or sideways flare)
+          const adductRoll = bone.name === 'upperarm_l' ? -0.095 : 0.095;
+          const adductDelta = new THREE.Quaternion().setFromEuler(
+            new THREE.Euler(0, 0, adductRoll, 'YXZ')
+          );
+          restLocalQ = parentWorldQ
+            .clone()
+            .invert()
+            .multiply(adductDelta)
+            .multiply(parentWorldQ)
+            .multiply(restLocalQ);
+        }
         boneEntries[bone.name] = {
           bone,
-          restLocalQuat: bone.quaternion.clone(),
+          restLocalQuat: restLocalQ,
           restWorldQuat: boneWorldQ.clone(),
           parentCharQuat: parentWorldQ.clone(),
           parentCharQuatInv: parentWorldQ.clone().invert(),
@@ -3338,8 +3573,9 @@ function CustomGlbCharacter({
         mesh.frustumCulled = false;
 
         const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+        const isKjjStudio = !isHuong && HAS_STUDIO_GLB;
         const isHairStrandMesh =
-          HAS_STUDIO_GLB &&
+          isKjjStudio &&
           (child.name.includes('Fine strands') ||
             child.name.includes('Fine_strands') ||
             child.name === 'Mesh_Hair_Strands' ||
@@ -3349,53 +3585,58 @@ function CustomGlbCharacter({
           mesh.visible = false;
         }
 
-        // Apply shared torso/shirt horizontal widening in exact lockstep across body, tops & waistbands
-        const isTorsoOrGarmentMesh =
-          HAS_STUDIO_GLB &&
-          (child.name === 'Mesh_Body' ||
-            child.name.startsWith('Mesh_Top') ||
-            child.name === 'Mesh_PoloCollar' ||
-            child.name.startsWith('Ribbed_crew') ||
-            child.name.startsWith('Mesh_Bottom') ||
-            child.name === 'Mesh_LongPants' ||
-            child.name.startsWith('Mesh_Skirt'));
-        if (isTorsoOrGarmentMesh && !isPreBakedSculpt) {
-          sculptStudioTorsoWidth(mesh);
-        }
-        if (HAS_STUDIO_GLB && child.name === 'Mesh_Body' && !isPreBakedSculpt) {
-          sculptStudioUpperArms(mesh);
-          sculptStudioLegsAndAnkles(mesh);
-        }
-
-        // Apply shared hip & glute rounding in exact lockstep across body, bottoms, rear pockets & overlapping hems
-        const isHipOrBottomMesh =
-          HAS_STUDIO_GLB &&
-          (child.name === 'Mesh_Body' ||
-            child.name.startsWith('Mesh_Bottom') ||
-            child.name.startsWith('Rear_pocket_binding') ||
-            child.name === 'Mesh_LongPants' ||
-            child.name.startsWith('Mesh_Skirt') ||
-            child.name === 'Mesh_Top_Oversize' ||
-            child.name === 'Mesh_Top' ||
-            child.name === 'Mesh_Top_Default');
-        if (isHipOrBottomMesh && !isPreBakedSculpt) {
-          sculptStudioHipGluteShape(mesh);
-        }
-
-        // Apply refined waist/hip cinch, fuller lower buttocks, and monotonically tapered upper thighs
-        if (
-          HAS_STUDIO_GLB &&
-          (child.name === 'Mesh_Body' ||
-            child.name.startsWith('Mesh_Bottom') ||
-            child.name.startsWith('Rear_pocket_binding'))
-        ) {
-          refineCharacterBodyContour(mesh);
-        }
-
         mats.forEach((m) => {
           const mat = m as THREE.MeshStandardMaterial;
+          if (!mat) return;
           if (mat.map) {
             mat.map.anisotropy = maxAnisotropy;
+          }
+          if (isHuong) {
+            if (!mat.userData.origColor && mat.color) {
+              mat.userData.origColor = mat.color.clone();
+            }
+            if (mat.name === 'Mat_Face_Huong') {
+              faceMatRef.current = mat;
+              faceMeshRef.current = mesh;
+              configureRefinedHuongFaceMaterial(mat, mesh, huongSkinSync);
+            } else if (child.name === 'Mesh_Top_Default') {
+              if (mat.name === 'Onyx cotton' && mat.map && !defaultTopTexRef.current) {
+                defaultTopTexRef.current = mat.map;
+              }
+              if (mat.map) {
+                mat.emissive.set('#ffffff');
+                mat.emissiveMap = mat.map;
+                mat.emissiveIntensity = 0.14;
+              }
+              mat.envMapIntensity = 0.10;
+              mat.needsUpdate = true;
+            } else if (child.name === 'Mesh_Bottom') {
+              if (mat.name === 'Ivory denim' && mat.map && !defaultBottomTexRef.current) {
+                defaultBottomTexRef.current = mat.map;
+              }
+              if (mat.map) {
+                mat.emissive.set('#ffffff');
+                mat.emissiveMap = mat.map;
+                mat.emissiveIntensity = 0.14;
+              }
+              mat.envMapIntensity = 0.12;
+              mat.needsUpdate = true;
+            } else if (child.name === 'Mesh_Body_Huong' || mat.name === 'Warm peach') {
+              // Match face shading & sRGB skin decoding 1:1 and prevent rim shadow onto neck
+              configureRefinedHuongBodySkinMaterial(mat, mesh, huongSkinSync);
+            } else if (
+              child.name === 'Mesh_Hair_Huong' ||
+              mat.name.startsWith('Chestnut') ||
+              mat.name.startsWith('Espresso')
+            ) {
+              mat.map = null;
+              mat.color.set('#261712');
+              mat.roughness = 0.48;
+              mat.metalness = 0.0;
+              mat.envMapIntensity = 0.26;
+              mat.needsUpdate = true;
+            }
+            return;
           }
           if (mat.name === 'Mat_Hair_Studio') {
             if (!isPreBakedSculpt) {
@@ -3409,17 +3650,27 @@ function CustomGlbCharacter({
             mat.emissiveIntensity = 0.30;
             mat.needsUpdate = true;
           }
-          if (HAS_STUDIO_GLB && child.name === 'Mesh_Body') {
-            mat.envMapIntensity = 0.12;
+          if (isKjjStudio && (child.name === 'Mesh_Body' || mat.name === 'Mat_Body_Kjjm')) {
+            configureRefinedBodySkinMaterial(mat, mesh, faceUniformsRef);
           }
-          if (HAS_STUDIO_GLB && (child.name === 'Mesh_WatchDial' || child.name === 'Mesh_WatchStrap')) {
-            mat.color.set(child.name === 'Mesh_WatchDial' ? '#e8ecf2' : '#dce2ea');
-            mat.metalness = child.name === 'Mesh_WatchDial' ? 0.95 : 0.92;
-            mat.roughness = child.name === 'Mesh_WatchDial' ? 0.18 : 0.24;
-            mat.envMapIntensity = 1.4;
+          if (
+            isKjjStudio &&
+            (child.name === 'Mesh_WatchDial' ||
+              child.name === 'Mesh_WatchStrap' ||
+              mat.name === 'Watch | metallic silver strap' ||
+              /watch.*strap/i.test(mat.name))
+          ) {
+            const isStrap =
+              child.name === 'Mesh_WatchStrap' ||
+              mat.name === 'Watch | metallic silver strap' ||
+              /watch.*strap/i.test(mat.name);
+            mat.color.set(isStrap ? '#e8451c' : '#e8ecf2');
+            mat.metalness = isStrap ? 0.08 : 0.95;
+            mat.roughness = isStrap ? 0.42 : 0.18;
+            mat.envMapIntensity = isStrap ? 0.65 : 1.4;
             mat.needsUpdate = true;
           }
-          if (HAS_STUDIO_GLB && child.name === 'Mesh_Top_Default') {
+          if (isKjjStudio && child.name === 'Mesh_Top_Default') {
             const lotusTex = createBlackLotusTopTexture(maxAnisotropy);
             defaultTopTexRef.current = lotusTex;
             mat.map = lotusTex;
@@ -3431,7 +3682,7 @@ function CustomGlbCharacter({
             mat.emissiveMap = lotusTex;
             mat.emissiveIntensity = 0.16;
             mat.needsUpdate = true;
-          } else if (HAS_STUDIO_GLB && child.name === 'Mesh_Top_Default_Collar') {
+          } else if (isKjjStudio && child.name === 'Mesh_Top_Default_Collar') {
             mat.map = null;
             mat.color.set('#14151a');
             mat.roughness = 0.90;
@@ -3442,7 +3693,7 @@ function CustomGlbCharacter({
             mat.emissiveIntensity = 0.16;
             mat.needsUpdate = true;
           } else if (
-            HAS_STUDIO_GLB &&
+            isKjjStudio &&
             mat.map &&
             (child.name === 'Mesh_Bottom' || child.name.startsWith('Mesh_Bottom_Default'))
           ) {
@@ -3498,6 +3749,78 @@ function CustomGlbCharacter({
     });
 
     rigMapRef.current = boneEntries;
+
+    // Measure unposed character-space bone directions & segment lengths (including HÆ°Æ¡ng's shoulder adduction
+    // and the 0.90x forearm scaling) so 2-bone handlebar grip IK aligns identically on Kjj and HÆ°Æ¡ng!
+    Object.values(boneEntries).forEach((entry) => {
+      entry.bone.quaternion.copy(entry.restLocalQuat);
+    });
+    scene.updateMatrixWorld(true);
+    scene.getWorldQuaternion(sceneWorldQuatInv).invert();
+    Object.values(boneEntries).forEach((entry) => {
+      entry.charScene = scene;
+      const liveBoneCharQ = new THREE.Quaternion();
+      entry.bone.getWorldQuaternion(liveBoneCharQ);
+      liveBoneCharQ.premultiply(sceneWorldQuatInv);
+      entry.restBoneCharQuat = liveBoneCharQ;
+    });
+    const tmpP0 = new THREE.Vector3();
+    const tmpP1 = new THREE.Vector3();
+    const pairs: Array<[string, string]> = [
+      ['upperarm_l', 'lowerarm_l'],
+      ['upperarm_r', 'lowerarm_r'],
+      ['lowerarm_l', 'hand_l'],
+      ['lowerarm_r', 'hand_r'],
+      ['hand_l', 'middle_01_l'],
+      ['hand_r', 'middle_01_r']
+    ];
+    for (const [parentName, childName] of pairs) {
+      const pe = boneEntries[parentName];
+      const ce = boneEntries[childName];
+      if (pe && ce) {
+        pe.bone.getWorldPosition(tmpP0);
+        ce.bone.getWorldPosition(tmpP1);
+        tmpP1.sub(tmpP0).applyQuaternion(sceneWorldQuatInv);
+        const len = tmpP1.length();
+        if (len > 1e-4) {
+          pe.boneLen = len;
+          pe.restDirChar = tmpP1.clone().divideScalar(len);
+        }
+      }
+    }
+
+    // Measure exact anatomical inner-palm normal for both hands directly from the skeleton's knuckles
+    const pHandInit = new THREE.Vector3();
+    const pIdxInit = new THREE.Vector3();
+    const pMidInit = new THREE.Vector3();
+    const pPnkInit = new THREE.Vector3();
+    const pTh2Init = new THREE.Vector3();
+    for (const sfx of ['l', 'r'] as const) {
+      const he = boneEntries[`hand_${sfx}`];
+      const ie = boneEntries[`index_01_${sfx}`];
+      const me = boneEntries[`middle_01_${sfx}`];
+      const pe = boneEntries[`pinky_01_${sfx}`];
+      const te = boneEntries[`thumb_02_${sfx}`];
+      if (he && ie && me && pe && te) {
+        he.bone.getWorldPosition(pHandInit);
+        ie.bone.getWorldPosition(pIdxInit);
+        me.bone.getWorldPosition(pMidInit);
+        pe.bone.getWorldPosition(pPnkInit);
+        te.bone.getWorldPosition(pTh2Init);
+        const uFwd = pMidInit.clone().sub(pHandInit).applyQuaternion(sceneWorldQuatInv).normalize();
+        const uAcrossRaw = pIdxInit.clone().sub(pPnkInit).applyQuaternion(sceneWorldQuatInv).normalize();
+        const uPalm = new THREE.Vector3().crossVectors(uAcrossRaw, uFwd).normalize();
+        const toThumb = pTh2Init.clone().sub(pMidInit).applyQuaternion(sceneWorldQuatInv);
+        if (uPalm.dot(toThumb) < 0) {
+          uPalm.negate();
+        }
+        if (he.restDirChar) {
+          uPalm.addScaledVector(he.restDirChar, -uPalm.dot(he.restDirChar)).normalize();
+        }
+        he.restPalmChar = uPalm;
+      }
+    }
+
     let pelvisBindInv: THREE.Matrix4 | null = null;
     let thighLBindInv: THREE.Matrix4 | null = null;
     let thighRBindInv: THREE.Matrix4 | null = null;
@@ -3526,6 +3849,99 @@ function CustomGlbCharacter({
         footRBindInv = resolvedSkeleton.boneInverses[idxR].clone();
       }
     }
+    // Compute exact palm-flush iPhone anchor directly in Three.js live `hand_r` bone local space
+    // (guarantees zero Blender-vs-glTF coordinate mismatch: back glass flush on inner palm, screen facing out!)
+    let phoneAnchorPos: [number, number, number] = [-0.0208, 0.0938, -0.0324];
+    let phoneAnchorRot: [number, number, number] = [-0.5781, -0.6694, 0.3525];
+    const idx1Bone = boneEntries['index_01_r']?.bone;
+    const mid1Bone = boneEntries['middle_01_r']?.bone;
+    const pnk1Bone = boneEntries['pinky_01_r']?.bone;
+    const th2Bone = boneEntries['thumb_02_r']?.bone;
+    if (handRBone && idx1Bone && mid1Bone && pnk1Bone && th2Bone) {
+      clonedScene.updateMatrixWorld(true);
+      const toHandLocal = (b: THREE.Bone) =>
+        handRBone!.worldToLocal(b.getWorldPosition(new THREE.Vector3()));
+      const pIdx = toHandLocal(idx1Bone);
+      const pMid = toHandLocal(mid1Bone);
+      const pPnk = toHandLocal(pnk1Bone);
+      const pTh2 = toHandLocal(th2Bone);
+
+      // +Y_phone: wrist -> middle knuckle (phone length axis)
+      const uY = pMid.clone().normalize();
+      // +X_phone: pinky -> index (across palm toward thumb side)
+      const uXRaw = pIdx.clone().sub(pPnk).normalize();
+      // +Z_phone: palm normal pointing OUT of inner palm (verified by thumb_02_r side!)
+      const uZ = new THREE.Vector3().crossVectors(uXRaw, uY).normalize();
+      if (uZ.dot(pTh2.clone().sub(pMid)) < 0) {
+        uZ.negate();
+      }
+      const uX = new THREE.Vector3().crossVectors(uY, uZ).normalize();
+
+      // 90-deg ergonomic human smartphone grip in live Three.js hand_r bone space:
+      // +X_phone (width 7.33cm)   = -uY (spans cleanly between palm/thumb rail and 4 curled fingertips!)
+      // +Y_phone (length 15.13cm) = +uX (horizontal forward-back at side; upright portrait when browsing!)
+      // +Z_phone (OLED screen)    = +uZ (faces out of inner palm!)
+      const negUY = uY.clone().negate();
+      const mBase = new THREE.Matrix4().makeBasis(negUY, uX, uZ);
+      // Gentle +10Â° roll around phone length (+Y_phone) so top rail clears thumb web and rests on thumb pad
+      const mTilt = new THREE.Matrix4().makeRotationFromEuler(
+        new THREE.Euler(0, 0.18, 0, 'XYZ')
+      );
+      mBase.multiply(mTilt);
+      const eul = new THREE.Euler().setFromRotationMatrix(mBase, 'XYZ');
+
+      // Nested snugly inside curled palm & 4 fingers:
+      // uX = +0.012 (grip lower-mid phone), uY = +0.082 (clears thumb web, bottom rail cradled by 4 fingertips),
+      // uZ = +0.031 (back glass flush on inner palm/knuckles, thumb resting on front-top bezel!)
+      const pos = new THREE.Vector3()
+        .addScaledVector(uX, 0.012)
+        .addScaledVector(uY, 0.082)
+        .addScaledVector(uZ, 0.031);
+      phoneAnchorPos = [pos.x, pos.y, pos.z];
+      phoneAnchorRot = [eul.x, eul.y, eul.z];
+    }
+
+    // Compute exact back-right jeans pocket anchor directly in live `pelvis` bone local space
+    // so when playing/using ANY machine, the Cosmic Orange iPhone 17 Pro sits visibly tucked in the back pocket!
+    let phonePocketPos: [number, number, number] = [-0.085, 0.015, -0.115];
+    let phonePocketRot: [number, number, number] = [0, Math.PI, 0];
+    const spine1Bone = boneEntries['spine_01']?.bone;
+    if (pelvisBone && thighLBone && thighRBone && spine1Bone) {
+      const pelvisObj = pelvisBone as THREE.Object3D;
+      clonedScene.updateMatrixWorld(true);
+      const toPelvisLocal = (b: THREE.Object3D) =>
+        pelvisObj.worldToLocal(b.getWorldPosition(new THREE.Vector3()));
+      const pThL = toPelvisLocal(thighLBone);
+      const pThR = toPelvisLocal(thighRBone);
+      const pSp1 = toPelvisLocal(spine1Bone);
+      const uUp = pSp1.clone().normalize();
+      const uRightRaw = pThR.clone().sub(pThL).normalize();
+      const pWorld = pelvisObj.getWorldPosition(new THREE.Vector3());
+      const pBackWorld = pWorld.clone().add(new THREE.Vector3(0, 0, -1));
+      const uBack = pelvisObj.worldToLocal(pBackWorld).normalize();
+      const uRight = new THREE.Vector3().crossVectors(uBack, uUp).normalize();
+      if (uRight.dot(uRightRaw) < 0) uRight.negate();
+      const uBackOrtho = new THREE.Vector3().crossVectors(uUp, uRight).normalize();
+      if (uBackOrtho.dot(uBack) < 0) uBackOrtho.negate();
+
+      // Phone orientation in back-right jeans pocket:
+      // +Z_phone (OLED screen) = -uBackOrtho (screen faces inward against pocket; glossy orange back + cameras face outward!)
+      // +Y_phone (phone length) = +uUp (upright, protruding slightly above pocket rim)
+      // +X_phone (phone width)  = -uRight
+      const negBack = uBackOrtho.clone().negate();
+      const negRight = uRight.clone().negate();
+      const mPkt = new THREE.Matrix4().makeBasis(negRight, uUp, negBack);
+      mPkt.multiply(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(-0.14, 0.14, -0.05, 'XYZ')));
+      const ePkt = new THREE.Euler().setFromRotationMatrix(mPkt, 'XYZ');
+
+      const pPos = new THREE.Vector3()
+        .addScaledVector(uRight, 0.054)
+        .addScaledVector(uUp, -0.012)
+        .addScaledVector(uBackOrtho, 0.084);
+      phonePocketPos = [pPos.x, pPos.y, pPos.z];
+      phonePocketRot = [ePkt.x, ePkt.y, ePkt.z];
+    }
+
     setAnchors({
       pelvis: pelvisBone,
       thighL: thighLBone,
@@ -3545,14 +3961,18 @@ function CustomGlbCharacter({
       footLBindInv,
       footRBindInv,
       skeleton: mainSkeleton,
-      bindMatrix: mainBindMatrix
+      bindMatrix: mainBindMatrix,
+      phoneAnchorPos,
+      phoneAnchorRot,
+      phonePocketPos,
+      phonePocketRot
     });
-  }, [gltf, rigMapRef, faceMeshRef, faceMatRef, faceUniformsRef, exprTexturesRef, maxAnisotropy]);
+  }, [clonedScene, gltf, isHuong, isPreFittedOutfit, rigMapRef, faceMeshRef, faceMatRef, faceUniformsRef, exprTexturesRef, maxAnisotropy]);
 
   // Base avatar wears the lightweight default outfit, or patterned Sport Try-On jersey/shorts,
   // or Boutique Mirror Mode wardrobe!
   useEffect(() => {
-    if (!gltf) return;
+    if (!clonedScene) return;
     const activeTop = isMirrorMode ? equippedOutfit.top : null;
     const activeBottom = isMirrorMode ? equippedOutfit.bottom : null;
     const activeShoes = isMirrorMode ? equippedOutfit.shoes : null;
@@ -3563,23 +3983,26 @@ function CustomGlbCharacter({
     const sportBottomTex = sportBottom ? getSportPatternTexture(sportBottom) : null;
     const shoesColor = activeShoes ? activeShoes.colorHex : PALETTE.defaultShoes;
 
-    gltf.scene.traverse((child) => {
+    clonedScene.traverse((child) => {
       if (
         child.name === 'Mesh_Top_Default_Collar' ||
         child.name.startsWith('Mesh_Top_Default') ||
-        child.name === 'Mesh_TopLogo'
+        child.name === 'Mesh_TopLogo' ||
+        (isPreFittedOutfit &&
+          (child.name === 'Mesh_Top' ||
+            child.name === 'Mesh_Top_Oversize' ||
+            child.name === 'Mesh_PoloCollar'))
       ) {
         child.visible = !activeTop;
-      } else if (child.name === 'Mesh_Bottom' || child.name.startsWith('Mesh_Bottom_Default')) {
-        child.visible = !activeBottom;
       } else if (
-        child.name === 'Mesh_Shoes_Left' ||
-        child.name === 'Mesh_Shoes_Right' ||
-        child.name.startsWith('Mesh_CrocsHoles') ||
-        child.name.startsWith('Mesh_Shoes_Default') ||
-        child.name.endsWith('_Strap')
+        child.name === 'Mesh_Bottom' ||
+        child.name.startsWith('Mesh_Bottom_Default') ||
+        (isPreFittedOutfit &&
+          (child.name === 'Mesh_LongPants' || child.name.startsWith('Mesh_Skirt')))
       ) {
-        child.visible = !activeShoes && !sportShoes;
+        child.visible = !activeBottom;
+      } else if (isDefaultFootwearMeshName(child.name)) {
+        child.visible = !activeShoes && !sportShoes && activeSportGear !== 'patin';
       }
 
       if (!(child as THREE.Mesh).isMesh) return;
@@ -3588,6 +4011,78 @@ function CustomGlbCharacter({
       for (const m of mats) {
         const mat = m as THREE.MeshStandardMaterial;
         if (!mat || !mat.color) continue;
+
+        if (isHuong) {
+          const origCol = (mat.userData.origColor as THREE.Color | undefined) ?? null;
+          if (child.name === 'Layered side-part bob') {
+        const hasSalonHairSwap = Boolean(resolveSalonHairGlbUrl(selectedCharacterId, salonPreviewHairStyle ?? salonAppliedHairStyle));
+        child.visible = !hasSalonHairSwap;
+      } else if (child.name === 'Mesh_Top_Default') {
+            if (mat.name === 'Onyx cotton' || mat.name === 'Happiness') {
+              const targetMap = sportTopTex ?? (mat.name === 'Onyx cotton' ? defaultTopTexRef.current : mat.map);
+              if (mat.name === 'Onyx cotton' && targetMap && mat.map !== targetMap) {
+                mat.map = targetMap;
+                mat.emissiveMap = targetMap;
+              }
+              if (activeTop) {
+                mat.color.set(activeTop.colorHex);
+                mat.emissive.set(activeTop.colorHex);
+                mat.emissiveIntensity = 0.16;
+              } else {
+                mat.color.set('#ffffff');
+                mat.emissive.set('#ffffff');
+                mat.emissiveIntensity = sportTopTex ? 0.22 : 0.14;
+              }
+              mat.needsUpdate = true;
+            } else if (mat.name === 'Rib knit') {
+              const ribCol = activeTop
+                ? (activeTop.collarColorHex ?? activeTop.colorHex)
+                : sportTop
+                  ? sportTop.secondaryHex
+                  : null;
+              if (ribCol) {
+                mat.color.set(ribCol);
+              } else if (origCol) {
+                mat.color.copy(origCol);
+              }
+              mat.needsUpdate = true;
+            }
+          } else if (child.name === 'Mesh_Bottom' && mat.name === 'Ivory denim') {
+            const targetMap = sportBottomTex ?? defaultBottomTexRef.current;
+            if (targetMap && mat.map !== targetMap) {
+              mat.map = targetMap;
+              mat.emissiveMap = targetMap;
+            }
+            if (activeBottom) {
+              mat.color.set(activeBottom.colorHex);
+              mat.emissive.set(activeBottom.colorHex);
+              mat.emissiveIntensity = 0.16;
+            } else {
+              mat.color.set('#ffffff');
+              mat.emissive.set('#ffffff');
+              mat.emissiveIntensity = sportBottomTex ? 0.22 : 0.14;
+            }
+            mat.needsUpdate = true;
+          } else if (child.name === 'Mesh_Hair_Huong') {
+            const activeHairH = isMirrorMode ? equippedOutfit.hair : null;
+            const activeSalonColH = salonPreviewHairColor ?? salonAppliedHairColor;
+            if (activeSalonColH) {
+              mat.color.set(activeSalonColH);
+              mat.emissive.set(activeSalonColH);
+              mat.emissiveIntensity = 0.20;
+            } else if (activeHairH) {
+              mat.color.set(activeHairH.colorHex);
+              mat.emissive.set(activeHairH.colorHex);
+              mat.emissiveIntensity = 0.18;
+            } else if (origCol) {
+              mat.color.copy(origCol);
+              mat.emissive.set('#000000');
+              mat.emissiveIntensity = 0;
+            }
+            mat.needsUpdate = true;
+          }
+          continue;
+        }
 
         if (HAS_STUDIO_GLB && child.name === 'Mesh_Top_Default') {
           const targetMap = sportTopTex ?? defaultTopTexRef.current;
@@ -3647,7 +4142,9 @@ function CustomGlbCharacter({
       }
     });
   }, [
-    gltf,
+    clonedScene,
+    isHuong,
+    isPreFittedOutfit,
     isMirrorMode,
     equippedOutfit,
     sportTryOnEquipped,
@@ -3656,55 +4153,16 @@ function CustomGlbCharacter({
     salonAppliedHairColor
   ]);
 
-  if (!gltf) return null;
+  if (!clonedScene) return null;
 
   return (
     <group>
-      <primitive object={gltf.scene} />
-      {/* BASE CHARACTER RULE: Default outfit is ALWAYS solid-inseam Denim Jeans (quần bò có đũng kín), NEVER an open skirt! */}
-      {!(isMirrorMode && equippedOutfit.bottom) &&
-        (() => {
-          const sportBottom = getSportTryOnItem(sportTryOnEquipped.bottom);
-          const jeansColor = sportBottom ? sportBottom.primaryHex : '#2a4166';
-          return (
-            <>
-              {anchors.pelvis &&
-                anchors.pelvisBindInv &&
-                createPortal(
-                  <BaseDenimJeansInseamShield
-                    part="pelvis"
-                    bindInvMatrix={anchors.pelvisBindInv}
-                    colorHex={jeansColor}
-                  />,
-                  anchors.pelvis
-                )}
-              {anchors.thighL &&
-                anchors.thighLBindInv &&
-                createPortal(
-                  <BaseDenimJeansInseamShield
-                    part="thigh_l"
-                    bindInvMatrix={anchors.thighLBindInv}
-                    colorHex={jeansColor}
-                  />,
-                  anchors.thighL
-                )}
-              {anchors.thighR &&
-                anchors.thighRBindInv &&
-                createPortal(
-                  <BaseDenimJeansInseamShield
-                    part="thigh_r"
-                    bindInvMatrix={anchors.thighRBindInv}
-                    colorHex={jeansColor}
-                  />,
-                  anchors.thighR
-                )}
-            </>
-          );
-        })()}
+      <primitive object={clonedScene} />
       {/* Try-on 3D wardrobe GLB + garment textures ONLY load and mount when entering Mirror Mode! */}
-      {isMirrorMode && HAS_STUDIO_GLB && anchors.skeleton && anchors.bindMatrix && (
+      {isMirrorMode && (isHuong || HAS_STUDIO_GLB) && anchors.skeleton && anchors.bindMatrix && (
         <Suspense fallback={null}>
           <MirrorWardrobeOverlay
+            isHuong={isHuong}
             mainSkeleton={anchors.skeleton}
             mainBindMatrix={anchors.bindMatrix}
             equippedOutfit={equippedOutfit}
@@ -3737,7 +4195,7 @@ function CustomGlbCharacter({
           />,
           anchors.footR
         )}
-      {/* 3D Inline Roller Skates ("Giầy trượt Patin" — Hồng / Xanh / Đỏ) when skating! */}
+      {/* 3D Inline Roller Skates ("Giáº§y trÆ°á»£t Patin" â€” Há»“ng / Xanh / Äá») when skating! */}
       {!isMirrorMode &&
         activeSportGear === 'patin' &&
         anchors.footL &&
@@ -4080,7 +4538,7 @@ function CustomGlbCharacter({
           </group>,
           anchors.head
         )}
-      {/* Dark Navy-Blue Salon Cutting Cape ("khăn cắt tóc màu lam thẫm") draped cleanly over seated player during Haircut & Dyeing! */}
+      {/* Dark Navy-Blue Salon Cutting Cape ("khÄƒn cáº¯t tÃ³c mÃ u lam tháº«m") draped cleanly over seated player during Haircut & Dyeing! */}
       {isSeatedSalon &&
         (salonServicePhase === 'haircut_active' ||
           salonServicePhase === 'haircut_done' ||
@@ -4138,32 +4596,52 @@ function CustomGlbCharacter({
             handBone
           )
         )}
-      {/* Outside Mirror Mode, Massage Seating, Car/Scooter, WinMart Cart/Basket/Checkout,
+      {/* Outside Mirror Mode, ANY Machine (Gym/Arcade/Massage/Salon), Car/Scooter, WinMart Cart/Basket/Checkout,
           character holds a glossy Cosmic Orange iPhone 17 Pro naturally across her right palm.
-          Also held when resting seated on Gym Bench ('bench_sit') AND when bowl/cup/food is set down at Cafe/Bakery/BBQ! */}
+          Global App Rule: Whenever playing/using ANY machine, the phone is tucked into the back jeans pocket! */}
       {!isMirrorMode &&
         !isSeatedMassage &&
         !isSeatedSalon &&
+        !isSeatedArcade &&
         !isInCar &&
         activeSportGear !== 'kick_scooter' &&
-        (activeSportGymActivity === 'none' || activeSportGymActivity === 'bench_sit') &&
+        activeSportGymActivity === 'none' &&
         activeShopCarrier === 'none' &&
         winMartCheckoutPhase === 'idle' &&
         (!isSeatedCafe || isCafePhoneBrowsing) &&
         (!isSeatedBakery || isBakeryPhoneBrowsing) &&
-        (!isSeatedBbq || activeBbqProp === null) &&
+        (!isSeatedBbq || (isBbqPhoneBrowsing && activeBbqProp === null)) &&
         !restroomHandWashActive &&
         !restroomKickActive &&
+        !(
+          liveVillaState.activeApartmentCode !== null &&
+          (liveVillaState.heldItem !== null || liveVillaState.reachTimer > 0)
+        ) &&
         anchors.handR &&
         createPortal(
           <group
             name="iphone17Anchor"
-            position={[0.0025, 0.0876, 0.0526]}
-            rotation={[-0.0565, -0.7846, -1.5256]}
+            position={anchors.phoneAnchorPos}
+            rotation={anchors.phoneAnchorRot}
           >
             <IPhone17Prop screenLitRef={screenLitRef} />
           </group>,
           anchors.handR
+        )}
+      {/* Global App Rule: Whenever playing/using ANY machine (Gym, Game Center Arcade, Massage Chair, Salon),
+          the Cosmic Orange iPhone 17 Pro is tucked into Kjjm's back-right jeans pocket! */}
+      {!isMirrorMode &&
+        (activeSportGymActivity !== 'none' || isSeatedArcade || isSeatedMassage || isSeatedSalon) &&
+        anchors.pelvis &&
+        createPortal(
+          <group
+            name="iphone17BackPocketAnchor"
+            position={anchors.phonePocketPos}
+            rotation={anchors.phonePocketRot}
+          >
+            <IPhone17Prop screenLitRef={pocketScreenLitRef} />
+          </group>,
+          anchors.pelvis
         )}
       {/* 3D Bank Card in right hand when handing card to WinMart cashier */}
       {!isMirrorMode &&
@@ -4231,7 +4709,7 @@ function CustomGlbCharacter({
           />,
           anchors.handL
         )}
-      {/* Optional Highlands pastry/Bánh Mì Que snack tucked neatly beside drink in left hand */}
+      {/* Optional Highlands pastry/BÃ¡nh MÃ¬ Que snack tucked neatly beside drink in left hand */}
       {!isMirrorMode &&
         !isSeatedMassage &&
         !isInCar &&
@@ -4248,7 +4726,7 @@ function CustomGlbCharacter({
           </group>,
           anchors.handL
         )}
-      {/* Shop Kem & Bánh mỳ carried Gelato / Bread / Cake / Drink in NON-phone left hand (also lifted when eating from table!) */}
+      {/* Shop Kem & BÃ¡nh má»³ carried Gelato / Bread / Cake / Drink in NON-phone left hand (also lifted when eating from table!) */}
       {!isMirrorMode &&
         !isSeatedMassage &&
         !isInCar &&
@@ -4343,21 +4821,30 @@ function CustomGlbCharacter({
             />
           </group>
         ))}
-      {!isMirrorMode && !isInCar && (
-        <Billboard position={[0, 1.73, 0]}>
-          <Text
-            fontSize={0.115}
-            fontWeight={700}
-            color="#ffffff"
-            outlineWidth={0}
-            anchorX="center"
-            anchorY="middle"
-          >
-            Kjjm
-          </Text>
-        </Billboard>
-      )}
+      {!isMirrorMode && !isInCar && <PlayerOverheadNameBillboard isHuong={isHuong} />}
     </group>
+  );
+}
+
+function PlayerOverheadNameBillboard({ isHuong }: { isHuong: boolean }) {
+  const customName = useGameStore((s) => s.activeCharacterProfile?.name);
+  const selectedCharacterId = useGameStore((s) => s.selectedCharacterId);
+  const displayLabel =
+    customName ||
+    (isHuong ? 'Hương' : 'Kjjm');
+  return (
+    <Billboard position={[0, 1.73, 0]}>
+      <Text
+        fontSize={0.115}
+        fontWeight={700}
+        color="#ffffff"
+        outlineWidth={0}
+        anchorX="center"
+        anchorY="middle"
+      >
+        {displayLabel}
+      </Text>
+    </Billboard>
   );
 }
 
@@ -4366,8 +4853,18 @@ export function PlayerCharacter() {
   const rigMapRef = useRef<Record<string, BoneRestEntry>>({});
   const bagSwayRef = useRef<THREE.Group>(null);
   const screenLitRef = useRef<number>(0);
+  const selectedCharacterId = useGameStore((s) => s.selectedCharacterId);
   const activeSportGear = useGameStore((s) => s.activeSportGear);
   const selectedKickScooterColor = useGameStore((s) => s.selectedKickScooterColor);
+  const activeCharacterProfile = useGameStore((s) => s.activeCharacterProfile);
+  const activeBodyScale = useMemo<[number, number, number]>(() => {
+    if (!activeCharacterProfile) return [1, 1, 1];
+    const baseH = activeCharacterProfile.baseModelId === 'huong' ? 165 : 163;
+    const baseW = activeCharacterProfile.baseModelId === 'huong' ? 49 : 48;
+    const sy = THREE.MathUtils.clamp(activeCharacterProfile.heightCm / baseH, 0.89, 1.14);
+    const bmi = THREE.MathUtils.clamp(Math.sqrt(activeCharacterProfile.weightKg / baseW), 0.88, 1.18);
+    return [sy * bmi, sy, sy * bmi];
+  }, [activeCharacterProfile]);
 
   // Real-time 3D facial morph target controller, natural 3D eyelid blinking & living 3D eye-gaze state
   const faceMeshRef = useRef<THREE.Mesh | null>(null);
@@ -4394,6 +4891,7 @@ export function PlayerCharacter() {
   const wasSeatedFountainRef = useRef<string | null>(null);
   const wasSeatedBbqRef = useRef<string | null>(null);
   const wasSeatedSalonRef = useRef<string | null>(null);
+  const prevArcadeSeatRef = useRef<ReturnType<typeof getArcadeMachineSeatById>>(null);
   const wasInsideWinMartRef = useRef(false);
   const prevInsideShopZoneRef = useRef<string | null>(null);
   const winMartAlarmUntilRef = useRef(0);
@@ -4556,6 +5054,7 @@ export function PlayerCharacter() {
     if (!root) return;
 
     const store = useGameStore.getState();
+    const isHuongChar = store.selectedCharacterId === 'huong';
     const anim = animStateRef.current;
     let moving = false;
 
@@ -4600,6 +5099,102 @@ export function PlayerCharacter() {
       !isSeatedFountain &&
       !isSeatedBbq &&
       Boolean(seatedSalonStation);
+    const seatedArcadeSeat = getArcadeMachineSeatById(
+      store.seatedArcadeSeatId ?? store.seatedFishSeatId
+    );
+    const isFullArcadeOverlayActive = Boolean(
+      store.isFishShooterOpen || store.activeGunCabinetId || store.activeClawZoneId || store.isBilliardsOpen
+    );
+    root.visible = !isFullArcadeOverlayActive;
+
+    if (seatedArcadeSeat) {
+      prevArcadeSeatRef.current = seatedArcadeSeat;
+      const seatSnap = Math.min(1, dt * 13);
+      const backShift = seatedArcadeSeat.machineKind === 'fish' ? -0.035 : -0.02;
+      const targetSeatX = seatedArcadeSeat.seatX + Math.sin(seatedArcadeSeat.facingRotY) * backShift;
+      const targetSeatZ = seatedArcadeSeat.seatZ + Math.cos(seatedArcadeSeat.facingRotY) * backShift;
+      const targetRootY = seatedArcadeSeat.seatY - (isHuongChar ? 0.694 : 0.79);
+      root.position.x = THREE.MathUtils.lerp(root.position.x, targetSeatX, seatSnap);
+      root.position.z = THREE.MathUtils.lerp(root.position.z, targetSeatZ, seatSnap);
+      root.position.y = THREE.MathUtils.lerp(root.position.y, targetRootY, seatSnap);
+      root.rotation.order = 'YXZ';
+      root.rotation.y = seatedArcadeSeat.facingRotY;
+      root.rotation.x = THREE.MathUtils.damp(root.rotation.x, 0, 10, dt);
+      root.rotation.z = THREE.MathUtils.damp(root.rotation.z, 0, 10, dt);
+      livePlayerTransform.x = root.position.x;
+      livePlayerTransform.y = floorBaseYRef.current;
+      livePlayerTransform.z = root.position.z;
+      livePlayerTransform.rotY = root.rotation.y;
+    } else if (prevArcadeSeatRef.current) {
+      const exitedSeat = prevArcadeSeatRef.current;
+      prevArcadeSeatRef.current = null;
+      root.position.set(exitedSeat.exitX, 0, exitedSeat.exitZ);
+      floorBaseYRef.current = 0;
+      livePlayerTransform.x = exitedSeat.exitX;
+      livePlayerTransform.y = 0;
+      livePlayerTransform.z = exitedSeat.exitZ;
+    }
+    // Consume clean Floor 2 Phoenix dismount position right beside wherever the Phoenix landed
+    if (liveFloor2State.activeMount === 'none' && liveFloor2State.pendingDismountPos) {
+      const dp = liveFloor2State.pendingDismountPos;
+      liveFloor2State.pendingDismountPos = null;
+      root.position.set(dp.x, dp.y, dp.z);
+      root.rotation.set(0, root.rotation.y, 0, 'YXZ');
+      floorBaseYRef.current = dp.y;
+      livePlayerTransform.x = dp.x;
+      livePlayerTransform.y = dp.y;
+      livePlayerTransform.z = dp.z;
+    }
+
+    // Floor 2 Phoenix / Helicopter Climb-On Mounting + Seated Ride Lock!
+    if (liveFloor2State.activeMount !== 'none') {
+      const isPhx = liveFloor2State.activeMount === 'phoenix';
+      const m = isPhx ? liveFloor2State.phoenix : liveFloor2State.helicopter;
+      // 100% locked vertical hover/bobbing synchronization with Phoenix / Helicopter!
+      const bobY = isPhx
+        ? computePhoenixBobY(t, liveFloor2State.activeMount, liveFloor2State.mountPhase, m.y)
+        : liveFloor2State.mountPhase === 'flying'
+          ? Math.sin(t * 5.0) * 0.06
+          : 0;
+      // Seated comfortably back on the Phoenix's saddle behind its neck (face clear of neck!),
+      // or inside Helicopter cockpit!
+      const seatLoc = liveFloor2State.heliSeatLocal;
+      const cosR = Math.cos(m.rotY);
+      const sinR = Math.sin(m.rotY);
+      // Seated pelvis sits ~0.46m above character root when thighs are bent -1.36 rad, so place root at seatY - 0.44!
+      const riderOffsetY = isPhx ? 1.06 : seatLoc.y - 0.44;
+      const localX = isPhx ? 0 : seatLoc.x;
+      const localZ = isPhx ? -0.28 : seatLoc.z;
+      const targetX = m.x + localX * cosR + localZ * sinR;
+      const targetY = m.y + bobY + riderOffsetY;
+      const targetZ = m.z - localX * sinR + localZ * cosR;
+
+      if (liveFloor2State.mountPhase === 'mounting') {
+        // Smooth climbing arc up onto Phoenix saddle or into Helicopter cockpit!
+        const u = THREE.MathUtils.clamp(liveFloor2State.mountProgress, 0, 1);
+        const ease = u * u * (3 - 2 * u);
+        const arcH = Math.sin(u * Math.PI) * 0.42;
+        const cx = THREE.MathUtils.lerp(liveFloor2State.mountStartX, targetX, ease);
+        const cy = THREE.MathUtils.lerp(liveFloor2State.mountStartY, targetY, ease) + arcH;
+        const cz = THREE.MathUtils.lerp(liveFloor2State.mountStartZ, targetZ, ease);
+        root.position.set(cx, cy, cz);
+        root.rotation.set(0, m.rotY, 0, 'YXZ');
+      } else {
+        root.position.set(targetX, targetY, targetZ);
+        root.rotation.set(m.pitch * 0.6, m.rotY, m.roll * 0.6, 'YXZ');
+      }
+      floorBaseYRef.current = m.y;
+      livePlayerTransform.x = root.position.x;
+      livePlayerTransform.y = root.position.y;
+      livePlayerTransform.z = root.position.z;
+      livePlayerTransform.rotY = m.rotY;
+    }
+
+    liveCombatBus.vehicleLocked =
+      isCarActive ||
+      isRidingScooter ||
+      store.activeSportGear !== 'none' ||
+      liveFloor2State.activeMount !== 'none';
 
     // Track car boarding/exit state transitions for crisp door SFX & phase timing
     const ca = carAnimRef.current;
@@ -4617,7 +5212,7 @@ export function PlayerCharacter() {
     }
 
     // Helper: initiate smooth 2-phase stand-up + Smart Multi-Waypoint BFS Obstacle-Free Walk-Out
-    // ("Đứng thẳng dậy -> Tự tìm đường đi vòng ra khỏi khe bàn/ghế, KHÔNG BAO GIỜ đi xuyên qua đồ vật!")
+    // ("Äá»©ng tháº³ng dáº­y -> Tá»± tÃ¬m Ä‘Æ°á»ng Ä‘i vÃ²ng ra khá»i khe bÃ n/gháº¿, KHÃ”NG BAO GIá»œ Ä‘i xuyÃªn qua Ä‘á»“ váº­t!")
     const beginSmoothSeatStandUp = (
       seatYaw: number,
       preferredExitX: number,
@@ -4819,26 +5414,37 @@ export function PlayerCharacter() {
       su.excludePrefix = excludePrefix;
     };
 
-    // Trigger smooth obstacle-free stand-up + walk-out when exiting Gym Weight Bench / Spin Bike!
-    if (
-      store.activeSportGymActivity === 'none' &&
-      (wasSportGymRef.current === 'bench_sit' ||
-        wasSportGymRef.current === 'bench_press' ||
-        wasSportGymRef.current === 'cable_pull' ||
-        wasSportGymRef.current === 'spin_bike')
-    ) {
+    // Cleanly step completely OUTSIDE Sport Gym equipment (Weight Bench, Squat Rack, Spin Bike, Treadmill)
+    // so Kjjm stands on clear open floor and NEVER clips inside the bench/seat!
+    if (store.activeSportGymActivity === 'none' && wasSportGymRef.current !== 'none') {
       const prevGym = wasSportGymRef.current;
-      if (prevGym === 'spin_bike') {
-        const bike = SPORT_SPIN_BIKE_STATION;
-        const exitX = bike.x + Math.cos(bike.rotY) * 1.15;
-        const exitZ = bike.z - Math.sin(bike.rotY) * 1.15;
-        beginSmoothSeatStandUp(bike.rotY, exitX, exitZ, 0.02);
+      standUpAnimRef.current.active = false;
+      let rawOutX = root.position.x;
+      let rawOutZ = root.position.z;
+      let outYaw = root.rotation.y;
+      if (prevGym === 'treadmill') {
+        rawOutX = SPORT_TREADMILL_STATION.x - Math.sin(SPORT_TREADMILL_STATION.rotY) * 1.75;
+        rawOutZ = SPORT_TREADMILL_STATION.z - Math.cos(SPORT_TREADMILL_STATION.rotY) * 1.75;
+        outYaw = SPORT_TREADMILL_STATION.rotY;
+      } else if (prevGym === 'spin_bike') {
+        const sideAng = SPORT_SPIN_BIKE_STATION.rotY + Math.PI * 0.5;
+        rawOutX = SPORT_SPIN_BIKE_STATION.x + Math.sin(sideAng) * 1.28;
+        rawOutZ = SPORT_SPIN_BIKE_STATION.z + Math.cos(sideAng) * 1.28;
+        outYaw = SPORT_SPIN_BIKE_STATION.rotY;
       } else {
-        const gym = SPORT_GYM_BENCH_STATION;
-        const exitX = gym.x + Math.cos(gym.rotY) * 1.25;
-        const exitZ = gym.z - Math.sin(gym.rotY) * 1.25;
-        beginSmoothSeatStandUp(gym.rotY, exitX, exitZ, 0.06);
+        // Weight bench (bench_sit, bench_press, cable_pull, squat_rack): step cleanly in front of bench onto open pavilion floor!
+        rawOutX = SPORT_GYM_BENCH_STATION.x + Math.sin(SPORT_GYM_BENCH_STATION.rotY) * 2.15;
+        rawOutZ = SPORT_GYM_BENCH_STATION.z + Math.cos(SPORT_GYM_BENCH_STATION.rotY) * 2.15;
+        outYaw = SPORT_GYM_BENCH_STATION.rotY;
       }
+      const [clearX, clearZ] = resolvePlayerCollision(rawOutX, rawOutZ, 0.38);
+      root.position.set(clearX, 0, clearZ);
+      root.rotation.set(0, outYaw, 0, 'YXZ');
+      floorBaseYRef.current = 0;
+      livePlayerTransform.x = clearX;
+      livePlayerTransform.y = 0;
+      livePlayerTransform.z = clearZ;
+      livePlayerTransform.rotY = outYaw;
     }
     wasSportGymRef.current = store.activeSportGymActivity;
 
@@ -4958,7 +5564,7 @@ export function PlayerCharacter() {
       moving = false;
       const [seatX, seatY, seatZ] = getScooterSeatWorldPos();
       // Buttocks/pelvis sit firmly flush ON TOP of the contoured VinFast saddle (zero floating air gap!)
-      root.position.set(seatX, seatY - 0.77, seatZ);
+      root.position.set(seatX, seatY - (isHuongChar ? 0.685 : 0.77), seatZ);
       root.rotation.order = 'YXZ';
       root.rotation.y = liveScooterState.yaw;
       root.rotation.x = 0.025;
@@ -4971,8 +5577,8 @@ export function PlayerCharacter() {
       const [standX, standZ] = getDriverExitStandWorldPos();
       const standY = 0;
       const [seatX, seatY, seatZ] = getDriverSeatWorldPos();
-      // Align character hip center (y=0.85 local) cleanly onto the Tucson driver seat cushion
-      const seatedRootY = seatY - 0.77;
+      // Align character hip center cleanly onto the Tucson driver seat cushion
+      const seatedRootY = seatY - (isHuongChar ? 0.68 : 0.77);
 
       if (carState === 'opening_door') {
         // Step aside clear of the swinging door blade FIRST (0..0.42), while the door swings open (0.20..1.0)
@@ -5098,7 +5704,7 @@ export function PlayerCharacter() {
       const vibeZ = liveMassageState.seatedChairId === seatedChair.id ? liveMassageState.vibeZ : 0;
 
       // Exact cradle-pivot lock: aligns character root with SculptedMassageChair's zero-gravity cradle!
-      const hipH = 0.85;
+      const hipH = isHuongChar ? 0.76 : 0.85;
       const cradlePitch = THREE.MathUtils.lerp(
         MASSAGE_CRADLE.cradlePitchIdle,
         MASSAGE_CRADLE.cradlePitchActive,
@@ -5144,12 +5750,12 @@ export function PlayerCharacter() {
       mirrorYawInitializedRef.current = false;
       moving = false;
       const seatSnap = Math.min(1, dt * 12);
-      // Buttocks sit firmly FLUSH on the y=0.44 Highlands café chair cushion (0.44 - 0.79 = -0.35)!
-      const backShift = -0.03;
+      // Buttocks sit firmly FLUSH on top of the y=0.44 Highlands cafÃ© chair cushion (zero seat/floor clipping!)
+      const backShift = isHuongChar ? -0.015 : -0.03;
       const targetSeatX = seatedCafeSeat.worldX + Math.sin(seatedCafeSeat.facingYaw) * backShift;
       const targetSeatZ = seatedCafeSeat.worldZ + Math.cos(seatedCafeSeat.facingYaw) * backShift;
       root.position.x = THREE.MathUtils.lerp(root.position.x, targetSeatX, seatSnap);
-      root.position.y = THREE.MathUtils.lerp(root.position.y, seatedCafeSeat.seatHeight - 0.79, seatSnap);
+      root.position.y = THREE.MathUtils.lerp(root.position.y, seatedCafeSeat.seatHeight - (isHuongChar ? 0.694 : 0.79), seatSnap);
       root.position.z = THREE.MathUtils.lerp(root.position.z, targetSeatZ, seatSnap);
       root.rotation.order = 'YXZ';
       let yawDiff = seatedCafeSeat.facingYaw - root.rotation.y;
@@ -5163,12 +5769,12 @@ export function PlayerCharacter() {
       mirrorYawInitializedRef.current = false;
       moving = false;
       const seatSnap = Math.min(1, dt * 12);
-      // Buttocks sit firmly FLUSH on y=0.45 La. italiö white chair cushion while keeping blush-pink backrest clearly visible behind back!
-      const backShift = -0.02;
+      // Buttocks sit firmly FLUSH on y=0.45 La. italiÃ¶ white chair cushion while keeping blush-pink backrest clearly visible behind back!
+      const backShift = isHuongChar ? -0.015 : -0.02;
       const targetSeatX = seatedBakerySeat.worldX + Math.sin(seatedBakerySeat.facingYaw) * backShift;
       const targetSeatZ = seatedBakerySeat.worldZ + Math.cos(seatedBakerySeat.facingYaw) * backShift;
       root.position.x = THREE.MathUtils.lerp(root.position.x, targetSeatX, seatSnap);
-      root.position.y = THREE.MathUtils.lerp(root.position.y, seatedBakerySeat.seatHeight - 0.79, seatSnap);
+      root.position.y = THREE.MathUtils.lerp(root.position.y, seatedBakerySeat.seatHeight - (isHuongChar ? 0.694 : 0.79), seatSnap);
       root.position.z = THREE.MathUtils.lerp(root.position.z, targetSeatZ, seatSnap);
       root.rotation.order = 'YXZ';
       let yawDiff = seatedBakerySeat.facingYaw - root.rotation.y;
@@ -5182,12 +5788,12 @@ export function PlayerCharacter() {
       mirrorYawInitializedRef.current = false;
       moving = false;
       const seatSnap = Math.min(1, dt * 12);
-      // Buttocks sit firmly FLUSH on the y=0.49 teak wooden fountain bench slats (0.49 - 0.79 = -0.30)!
-      const backShift = -0.04;
+      // Buttocks sit firmly FLUSH on the y=0.49 teak wooden fountain bench slats!
+      const backShift = isHuongChar ? -0.025 : -0.04;
       const targetSeatX = seatedFountainSeat.worldX + Math.sin(seatedFountainSeat.facingYaw) * backShift;
       const targetSeatZ = seatedFountainSeat.worldZ + Math.cos(seatedFountainSeat.facingYaw) * backShift;
       root.position.x = THREE.MathUtils.lerp(root.position.x, targetSeatX, seatSnap);
-      root.position.y = THREE.MathUtils.lerp(root.position.y, seatedFountainSeat.seatHeight - 0.79, seatSnap);
+      root.position.y = THREE.MathUtils.lerp(root.position.y, seatedFountainSeat.seatHeight - (isHuongChar ? 0.694 : 0.79), seatSnap);
       root.position.z = THREE.MathUtils.lerp(root.position.z, targetSeatZ, seatSnap);
       root.rotation.order = 'YXZ';
       let yawDiff = seatedFountainSeat.facingYaw - root.rotation.y;
@@ -5201,12 +5807,12 @@ export function PlayerCharacter() {
       mirrorYawInitializedRef.current = false;
       moving = false;
       const seatSnap = Math.min(1, dt * 14);
-      // Buttocks sit firmly FLUSH on y=0.45 BBQ booth sofa or brown leather chair cushion (0.45 - 0.80 = -0.35)!
-      const backShift = -0.02;
+      // Buttocks sit firmly FLUSH on y=0.45 BBQ booth sofa or brown leather chair cushion!
+      const backShift = isHuongChar ? -0.015 : -0.02;
       const targetSeatX = seatedBbqSeat.worldX + Math.sin(seatedBbqSeat.facingYaw) * backShift;
       const targetSeatZ = seatedBbqSeat.worldZ + Math.cos(seatedBbqSeat.facingYaw) * backShift;
       root.position.x = THREE.MathUtils.lerp(root.position.x, targetSeatX, seatSnap);
-      root.position.y = THREE.MathUtils.lerp(root.position.y, seatedBbqSeat.seatHeight - 0.80, seatSnap);
+      root.position.y = THREE.MathUtils.lerp(root.position.y, seatedBbqSeat.seatHeight - (isHuongChar ? 0.696 : 0.80), seatSnap);
       root.position.z = THREE.MathUtils.lerp(root.position.z, targetSeatZ, seatSnap);
       root.rotation.order = 'YXZ';
       let yawDiff = seatedBbqSeat.facingYaw - root.rotation.y;
@@ -5237,11 +5843,11 @@ export function PlayerCharacter() {
         root.rotation.z = THREE.MathUtils.damp(root.rotation.z, 0, 12, dt);
       } else {
         // Seated cleanly on Haircut, Dye, Blow-Dry, Makeup, Manicure, OR Elevated Pedicure Throne (y=0.90!)
-        const backShift = seatedSalonStation.kind === 'pedicure' ? -0.02 : -0.025;
+        const backShift = seatedSalonStation.kind === 'pedicure' ? -0.02 : (isHuongChar ? -0.015 : -0.025);
         const targetSeatX = seatedSalonStation.worldX + Math.sin(seatedSalonStation.facingYaw) * backShift;
         const targetSeatZ = seatedSalonStation.worldZ + Math.cos(seatedSalonStation.facingYaw) * backShift;
         root.position.x = THREE.MathUtils.lerp(root.position.x, targetSeatX, seatSnap);
-        root.position.y = THREE.MathUtils.lerp(root.position.y, seatedSalonStation.seatHeight - 0.79, seatSnap);
+        root.position.y = THREE.MathUtils.lerp(root.position.y, seatedSalonStation.seatHeight - (isHuongChar ? 0.694 : 0.79), seatSnap);
         root.position.z = THREE.MathUtils.lerp(root.position.z, targetSeatZ, seatSnap);
         root.rotation.order = 'YXZ';
         let yawDiff = seatedSalonStation.facingYaw - root.rotation.y;
@@ -5270,7 +5876,7 @@ export function PlayerCharacter() {
         hw.active = false;
         hw.sinkId = null;
         store.clearRestroomActivity();
-        store.setToast('Đã rửa tay sạch sẽ!');
+        store.setToast('ÄÃ£ rá»­a tay sáº¡ch sáº½!');
       }
     } else if (liveRestroomState.kickDoor.active) {
       const kd = liveRestroomState.kickDoor;
@@ -5299,7 +5905,7 @@ export function PlayerCharacter() {
           rt.npcPanicStartedAtMs = nowMs;
           soundManager.playDoorKickSmash();
           soundManager.playRestroomPanicScream(stall.gender === 'male', stall.npcSeed);
-          store.setToast('RẦM!! Cửa buồng vệ sinh văng đổ vỡ! Khách bên trong đang hoảng sợ la hét!');
+          store.setToast('Ráº¦M!! Cá»­a buá»“ng vá»‡ sinh vÄƒng Ä‘á»• vá»¡! KhÃ¡ch bÃªn trong Ä‘ang hoáº£ng sá»£ la hÃ©t!');
         }
       }
       if (elapsed >= 640) {
@@ -5319,7 +5925,7 @@ export function PlayerCharacter() {
       root.rotation.z = THREE.MathUtils.damp(root.rotation.z, 0, 10, dt);
 
       if (stall && rt) {
-        const toiletSeatedY = stall.seatHeight - 0.80;
+        const toiletSeatedY = stall.seatHeight - (isHuongChar ? 0.696 : 0.80);
         if (ts.phase === 'entering') {
           const u = THREE.MathUtils.clamp(elapsed / 1150, 0, 1);
           if (u < 0.55) {
@@ -5359,7 +5965,7 @@ export function PlayerCharacter() {
             ts.phase = 'seated';
             ts.phaseStartedAtMs = nowMs;
             store.setRestroomToiletSeated(true);
-            store.setToast('Đang ngồi vệ sinh và lướt điện thoại. Nhấn "Xong" để đứng dậy bước ra.');
+            store.setToast('Äang ngá»“i vá»‡ sinh vÃ  lÆ°á»›t Ä‘iá»‡n thoáº¡i. Nháº¥n "Xong" Ä‘á»ƒ Ä‘á»©ng dáº­y bÆ°á»›c ra.');
           }
         } else if (ts.phase === 'seated') {
           moving = false;
@@ -5397,7 +6003,7 @@ export function PlayerCharacter() {
         }
       }
     } else if (standUpAnimRef.current.active) {
-      // Smooth 2-phase stand-up & multi-waypoint obstacle-free walk-out ("Đứng thẳng dậy -> Tự tìm đường đi ra khỏi khe bàn/ghế")
+      // Smooth 2-phase stand-up & multi-waypoint obstacle-free walk-out ("Äá»©ng tháº³ng dáº­y -> Tá»± tÃ¬m Ä‘Æ°á»ng Ä‘i ra khá»i khe bÃ n/gháº¿")
       const su = standUpAnimRef.current;
       const elapsed = t - su.startedAt;
       root.rotation.order = 'YXZ';
@@ -5454,7 +6060,7 @@ export function PlayerCharacter() {
           const curStepIdx = Math.floor((anim.walkPhase + 0.32) / Math.PI);
           if (curStepIdx > anim.lastStepIndex) {
             anim.lastStepIndex = curStepIdx;
-            soundManager.playFootstep(curStepIdx % 2 === 0);
+            if (useGameStore.getState().activeSportGear === 'none') { soundManager.playFootstep(curStepIdx % 2 === 0, false); }
           }
 
           // Safety bailout if completely blocked by a dynamic obstacle
@@ -5486,7 +6092,7 @@ export function PlayerCharacter() {
       root.position.y = THREE.MathUtils.lerp(root.position.y, ty, Math.min(1, dt * 7));
       root.position.z = THREE.MathUtils.lerp(root.position.z, tz, Math.min(1, dt * 7));
 
-      // Smoothly turn ONLY the character by exact 90° quarter-turns without wrapping backward on multi-clicks
+      // Smoothly turn ONLY the character by exact 90Â° quarter-turns without wrapping backward on multi-clicks
       if (!mirrorYawInitializedRef.current) {
         mirrorYawInitializedRef.current = true;
         let baseDiff = root.rotation.y - shop.mirrorStandFacingY;
@@ -5547,11 +6153,11 @@ export function PlayerCharacter() {
       const bike = SPORT_SPIN_BIKE_STATION;
       const sinB = Math.sin(bike.rotY);
       const cosB = Math.cos(bike.rotY);
-      // Saddle sits at bike-local (0, saddleY=0.90, -0.28) — seat pelvis squarely ON TOP of contoured saddle so hands lock cleanly onto bullhorn bars!
+      // Saddle sits at bike-local (0, saddleY=0.90, -0.28) â€” seat pelvis squarely ON TOP of contoured saddle so hands lock cleanly onto bullhorn bars!
       const seatLocalZ = -0.25;
       const bikeSeatX = bike.x + seatLocalZ * sinB;
       const bikeSeatZ = bike.z + seatLocalZ * cosB;
-      const bikeSeatRootY = bike.saddleY - 0.785;
+      const bikeSeatRootY = bike.saddleY - (isHuongChar ? 0.695 : 0.785);
       root.position.x = THREE.MathUtils.lerp(root.position.x, bikeSeatX, Math.min(1, dt * 12));
       root.position.y = THREE.MathUtils.lerp(root.position.y, bikeSeatRootY, Math.min(1, dt * 12));
       root.position.z = THREE.MathUtils.lerp(root.position.z, bikeSeatZ, Math.min(1, dt * 12));
@@ -5595,8 +6201,8 @@ export function PlayerCharacter() {
         liveSportGymState.cableBarOffsetY = THREE.MathUtils.damp(liveSportGymState.cableBarOffsetY, 0, 8, dt);
       }
 
-      // Bench top rounded leather surface is Y = 0.4825m (seatHeight - 0.768 = -0.2855m -> glutes sit flush ON TOP with zero sinking!)
-      const seatedBenchRootY = gym.benchSeatY - 0.768;
+      // Bench top rounded leather surface is Y = 0.4825m (glutes sit flush ON TOP with zero sinking!)
+      const seatedBenchRootY = gym.benchSeatY - (isHuongChar ? 0.688 : 0.768);
       root.rotation.order = 'YXZ';
       if (store.activeSportGymActivity === 'bench_press') {
         // Supine flat on bench: dorsal surface rests flush ON TOP of the 0.4825m rounded leather cushion, knees bend cleanly past front edge!
@@ -5694,7 +6300,7 @@ export function PlayerCharacter() {
         while (yawDiff < -Math.PI) yawDiff += Math.PI * 2;
         root.rotation.y += yawDiff * Math.min(1, dt * 10);
       } else if (store.winMartFetchCarrier !== null || store.mirrorAutoWalkTarget !== null) {
-        // Shared natural-footstep auto-walk (1.78 m/s normal stepping gait — NEVER flying/gliding!)
+        // Shared natural-footstep auto-walk (1.78 m/s normal stepping gait â€” NEVER flying/gliding!)
         const keys = keysRef.current;
         const manualMag = Math.hypot(
           store.moveInput.x + (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0),
@@ -5781,7 +6387,7 @@ export function PlayerCharacter() {
           const curStepIdx = Math.floor((anim.walkPhase + 0.32) / Math.PI);
           if (curStepIdx > anim.lastStepIndex) {
             anim.lastStepIndex = curStepIdx;
-            soundManager.playFootstep(curStepIdx % 2 === 0);
+            if (useGameStore.getState().activeSportGear === 'none') { soundManager.playFootstep(curStepIdx % 2 === 0, false); }
           }
           moving = true;
           return actualDist;
@@ -5856,7 +6462,7 @@ export function PlayerCharacter() {
             }
           }
         } else if (store.mirrorAutoWalkTarget !== null) {
-          // Normal-footstep walk to shop mirror / Sport mirror after pressing "Thử đồ"
+          // Normal-footstep walk to shop mirror / Sport mirror after pressing "Thá»­ Ä‘á»“"
           const mw = store.mirrorAutoWalkTarget;
           let steerWX = mw.x;
           let steerWZ = mw.z;
@@ -5873,7 +6479,7 @@ export function PlayerCharacter() {
               pz <= b.maxZ + 0.35;
 
             if (!insideTargetShop) {
-              // Special case: walking from Ô 7 Watch Boutique (X 13..28, Z -28..-13) out its South opening to Ô 8 Kim Dung
+              // Special case: walking from Ã” 7 Watch Boutique (X 13..28, Z -28..-13) out its South opening to Ã” 8 Kim Dung
               if (px >= 12.6 && px <= 28.4 && pz >= -28.4 && pz < -12.4 && mw.shopId === 'sports') {
                 steerWX = 20.5;
                 steerWZ = -11.3;
@@ -5907,14 +6513,15 @@ export function PlayerCharacter() {
           }
         }
       } else if (liveEscalatorState.riding !== null) {
-        // Automatic Moving Escalator Glide (zero button required — step on to ride up or down!)
+        // Automatic Moving Escalator Glide (zero button required â€” step on to ride up or down!)
         moving = false;
-        const stepSpeed = 0.165; // ~6.0 seconds smooth ride up/down
+        const stepSpeed = ESCALATOR_SPEC.speed; // 1:1 locked to moving bright horizontal treads!
         if (liveEscalatorState.riding === 'up') {
           liveEscalatorState.progress = Math.min(1, liveEscalatorState.progress + dt * stepSpeed);
           const u = liveEscalatorState.progress;
-          root.position.x = THREE.MathUtils.lerp(ESCALATOR_SPEC.startX, ESCALATOR_SPEC.endX, u);
-          root.position.y = u * FLOOR2_DECK_Y;
+          root.position.x = THREE.MathUtils.lerp(ESCALATOR_SPEC.startX, ESCALATOR_SPEC.endX, u) + 0.04;
+          // Stand cleanly ON TOP of the moving metal escalator steps (never sunken into the truss!)
+          root.position.y = ESCALATOR_SPEC.treadTopBaseY + u * ESCALATOR_SPEC.riseY;
           root.position.z = THREE.MathUtils.lerp(root.position.z, ESCALATOR_SPEC.upTrackZ, Math.min(1, dt * 8));
           let yd = Math.PI / 2 - root.rotation.y;
           while (yd > Math.PI) yd -= Math.PI * 2;
@@ -5926,12 +6533,13 @@ export function PlayerCharacter() {
             liveEscalatorState.cooldownUntilMs = performance.now() + 1800;
             root.position.set(ESCALATOR_SPEC.endX + 1.05, FLOOR2_DECK_Y, ESCALATOR_SPEC.upTrackZ);
             floorBaseYRef.current = FLOOR2_DECK_Y;
+            notifyEscalatorState();
           }
         } else {
           liveEscalatorState.progress = Math.max(0, liveEscalatorState.progress - dt * stepSpeed);
           const u = liveEscalatorState.progress;
-          root.position.x = THREE.MathUtils.lerp(ESCALATOR_SPEC.startX, ESCALATOR_SPEC.endX, u);
-          root.position.y = u * FLOOR2_DECK_Y;
+          root.position.x = THREE.MathUtils.lerp(ESCALATOR_SPEC.startX, ESCALATOR_SPEC.endX, u) + 0.04;
+          root.position.y = ESCALATOR_SPEC.treadTopBaseY + u * ESCALATOR_SPEC.riseY;
           root.position.z = THREE.MathUtils.lerp(root.position.z, ESCALATOR_SPEC.downTrackZ, Math.min(1, dt * 8));
           let yd = -Math.PI / 2 - root.rotation.y;
           while (yd > Math.PI) yd -= Math.PI * 2;
@@ -5943,10 +6551,11 @@ export function PlayerCharacter() {
             liveEscalatorState.cooldownUntilMs = performance.now() + 1800;
             root.position.set(ESCALATOR_SPEC.startX - 1.25, 0, ESCALATOR_SPEC.downTrackZ);
             floorBaseYRef.current = 0;
+            notifyEscalatorState();
           }
         }
       } else if (store.activeSportGear === 'patin' || store.activeSportGear === 'kick_scooter') {
-        // High-speed Roller Skates ("Giầy trượt Patin") & Youth Kick Scooter ("Xe Scooter")
+        // High-speed Roller Skates ("Giáº§y trÆ°á»£t Patin") & Youth Kick Scooter ("Xe Scooter")
         // Controlled with the exact same omnidirectional walking joystick: pulling backward smoothly turns
         // BOTH the character and the scooter/skates around in the travel direction!
         const keys = keysRef.current;
@@ -6019,8 +6628,12 @@ export function PlayerCharacter() {
           Math.min(1, dt * 10)
         );
 
-        const isPlayerInCabinA = isPointInsideElevatorCabinA(root.position.x, root.position.z);
-        const onFloor2 = floorBaseYRef.current > 2.5;
+        const isPlayerInCabinA =
+          liveVillaState.activeApartmentCode === null &&
+          isPointInsideElevatorCabinA(root.position.x, root.position.z);
+        const inVillaNow = liveVillaState.activeApartmentCode !== null;
+        const onFloor4 = !inVillaNow && floorBaseYRef.current > 12.0;
+        const onFloor2 = !inVillaNow && !onFloor4 && floorBaseYRef.current > 2.5;
         if (isPlayerInCabinA) {
           floorBaseYRef.current = liveElevatorState.cabinY;
           root.position.y = liveElevatorState.cabinY;
@@ -6036,15 +6649,21 @@ export function PlayerCharacter() {
 
           let resolvedX = prevX;
           let resolvedZ = prevZ;
-          if (isPlayerInCabinA && liveElevatorState.doorOpen < 0.65) {
+          if (inVillaNow) {
+            [resolvedX, resolvedZ] = resolveVillaWorldCollision(nextX, nextZ, 0.36);
+          } else if (isPlayerInCabinA && liveElevatorState.doorOpen < 0.20) {
             resolvedX = Math.max(-20.32, Math.min(-16.68, nextX));
             resolvedZ = Math.max(
               ELEVATOR_CABIN_A_RECT.minZ + 0.24,
               Math.min(ELEVATOR_CABIN_A_RECT.maxZ - 0.24, nextZ)
             );
+          } else if (onFloor4) {
+            const allowCabinF4 =
+              liveElevatorState.currentFloor === 4 && liveElevatorState.doorOpen > 0.20;
+            [resolvedX, resolvedZ] = resolveFloor4Position(prevX, prevZ, nextX, nextZ, allowCabinF4);
           } else if (onFloor2) {
             const allowCabinF2 =
-              liveElevatorState.currentFloor === 2 && liveElevatorState.doorOpen > 0.65;
+              liveElevatorState.currentFloor === 2 && liveElevatorState.doorOpen > 0.20;
             [resolvedX, resolvedZ] = resolveFloor2Position(prevX, prevZ, nextX, nextZ, allowCabinF2);
           } else {
             // Sub-step high-speed Patin / Scooter motion (<= 0.11m per step) so thin counters/planters can NEVER be tunneled!
@@ -6145,6 +6764,17 @@ export function PlayerCharacter() {
           soundManager.stopSportGearSound();
           sportGearAudioActiveRef.current = false;
         }
+        // Handle seamless apartment entry / exit / stand-up teleports
+        if (liveVillaState.pendingTeleport) {
+          const tp = liveVillaState.pendingTeleport;
+          liveVillaState.pendingTeleport = null;
+          floorBaseYRef.current = tp.worldY;
+          root.position.set(tp.worldX, tp.worldY, tp.worldZ);
+          root.rotation.y = Math.atan2(-Math.sin(tp.yaw), -Math.cos(tp.yaw));
+          useGameStore.setState({ cameraYaw: tp.yaw });
+          moving = false;
+        }
+
         const keys = keysRef.current;
         let inputX = store.moveInput.x;
         let inputY = store.moveInput.y;
@@ -6155,12 +6785,28 @@ export function PlayerCharacter() {
         if (keys.KeyS || keys.ArrowDown) inputY -= 1;
 
         const mag = Math.hypot(inputX, inputY);
-        moving = mag > 0.06;
+        if (
+          seatedArcadeSeat ||
+          liveVillaState.isLoadingApartment ||
+          liveFloor2State.activeMount !== 'none'
+        ) {
+          moving = false;
+        } else if (liveVillaState.posture && mag > 0.28) {
+          liveVillaState.standUpFn?.();
+          moving = false;
+        } else {
+          moving = !liveVillaState.posture && mag > 0.06;
+        }
 
-        const isPlayerInCabinA = isPointInsideElevatorCabinA(root.position.x, root.position.z);
-        const onFloor2 = floorBaseYRef.current > 2.5;
+        const inVillaNow = liveVillaState.activeApartmentCode !== null;
+        const isPlayerInCabinA =
+          !inVillaNow && isPointInsideElevatorCabinA(root.position.x, root.position.z);
+        const onFloor4 = !inVillaNow && floorBaseYRef.current > 12.0;
+        const onFloor2 = !inVillaNow && !onFloor4 && floorBaseYRef.current > 2.5;
 
-        if (isPlayerInCabinA) {
+        if (inVillaNow) {
+          floorBaseYRef.current = VILLA_STAGE_ORIGIN.y;
+        } else if (isPlayerInCabinA) {
           floorBaseYRef.current = liveElevatorState.cabinY;
           root.position.y = liveElevatorState.cabinY;
         }
@@ -6185,29 +6831,37 @@ export function PlayerCharacter() {
           let resolvedX = prevX;
           let resolvedZ = prevZ;
 
-          if (isPlayerInCabinA && liveElevatorState.doorOpen < 0.65) {
+          if (inVillaNow) {
+            [resolvedX, resolvedZ] = resolveVillaWorldCollision(nextX, nextZ, 0.34);
+          } else if (isPlayerInCabinA && liveElevatorState.doorOpen < 0.20) {
             // Keep player safely inside Cabin A while elevator doors are closed or cabin is moving!
             resolvedX = Math.max(-20.32, Math.min(-16.68, nextX));
             resolvedZ = Math.max(
               ELEVATOR_CABIN_A_RECT.minZ + 0.24,
               Math.min(ELEVATOR_CABIN_A_RECT.maxZ - 0.24, nextZ)
             );
+          } else if (onFloor4) {
+            const allowCabinF4 =
+              liveElevatorState.currentFloor === 4 && liveElevatorState.doorOpen > 0.20;
+            [resolvedX, resolvedZ] = resolveFloor4Position(prevX, prevZ, nextX, nextZ, allowCabinF4);
           } else if (onFloor2) {
             const allowCabinF2 =
-              liveElevatorState.currentFloor === 2 && liveElevatorState.doorOpen > 0.65;
+              liveElevatorState.currentFloor === 2 && liveElevatorState.doorOpen > 0.20;
             [resolvedX, resolvedZ] = resolveFloor2Position(prevX, prevZ, nextX, nextZ, allowCabinF2);
           } else {
             const totalWalkX = worldDirX * speed * dt;
             const totalWalkZ = worldDirZ * speed * dt;
             const walkSubSteps = Math.max(1, Math.min(4, Math.ceil((speed * dt) / 0.11)));
+            const hasPushedCart = store.isInsideShop && store.winMartCarrier === 'cart';
+            const stepYaw = hasPushedCart ? Math.atan2(worldDirX, worldDirZ) : root.rotation.y;
             let cx = prevX;
             let cz = prevZ;
             for (let sIdx = 0; sIdx < walkSubSteps; sIdx++) {
-              const [colX, colZ] = resolvePlayerCollision(
-                cx + totalWalkX / walkSubSteps,
-                cz + totalWalkZ / walkSubSteps,
-                0.36
-              );
+              const nextStepX = cx + totalWalkX / walkSubSteps;
+              const nextStepZ = cz + totalWalkZ / walkSubSteps;
+              const [colX, colZ] = hasPushedCart
+                ? resolveCartWalkCollision(nextStepX, nextStepZ, stepYaw)
+                : resolvePlayerCollision(nextStepX, nextStepZ, 0.36);
               [cx, cz] = resolvePlayerAgainstCar(colX, colZ, 0.36);
             }
             resolvedX = cx;
@@ -6219,7 +6873,7 @@ export function PlayerCharacter() {
 
           // Check auto-step onto UP Escalator (Floor 1) or DOWN Escalator (Floor 2)
           const nowEsc = performance.now();
-          if (nowEsc > liveEscalatorState.cooldownUntilMs) {
+          if (!inVillaNow && !onFloor4 && nowEsc > liveEscalatorState.cooldownUntilMs) {
             if (
               !onFloor2 &&
               resolvedX >= 18.45 &&
@@ -6228,7 +6882,7 @@ export function PlayerCharacter() {
               resolvedZ <= -0.26
             ) {
               liveEscalatorState.riding = 'up';
-              liveEscalatorState.progress = 0;
+              liveEscalatorState.progress = snapEscalatorProgressToBrightTread('up', 0.03);
             } else if (
               onFloor2 &&
               resolvedX >= 28.9 &&
@@ -6237,7 +6891,7 @@ export function PlayerCharacter() {
               resolvedZ <= 2.02
             ) {
               liveEscalatorState.riding = 'down';
-              liveEscalatorState.progress = 1;
+              liveEscalatorState.progress = snapEscalatorProgressToBrightTread('down', 0.97);
             }
           }
 
@@ -6246,6 +6900,15 @@ export function PlayerCharacter() {
           while (diff > Math.PI) diff -= Math.PI * 2;
           while (diff < -Math.PI) diff += Math.PI * 2;
           root.rotation.y += diff * Math.min(1, dt * 10);
+          if (store.isInsideShop && store.winMartCarrier === 'cart') {
+            const [safeCX, safeCZ] = resolveCartWalkCollision(
+              root.position.x,
+              root.position.z,
+              root.rotation.y
+            );
+            root.position.x = safeCX;
+            root.position.z = safeCZ;
+          }
 
           // Lock stride phase strictly to actual meters traveled across tiles (0.50 m per step = 0% foot slip!)
           const actualDist = Math.hypot(resolvedX - prevX, resolvedZ - prevZ);
@@ -6255,7 +6918,7 @@ export function PlayerCharacter() {
           const curStepIdx = Math.floor((anim.walkPhase + 0.32) / Math.PI);
           if (curStepIdx > anim.lastStepIndex) {
             anim.lastStepIndex = curStepIdx;
-            soundManager.playFootstep(curStepIdx % 2 === 0);
+            if (useGameStore.getState().activeSportGear === 'none') { soundManager.playFootstep(curStepIdx % 2 === 0, false); }
           }
         }
       }
@@ -6287,14 +6950,17 @@ export function PlayerCharacter() {
       !isSeatedFountain &&
       !isSeatedBbq &&
       !isSeatedSalonNow &&
+      !seatedArcadeSeat &&
       !isInRestroomToilet &&
       !standUpAnimRef.current.active &&
       !isCarActive &&
       !isRidingScooter &&
       !store.isSportMirrorMode &&
       store.activeSportGymActivity === 'none' &&
+      !liveVillaState.posture &&
       liveEscalatorState.riding === null &&
-      !isInsideElevatorNow
+      !isInsideElevatorNow &&
+      liveFloor2State.activeMount === 'none'
     ) {
       const gearBounce =
         store.activeSportGear === 'kick_scooter'
@@ -6318,6 +6984,7 @@ export function PlayerCharacter() {
       isSeatedFountain ||
       isSeatedBbq ||
       isSeatedSalonNow ||
+      Boolean(seatedArcadeSeat) ||
       isInRestroomToilet ||
       isCarActive ||
       isRidingScooter
@@ -6347,7 +7014,7 @@ export function PlayerCharacter() {
 
     if (!moving && (enteredMirrorNow || t >= anim.nextGestureAt)) {
       if (isAdmiringInMirror) {
-        // Gentle, natural low/waist-level mirror gestures — NEVER raising arms high!
+        // Gentle, natural low/waist-level mirror gestures â€” NEVER raising arms high!
         const mirrorPool: Array<[IdleGestureKind, number]> = [
           ['mirror_pose', 0.28],
           ['mirror_waist_clasp', 0.24],
@@ -6398,9 +7065,9 @@ export function PlayerCharacter() {
       // --- High-Knee, High-Foot-Clearance 4-Directional Grounded Walk Cycle ---
       // Phase convention (ph increases as character walks forward):
       //   ph = -pi/2 (-1.57): Toe-off (rear push-off)
-      //   ph in (-pi/2, +pi/2): FORWARD SWING PHASE (cos(ph) > 0 — knee lifts high in front & foot clears floor by ~15cm!)
+      //   ph in (-pi/2, +pi/2): FORWARD SWING PHASE (cos(ph) > 0 â€” knee lifts high in front & foot clears floor by ~15cm!)
       //   ph = +pi/2 (+1.57): Heel-strike (front landing)
-      //   ph in (+pi/2, +3pi/2): GROUNDED STANCE PHASE (cos(ph) < 0 — straight supporting leg glides body forward!)
+      //   ph in (+pi/2, +3pi/2): GROUNDED STANCE PHASE (cos(ph) < 0 â€” straight supporting leg glides body forward!)
       const phL = ph;
       const phR = ph + Math.PI;
 
@@ -6411,7 +7078,7 @@ export function PlayerCharacter() {
         const swingBell = Math.max(0, c);
         const highKneeBoost = Math.pow(Math.max(0, Math.cos(p - 0.32)), 1.35);
 
-        // High forward thigh/knee lift (-0.72 rad / ~41 deg forward knee lift vs +0.36 rad rear extension — clearly visible from all 4 directions!)
+        // High forward thigh/knee lift (-0.72 rad / ~41 deg forward knee lift vs +0.36 rad rear extension â€” clearly visible from all 4 directions!)
         const thighPitch = -(0.51 * s + 0.25 * highKneeBoost) + 0.08;
         const thighRoll = sideSign * (-0.022 - 0.018 * swingBell);
 
@@ -6691,7 +7358,8 @@ export function PlayerCharacter() {
       //  - 42.0 .. 48.0s (~12.5%, VERY RARE & only while standing free): brings phone horizontally
       //    in front of belly, bows head downward to look at phone, and lights up Facebook app!
       const phoneCycle = t % 48.0;
-      const canCheckFacebook = !moving && !isAdmiringInMirror && !store.isCharacterView;
+      const canCheckFacebook =
+        !moving && !isAdmiringInMirror && !store.isCharacterView;
       let rareFacebookHold = 0;
       if (canCheckFacebook && phoneCycle >= 42.0) {
         const uFb = (phoneCycle - 42.0) / 6.0;
@@ -6750,15 +7418,15 @@ export function PlayerCharacter() {
       // Distribute downward head bow gently across neck_01 (38%) and head (46%) so the nape curves softly without kinking
       applyCharacterSpaceBoneRotation(
         rig.neck_01,
-        posture.neck01Pitch + idleW * totalIdleHeadPitch * 0.38,
-        idleW * totalIdleHeadYaw * 0.35 - w * walkSpineYaw * 0.3,
+        posture.neck01Pitch + idleW * totalIdleHeadPitch * 0.38 + liveProtagonistLookOffset.pitch * 0.34,
+        idleW * totalIdleHeadYaw * 0.35 - w * walkSpineYaw * 0.3 + liveProtagonistLookOffset.yaw * 0.34,
         idleW * totalIdleHeadRoll * 0.35,
         headSmooth
       );
       applyCharacterSpaceBoneRotation(
         rig.head,
-        posture.headPitch + idleW * totalIdleHeadPitch * 0.46,
-        idleW * totalIdleHeadYaw * 0.7 - w * walkSpineYaw * 0.4,
+        posture.headPitch + idleW * totalIdleHeadPitch * 0.46 + liveProtagonistLookOffset.pitch * 0.56,
+        idleW * totalIdleHeadYaw * 0.7 - w * walkSpineYaw * 0.4 + liveProtagonistLookOffset.yaw * 0.56,
         idleW * totalIdleHeadRoll * 0.75,
         headSmooth
       );
@@ -6971,15 +7639,13 @@ export function PlayerCharacter() {
         }
         applyCharacterSpaceBoneRotation(rig.hand_r, targetWristPitchR, 0, targetWristRollR, smooth);
 
-        // Collision-free curled smartphone grip around each finger's local +X hinge axis:
-        // Verified against all 2,684 skinned right-hand mesh vertices (0 penetration):
-        // index/middle/ring curl snugly around the left bezel (-X), pinky cradles cleanly
-        // beneath the bottom edge, and thumb rests along the right bezel (+X).
+        // Authentic 90-deg human smartphone grip:
+        // 4 fingers wrap snugly around the 7.3cm far rail; thumb rests on front-top rail without piercing!
         const fingerGripAngles: Record<'index' | 'middle' | 'ring' | 'pinky', [number, number, number]> = {
-          index: [-0.35, 0.68, 0.80],
-          middle: [-0.35, 0.84, 1.00],
-          ring: [-0.45, 0.70, 0.90],
-          pinky: [0.30, 0.84, 0.90]
+          index: [0.14, 0.56, 0.66],
+          middle: [0.16, 0.62, 0.72],
+          ring: [0.18, 0.64, 0.72],
+          pinky: [0.22, 0.62, 0.68]
         };
         for (const finger of ['index', 'middle', 'ring', 'pinky'] as const) {
           const [c1, c2, c3] = fingerGripAngles[finger];
@@ -6997,15 +7663,93 @@ export function PlayerCharacter() {
             applyLocalSpaceBoneRotation(rig[`${finger}_03_l`], 0.06, 0, 0, smooth);
           }
         }
-        // Right thumb clamps cleanly on top of the iPhone 17 OLED screen (0/2,684 hand vertex penetrations,
-        // thumb pad resting ~0.6mm above OLED glass at x≈+8..+38mm, y≈+14mm in phone local space)
-        applyLocalSpaceBoneRotation(rig.thumb_01_r, -0.52, 0.10, -1.03, smooth);
-        applyLocalSpaceBoneRotation(rig.thumb_02_r, 0.13, 0, 0.63, smooth);
-        applyLocalSpaceBoneRotation(rig.thumb_03_r, 0.08, 0, 0.70, smooth);
+        // Right thumb opens smoothly clear of the top rail and rests its pad on the front-top bezel
+        applyLocalSpaceBoneRotation(rig.thumb_01_r, -0.10, 0.08, -0.06, smooth);
+        applyLocalSpaceBoneRotation(rig.thumb_02_r, 0.04, 0, -0.10, smooth);
+        applyLocalSpaceBoneRotation(rig.thumb_03_r, 0.05, 0, -0.10, smooth);
 
-        // Override upper-body & spine posture for WinMart checkout (bend down -> straighten & place -> hand bank card),
-        // carrying white WinMart grocery bag, pushing cart, pulling rolling basket, or carrying Highlands coffee!
-        if (store.winMartCheckoutPhase !== 'idle') {
+        // Override upper-body & spine posture for Floor 2 Phoenix Horseback Riding / Helicopter Pilot / AK-47,
+        // WinMart checkout, carrying bag, pushing cart, or carrying coffee!
+        if (liveFloor2State.activeMount !== 'none') {
+          screenLitRef.current = 0;
+          const rSmooth = Math.min(1, dt * 16);
+          const isPhx = liveFloor2State.activeMount === 'phoenix';
+          const isMounting = liveFloor2State.mountPhase === 'mounting';
+          if (isMounting) {
+            const liftLeg = Math.sin(liveFloor2State.mountProgress * Math.PI);
+            applyCharacterSpaceBoneRotation(rig.spine_01, 0.22 * liftLeg, 0, 0, rSmooth);
+            applyCharacterSpaceBoneRotation(rig.thigh_r, -1.25 * liftLeg, 0.45 * liftLeg, 0.28 * liftLeg, rSmooth);
+            applyCharacterSpaceBoneRotation(rig.calf_r, 1.35 * liftLeg, 0, 0, rSmooth);
+            applyCharacterSpaceBoneRotation(rig.thigh_l, -0.55 * liftLeg, -0.22 * liftLeg, -0.14 * liftLeg, rSmooth);
+            applyCharacterSpaceBoneRotation(rig.calf_l, 0.65 * liftLeg, 0, 0, rSmooth);
+            applyCharacterSpaceBoneRotation(rig.upperarm_l, -1.05 * liftLeg, 0.15, 0.18, rSmooth);
+            applyCharacterSpaceBoneRotation(rig.upperarm_r, -1.05 * liftLeg, -0.15, -0.18, rSmooth);
+          } else if (isPhx) {
+            // SEATED WIDE BENCH-STYLE PHOENIX RIDING POSE:
+            // Seated squarely on the Phoenix's back with legs splayed wide outside the feathered torso
+            // (like sitting on a wide bench so thighs & calves NEVER clip into the bird's body!),
+            // both hands reaching forward gripping the base of the neck!
+            applyCharacterSpaceBoneRotation(rig.pelvis, 0.06, 0, 0, rSmooth);
+            applyCharacterSpaceBoneRotation(rig.spine_01, 0.10, 0, 0, rSmooth);
+            applyCharacterSpaceBoneRotation(rig.spine_02, 0.08, 0, 0, rSmooth);
+            applyCharacterSpaceBoneRotation(rig.spine_03, 0.05, 0, 0, rSmooth);
+            applyCharacterSpaceBoneRotation(rig.neck_01, -0.06, 0, 0, rSmooth);
+            applyCharacterSpaceBoneRotation(rig.head, -0.08, 0, 0, rSmooth);
+            applyCharacterSpaceBoneRotation(rig.thigh_l, -1.24, -0.52, -0.62, rSmooth);
+            applyCharacterSpaceBoneRotation(rig.calf_l, 1.28, 0.08, 0.16, rSmooth);
+            applyCharacterSpaceBoneRotation(rig.foot_l, 0.14, -0.08, 0, rSmooth);
+            applyCharacterSpaceBoneRotation(rig.thigh_r, -1.24, 0.52, 0.62, rSmooth);
+            applyCharacterSpaceBoneRotation(rig.calf_r, 1.28, -0.08, -0.16, rSmooth);
+            applyCharacterSpaceBoneRotation(rig.foot_r, 0.14, 0.08, 0, rSmooth);
+            applyCharacterSpaceBoneRotation(rig.upperarm_l, -0.76, -0.22, 0.10, rSmooth);
+            applyCharacterSpaceBoneRotation(rig.lowerarm_l, -0.52, -0.16, 0, rSmooth);
+            applyCharacterSpaceBoneRotation(rig.upperarm_r, -0.76, 0.22, -0.10, rSmooth);
+            applyCharacterSpaceBoneRotation(rig.lowerarm_r, -0.52, 0.16, 0, rSmooth);
+            for (const sfx of ['l', 'r'] as const) {
+              for (const fn of ['index', 'middle', 'ring', 'pinky'] as const) {
+                applyLocalSpaceBoneRotation(rig[`${fn}_01_${sfx}`], 0.72, 0, 0, rSmooth);
+                applyLocalSpaceBoneRotation(rig[`${fn}_02_${sfx}`], 0.92, 0, 0, rSmooth);
+              }
+            }
+          } else {
+            // HELICOPTER PILOT COCKPIT SEATED POSE (Right hand firmly gripping cyclic stick, Left hand on collective lever!)
+            const stickP = liveFloor2State.helicopter.pitch * 0.95;
+            const stickR = liveFloor2State.helicopter.roll * 0.75;
+            const collectiveLift =
+              liveFloor2State.mountPhase === 'flying' || liveFloor2State.mountPhase === 'starting'
+                ? -0.18
+                : 0.04;
+            applyCharacterSpaceBoneRotation(rig.pelvis, 0.05, 0, 0, rSmooth);
+            applyCharacterSpaceBoneRotation(rig.spine_01, 0.06, 0, 0, rSmooth);
+            applyCharacterSpaceBoneRotation(rig.spine_02, 0.04, 0, 0, rSmooth);
+            applyCharacterSpaceBoneRotation(rig.thigh_l, -1.38, -0.12, -0.10, rSmooth);
+            applyCharacterSpaceBoneRotation(rig.calf_l, 1.34, 0, 0, rSmooth);
+            applyCharacterSpaceBoneRotation(rig.thigh_r, -1.38, 0.12, 0.10, rSmooth);
+            applyCharacterSpaceBoneRotation(rig.calf_r, 1.34, 0, 0, rSmooth);
+            // Right arm reaches forward-center onto cyclic control stick grip
+            applyCharacterSpaceBoneRotation(rig.upperarm_r, -0.74 + stickP, 0.26 + stickR, -0.14, rSmooth);
+            applyCharacterSpaceBoneRotation(rig.lowerarm_r, -0.78 + stickP * 0.4, 0.28, 0.06, rSmooth);
+            applyCharacterSpaceBoneRotation(rig.hand_r, 0.12, -0.18, -0.12, rSmooth);
+            // Left arm reaches down-forward beside left hip onto collective pitch lever
+            applyCharacterSpaceBoneRotation(rig.upperarm_l, -0.44 + collectiveLift, -0.10, 0.18, rSmooth);
+            applyCharacterSpaceBoneRotation(rig.lowerarm_l, -0.72 + collectiveLift * 0.5, -0.08, -0.06, rSmooth);
+            applyCharacterSpaceBoneRotation(rig.hand_l, 0.14, 0.12, 0.10, rSmooth);
+            // Curl fingers naturally around cyclic stick & collective lever
+            for (const sfx of ['l', 'r'] as const) {
+              for (const fn of ['index', 'middle', 'ring', 'pinky'] as const) {
+                applyLocalSpaceBoneRotation(rig[`${fn}_01_${sfx}`], 0.82, 0, 0, rSmooth);
+                applyLocalSpaceBoneRotation(rig[`${fn}_02_${sfx}`], 0.96, 0, 0, rSmooth);
+              }
+            }
+          }
+        } else if (liveFloor2State.ak47Equipped) {
+          screenLitRef.current = 0;
+          const akSmooth = Math.min(1, dt * 16);
+          applyCharacterSpaceBoneRotation(rig.upperarm_r, -0.78, 0.16, -0.22, akSmooth);
+          applyCharacterSpaceBoneRotation(rig.lowerarm_r, -1.18, 0.24, 0.12, akSmooth);
+          applyCharacterSpaceBoneRotation(rig.upperarm_l, -0.92, -0.34, 0.28, akSmooth);
+          applyCharacterSpaceBoneRotation(rig.lowerarm_l, -0.96, -0.22, -0.10, akSmooth);
+        } else if (store.winMartCheckoutPhase !== 'idle') {
           screenLitRef.current = 0;
           const sub = liveWinMartCheckout.subStage;
           const sp = liveWinMartCheckout.stepProgress;
@@ -7052,29 +7796,47 @@ export function PlayerCharacter() {
           }
         } else if (store.isInsideShop && store.winMartCarrier === 'cart') {
           screenLitRef.current = 0;
-          const cartBob = w * Math.sin(ph * 2) * 0.025;
-          applyCharacterSpaceBoneRotation(rig.upperarm_l, -0.74 + cartBob, -0.08, 0.16, smooth);
-          applyCharacterSpaceBoneRotation(rig.lowerarm_l, -0.44, 0, -0.08, smooth);
-          applyCharacterSpaceBoneRotation(rig.hand_l, 0.12, 0, 0.06, smooth);
-          applyCharacterSpaceBoneRotation(rig.upperarm_r, -0.74 - cartBob, 0.08, -0.16, smooth);
-          applyCharacterSpaceBoneRotation(rig.lowerarm_r, -0.44, 0, 0.08, smooth);
-          applyCharacterSpaceBoneRotation(rig.hand_r, 0.12, 0, -0.06, smooth);
+          const cartBob = w * Math.sin(ph * 2) * 0.015;
+          // Exact 2-bone analytical IK locking BOTH palms onto the red WinMart cart push handlebar (y=0.91, z=0.40)
+          solveArmToGripTarget(rig, root, 'left', 0.17, 0.91 + cartBob, 0.40, 0, -0.24, 0.97, smooth);
+          solveArmToGripTarget(rig, root, 'right', -0.17, 0.91 - cartBob, 0.40, 0, -0.24, 0.97, smooth);
+          for (const sfx of ['l', 'r'] as const) {
+            applyLocalSpaceBoneRotation(rig[`index_01_${sfx}`], 0.72, 0, 0, smooth);
+            applyLocalSpaceBoneRotation(rig[`index_02_${sfx}`], 0.84, 0, 0, smooth);
+            applyLocalSpaceBoneRotation(rig[`middle_01_${sfx}`], 0.78, 0, 0, smooth);
+            applyLocalSpaceBoneRotation(rig[`middle_02_${sfx}`], 0.88, 0, 0, smooth);
+            applyLocalSpaceBoneRotation(rig[`ring_01_${sfx}`], 0.80, 0, 0, smooth);
+            applyLocalSpaceBoneRotation(rig[`ring_02_${sfx}`], 0.86, 0, 0, smooth);
+            applyLocalSpaceBoneRotation(rig[`pinky_01_${sfx}`], 0.74, 0, 0, smooth);
+            applyLocalSpaceBoneRotation(rig[`pinky_02_${sfx}`], 0.80, 0, 0, smooth);
+          }
         } else if (store.isInsideShop && store.winMartCarrier === 'basket') {
           screenLitRef.current = 0;
-          const towBob = w * Math.sin(ph) * 0.04;
-          // Right hand naturally reaches slightly back & down gripping the telescopic pull handle bar cleanly
-          applyCharacterSpaceBoneRotation(rig.upperarm_r, 0.28 + towBob, 0.05, -0.10, smooth);
-          applyCharacterSpaceBoneRotation(rig.lowerarm_r, -0.14, 0, 0.04, smooth);
-          applyCharacterSpaceBoneRotation(rig.hand_r, 0.18, 0, -0.04, smooth);
-          // Close fingers around the rolling basket handle
-          applyLocalSpaceBoneRotation(rig.index_01_r, 0.72, 0, 0, smooth);
-          applyLocalSpaceBoneRotation(rig.index_02_r, 0.85, 0, 0, smooth);
-          applyLocalSpaceBoneRotation(rig.middle_01_r, 0.78, 0, 0, smooth);
-          applyLocalSpaceBoneRotation(rig.middle_02_r, 0.88, 0, 0, smooth);
-          applyLocalSpaceBoneRotation(rig.ring_01_r, 0.80, 0, 0, smooth);
-          applyLocalSpaceBoneRotation(rig.ring_02_r, 0.86, 0, 0, smooth);
+          const towBob = w * Math.sin(ph) * 0.014;
+          // Exact 2-bone analytical IK locking right palm directly onto the telescopic pull-handle bar
+          solveArmToGripTarget(
+            rig,
+            root,
+            'right',
+            BASKET_HANDLE_GRIP_LOCAL.x,
+            BASKET_HANDLE_GRIP_LOCAL.y + towBob,
+            BASKET_HANDLE_GRIP_LOCAL.z,
+            0,
+            -0.28,
+            0.96,
+            smooth
+          );
+          // Close fingers firmly around the rolling basket grip
+          applyLocalSpaceBoneRotation(rig.index_01_r, 0.76, 0, 0, smooth);
+          applyLocalSpaceBoneRotation(rig.index_02_r, 0.88, 0, 0, smooth);
+          applyLocalSpaceBoneRotation(rig.middle_01_r, 0.82, 0, 0, smooth);
+          applyLocalSpaceBoneRotation(rig.middle_02_r, 0.90, 0, 0, smooth);
+          applyLocalSpaceBoneRotation(rig.ring_01_r, 0.84, 0, 0, smooth);
+          applyLocalSpaceBoneRotation(rig.ring_02_r, 0.88, 0, 0, smooth);
+          applyLocalSpaceBoneRotation(rig.pinky_01_r, 0.78, 0, 0, smooth);
+          applyLocalSpaceBoneRotation(rig.pinky_02_r, 0.84, 0, 0, smooth);
         } else if (store.carriedCafeOrder !== null || store.carriedBakeryOrder !== null) {
-          // Hold Highlands Coffee drink OR Shop Kem & Bánh mỳ gelato/bread/cake cleanly in NON-phone left hand!
+          // Hold Highlands Coffee drink OR Shop Kem & BÃ¡nh má»³ gelato/bread/cake cleanly in NON-phone left hand!
           const cupSteady = w * Math.sin(ph) * 0.022;
           applyCharacterSpaceBoneRotation(rig.upperarm_l, -0.32 + cupSteady, -0.16, 0.10, smooth);
           applyCharacterSpaceBoneRotation(rig.lowerarm_l, -1.24 - cupSteady * 0.4, -0.10, -0.08, smooth);
@@ -7098,7 +7860,7 @@ export function PlayerCharacter() {
         bagSwayRef.current.rotation.z = THREE.MathUtils.damp(bagSwayRef.current.rotation.z, targetBagRoll, 8, dt);
       }
 
-      // Interactive Player "Đấm" (Punch) & "Đá" (Kick) skeletal strike animation against angry male NPC
+      // Interactive Player "Äáº¥m" (Punch) & "ÄÃ¡" (Kick) skeletal strike animation against angry male NPC
       const combatElapsedMs = nowMsForGesture - liveCombatBus.attackStartedAtMs;
       if (
         !isAdmiringInMirror &&
@@ -7167,7 +7929,7 @@ export function PlayerCharacter() {
           applyCharacterSpaceBoneRotation(rig.thigh_r, 0.28 * Math.max(0, strikePeak), 0, 0, cSmooth);
           applyCharacterSpaceBoneRotation(rig.calf_r, 0.24 * Math.max(0, strikePeak), 0, 0, cSmooth);
         } else if (liveCombatBus.attackMove === 'slap') {
-          // Sharp Open-Palm Face Slap ("Tát") — wide windup -> explosive sweeping across-body palm whip!
+          // Sharp Open-Palm Face Slap ("TÃ¡t") â€” wide windup -> explosive sweeping across-body palm whip!
           const slapSwing =
             u < 0.22
               ? -1.0 * (u / 0.22)
@@ -7212,7 +7974,7 @@ export function PlayerCharacter() {
           applyCharacterSpaceBoneRotation(rig.thigh_r, 0.20 * lift, 0, 0, cSmooth);
           applyCharacterSpaceBoneRotation(rig.calf_r, 0.18 * lift, 0, 0, cSmooth);
         } else if (liveCombatBus.attackMove === 'knee') {
-          // Devastating Muay Thai Clinch Knee Strike ("Lên gối")!
+          // Devastating Muay Thai Clinch Knee Strike ("LÃªn gá»‘i")!
           const kneeDrive =
             u < 0.20
               ? u / 0.20
@@ -7246,7 +8008,7 @@ export function PlayerCharacter() {
           applyCharacterSpaceBoneRotation(rig.calf_r, 2.08 * thrust + 0.40 * kneeDrive, 0, 0, cSmooth);
           applyCharacterSpaceBoneRotation(rig.foot_r, 0.65 * thrust, 0, 0, cSmooth);
         } else if (liveCombatBus.attackMove === 'shove') {
-          // Two-hand forceful chest shove ("Xô đẩy")
+          // Two-hand forceful chest shove ("XÃ´ Ä‘áº©y")
           const pushP =
             u < 0.20
               ? -0.35 * (u / 0.20)
@@ -7274,7 +8036,7 @@ export function PlayerCharacter() {
           applyCharacterSpaceBoneRotation(rig.thigh_r, 0.30 * posP, 0, 0, cSmooth);
           applyCharacterSpaceBoneRotation(rig.calf_r, 0.20 * posP, 0, 0, cSmooth);
         } else if (liveCombatBus.attackMove === 'yank') {
-          // 3-Stage Massage Chair Yank ("Lôi ra"):
+          // 3-Stage Massage Chair Yank ("LÃ´i ra"):
           // 0.00..0.34: Bend forward & reach both hands to grab seated NPC's chest
           // 0.34..0.68: Pull strongly upright hauling the NPC out of the chair
           // 0.68..1.00: Twist & fling the NPC outward onto the floor
@@ -7322,7 +8084,7 @@ export function PlayerCharacter() {
             applyCharacterSpaceBoneRotation(rig.lowerarm_r, -0.18 * throwPeak, 0, 0, ySmooth);
           }
         } else if (liveCombatBus.attackMove === 'pickup') {
-          // Realistic crouch-down & reach-to-floor pickup animation ("cúi người xuống nhặt chìa khóa")
+          // Realistic crouch-down & reach-to-floor pickup animation ("cÃºi ngÆ°á»i xuá»‘ng nháº·t chÃ¬a khÃ³a")
           const bend = Math.sin(u * Math.PI);
           const pSmooth = Math.min(1, dt * 16);
           root.position.y = THREE.MathUtils.lerp(root.position.y, -0.28 * bend, pSmooth);
@@ -7346,7 +8108,7 @@ export function PlayerCharacter() {
           applyCharacterSpaceBoneRotation(rig.upperarm_l, -0.64 * bend, -0.12 * bend, 0.22 * bend, pSmooth);
           applyCharacterSpaceBoneRotation(rig.lowerarm_l, -0.78 * bend, 0, 0, pSmooth);
         } else {
-          // Explosive High Front / Snap Kick ("Đá") with Right Leg!
+          // Explosive High Front / Snap Kick ("ÄÃ¡") with Right Leg!
           const chamber = u < 0.24 ? u / 0.24 : u < 0.44 ? 1.0 : Math.max(0, 1.0 - (u - 0.44) / 0.56);
           const snapExt =
             u < 0.22
@@ -7414,7 +8176,7 @@ export function PlayerCharacter() {
           seatSmooth
         );
 
-        // Thighs rest along the contoured seat cushion; calves track 1:1 down the 2 recessed calf channels (x = ±0.113)
+        // Thighs rest along the contoured seat cushion; calves track 1:1 down the 2 recessed calf channels (x = Â±0.113)
         // and feet tuck cleanly inside the 2 recessed circular footwell openings!
         const footrestPitch = THREE.MathUtils.lerp(
           MASSAGE_CRADLE.footrestPitchIdle,
@@ -7425,7 +8187,7 @@ export function PlayerCharacter() {
         const seatCalfPitch = footrestPitch - seatThighPitch + 0.14; // Keeps shins & knees cleanly visible above widened bolsters
         const seatFootPitch = THREE.MathUtils.lerp(0.24, 0.36, rec);
 
-        // Slight outward thigh alignment (+roll on left, -roll on right) centers knees/calves right at ±0.113 m
+        // Slight outward thigh alignment (+roll on left, -roll on right) centers knees/calves right at Â±0.113 m
         applyCharacterSpaceBoneRotation(rig.thigh_l, seatThighPitch, 0, 0.035, seatSmooth);
         applyCharacterSpaceBoneRotation(rig.thigh_r, seatThighPitch, 0, -0.035, seatSmooth);
         applyCharacterSpaceBoneRotation(rig.calf_l, seatCalfPitch, 0, -0.015, seatSmooth);
@@ -7458,7 +8220,7 @@ export function PlayerCharacter() {
         screenLitRef.current = 0;
 
         if (seatedSalonStation.pose === 'lying') {
-          // Relaxed reclining flat on Shampoo Bed — head nestled inside the concave hollow porcelain shampoo bowl, hands gently drifting on lap
+          // Relaxed reclining flat on Shampoo Bed â€” head nestled inside the concave hollow porcelain shampoo bowl, hands gently drifting on lap
           applyCharacterSpaceBoneRotation(rig.pelvis, 0.04, 0, 0, sSmooth);
           applyCharacterSpaceBoneRotation(rig.spine_01, 0.02 + breath, 0, 0, sSmooth);
           applyCharacterSpaceBoneRotation(rig.spine_02, 0.02 + breath, 0, 0, sSmooth);
@@ -7489,12 +8251,15 @@ export function PlayerCharacter() {
           applyCharacterSpaceBoneRotation(rig.head, isManicure ? 0.16 : -0.02, lookYaw, 0, sSmooth);
 
           // Pedicure extends legs & feet cleanly forward (~0.69m) so feet dip INSIDE the concave hollow footbath basin!
-          applyCharacterSpaceBoneRotation(rig.thigh_l, isPedicure ? -1.26 : -1.52, 0.04, 0.06, sSmooth);
-          applyCharacterSpaceBoneRotation(rig.thigh_r, isPedicure ? -1.26 : -1.52, -0.04, -0.06, sSmooth);
-          applyCharacterSpaceBoneRotation(rig.calf_l, isPedicure ? 0.54 : 1.50, 0, 0, sSmooth);
-          applyCharacterSpaceBoneRotation(rig.calf_r, isPedicure ? 0.54 : 1.50, 0, 0, sSmooth);
-          applyCharacterSpaceBoneRotation(rig.foot_l, isPedicure ? 0.16 : 0.02, 0, 0, sSmooth);
-          applyCharacterSpaceBoneRotation(rig.foot_r, isPedicure ? 0.16 : 0.02, 0, 0, sSmooth);
+          const salonThighPitch = isPedicure ? -1.26 : (isHuongChar ? -1.46 : -1.52);
+          const salonCalfPitch = isPedicure ? 0.54 : (isHuongChar ? 1.42 : 1.50);
+          const salonFootPitch = isPedicure ? 0.16 : (isHuongChar ? 0.04 : 0.02);
+          applyCharacterSpaceBoneRotation(rig.thigh_l, salonThighPitch, 0.04, 0.06, sSmooth);
+          applyCharacterSpaceBoneRotation(rig.thigh_r, salonThighPitch, -0.04, -0.06, sSmooth);
+          applyCharacterSpaceBoneRotation(rig.calf_l, salonCalfPitch, 0, 0, sSmooth);
+          applyCharacterSpaceBoneRotation(rig.calf_r, salonCalfPitch, 0, 0, sSmooth);
+          applyCharacterSpaceBoneRotation(rig.foot_l, salonFootPitch, 0, 0, sSmooth);
+          applyCharacterSpaceBoneRotation(rig.foot_r, salonFootPitch, 0, 0, sSmooth);
 
           if (isManicure) {
             // Both hands resting gracefully ABOVE the manicure table (0.79m) & wrist pillow (0.85m) with gentle slow drift!
@@ -7518,7 +8283,7 @@ export function PlayerCharacter() {
         }
       }
 
-      // Quick slapping/shoving arm strike when chasing an NPC customer off a Salon chair or shampoo bed ("Đánh")
+      // Quick slapping/shoving arm strike when chasing an NPC customer off a Salon chair or shampoo bed ("ÄÃ¡nh")
       if (!isSeatedSalonNow && liveSalonState.activeChaseAttack) {
         const elapsedMs = nowMsForGesture - liveSalonState.activeChaseAttack.startedAtMs;
         if (elapsedMs > 460) {
@@ -7533,7 +8298,7 @@ export function PlayerCharacter() {
         }
       }
 
-      // Seated at Highlands Coffee Table, Shop Kem & Bánh mỳ Bistro Table, OR Central Fountain Bench:
+      // Seated at Highlands Coffee Table, Shop Kem & BÃ¡nh má»³ Bistro Table, OR Central Fountain Bench:
       // upright relaxed pose + flush thighs/feet + randomized relaxed poses for any non-phone/free arm!
       if (
         (isSeatedCafe && seatedCafeSeat) ||
@@ -7568,13 +8333,16 @@ export function PlayerCharacter() {
         applyCharacterSpaceBoneRotation(rig.spine_02, 0.04 + breath, 0, 0, cafeSmooth);
         applyCharacterSpaceBoneRotation(rig.spine_03, 0.02, 0, 0, cafeSmooth);
 
-        // Seated legs bent cleanly at ~90° with thighs parallel to seat surface & feet flat on floor
-        applyCharacterSpaceBoneRotation(rig.thigh_l, -1.52, 0.05, 0.07, cafeSmooth);
-        applyCharacterSpaceBoneRotation(rig.thigh_r, -1.52, -0.05, -0.07, cafeSmooth);
-        applyCharacterSpaceBoneRotation(rig.calf_l, 1.50, 0, 0, cafeSmooth);
-        applyCharacterSpaceBoneRotation(rig.calf_r, 1.50, 0, 0, cafeSmooth);
-        applyCharacterSpaceBoneRotation(rig.foot_l, 0.02, 0, 0, cafeSmooth);
-        applyCharacterSpaceBoneRotation(rig.foot_r, 0.02, 0, 0, cafeSmooth);
+        // Seated legs resting naturally on seat surface with feet clear above floor
+        const chairThighPitch = isHuongChar ? -1.46 : -1.52;
+        const chairCalfPitch = isHuongChar ? 1.42 : 1.50;
+        const chairFootPitch = isHuongChar ? 0.04 : 0.02;
+        applyCharacterSpaceBoneRotation(rig.thigh_l, chairThighPitch, 0.05, 0.07, cafeSmooth);
+        applyCharacterSpaceBoneRotation(rig.thigh_r, chairThighPitch, -0.05, -0.07, cafeSmooth);
+        applyCharacterSpaceBoneRotation(rig.calf_l, chairCalfPitch, 0, 0, cafeSmooth);
+        applyCharacterSpaceBoneRotation(rig.calf_r, chairCalfPitch, 0, 0, cafeSmooth);
+        applyCharacterSpaceBoneRotation(rig.foot_l, chairFootPitch, 0, 0, cafeSmooth);
+        applyCharacterSpaceBoneRotation(rig.foot_r, chairFootPitch, 0, 0, cafeSmooth);
 
         if (isSipping) {
           screenLitRef.current = 0;
@@ -7679,13 +8447,16 @@ export function PlayerCharacter() {
         applyCharacterSpaceBoneRotation(rig.spine_02, 0.04 + breath, 0, 0, bbqSmooth);
         applyCharacterSpaceBoneRotation(rig.spine_03, 0.02, 0, 0, bbqSmooth);
 
-        // Seated legs bent cleanly at ~90° so thighs rest flush along chair cushion & feet plant on floor
-        applyCharacterSpaceBoneRotation(rig.thigh_l, -1.53, 0.06, 0.08, bbqSmooth);
-        applyCharacterSpaceBoneRotation(rig.thigh_r, -1.53, -0.06, -0.08, bbqSmooth);
-        applyCharacterSpaceBoneRotation(rig.calf_l, 1.51, 0, 0, bbqSmooth);
-        applyCharacterSpaceBoneRotation(rig.calf_r, 1.51, 0, 0, bbqSmooth);
-        applyCharacterSpaceBoneRotation(rig.foot_l, 0.02, 0, 0, bbqSmooth);
-        applyCharacterSpaceBoneRotation(rig.foot_r, 0.02, 0, 0, bbqSmooth);
+        // Seated legs bent cleanly so thighs rest flush along chair cushion & feet stay clear of floor
+        const bbqThighPitch = isHuongChar ? -1.47 : -1.53;
+        const bbqCalfPitch = isHuongChar ? 1.43 : 1.51;
+        const bbqFootPitch = isHuongChar ? 0.04 : 0.02;
+        applyCharacterSpaceBoneRotation(rig.thigh_l, bbqThighPitch, 0.06, 0.08, bbqSmooth);
+        applyCharacterSpaceBoneRotation(rig.thigh_r, bbqThighPitch, -0.06, -0.08, bbqSmooth);
+        applyCharacterSpaceBoneRotation(rig.calf_l, bbqCalfPitch, 0, 0, bbqSmooth);
+        applyCharacterSpaceBoneRotation(rig.calf_r, bbqCalfPitch, 0, 0, bbqSmooth);
+        applyCharacterSpaceBoneRotation(rig.foot_l, bbqFootPitch, 0, 0, bbqSmooth);
+        applyCharacterSpaceBoneRotation(rig.foot_r, bbqFootPitch, 0, 0, bbqSmooth);
 
         if (act === 'eat') {
           screenLitRef.current = 0;
@@ -7829,9 +8600,8 @@ export function PlayerCharacter() {
           applyLocalSpaceBoneRotation(rig.index_01_r, 0.64, 0, 0, bbqSmooth);
           applyLocalSpaceBoneRotation(rig.middle_01_r, 0.68, 0, 0, bbqSmooth);
           applyLocalSpaceBoneRotation(rig.ring_01_r, 0.70, 0, 0, bbqSmooth);
-        } else {
-          // Idle seated at BBQ (bowl/cup/utensils placed down on table): automatically holds & views orange iPhone 17 in RIGHT hand,
-          // while non-phone LEFT arm varies naturally (hanging straight down / across stomach / open V / above table)!
+        } else if (store.isBbqPhoneBrowsing) {
+          // Browsing Cosmic Orange iPhone 17 in RIGHT hand while seated at BBQ table
           screenLitRef.current = 1;
           const scrollNod = Math.sin(t * 2.5) * 0.024;
           applyCharacterSpaceBoneRotation(rig.neck_01, 0.14, 0, 0, bbqSmooth);
@@ -7843,6 +8613,19 @@ export function PlayerCharacter() {
           applyCharacterSpaceBoneRotation(rig.upperarm_l, freeL.upperPitch, freeL.upperYaw, freeL.upperRoll, bbqSmooth);
           applyCharacterSpaceBoneRotation(rig.lowerarm_l, freeL.lowerPitch, freeL.lowerYaw, freeL.lowerRoll, bbqSmooth);
           applyCharacterSpaceBoneRotation(rig.hand_l, freeL.handPitch, 0, freeL.handRoll, bbqSmooth);
+        } else {
+          // Idle seated at BBQ with iPhone resting flat on the tabletop: both hands rest naturally above table / in lap!
+          screenLitRef.current = 0;
+          applyCharacterSpaceBoneRotation(rig.neck_01, 0.03, Math.sin(t * 0.45) * 0.09, 0, bbqSmooth);
+          applyCharacterSpaceBoneRotation(rig.head, 0.04, Math.sin(t * 0.45) * 0.16, 0.02 * Math.sin(t * 0.35), bbqSmooth);
+          const freeL = computeNaturalSeatedFreeArmPose(t, 'left', true, 1.9);
+          const freeR = computeNaturalSeatedFreeArmPose(t, 'right', true, 4.4);
+          applyCharacterSpaceBoneRotation(rig.upperarm_l, freeL.upperPitch, freeL.upperYaw, freeL.upperRoll, bbqSmooth);
+          applyCharacterSpaceBoneRotation(rig.lowerarm_l, freeL.lowerPitch, freeL.lowerYaw, freeL.lowerRoll, bbqSmooth);
+          applyCharacterSpaceBoneRotation(rig.hand_l, freeL.handPitch, 0, freeL.handRoll, bbqSmooth);
+          applyCharacterSpaceBoneRotation(rig.upperarm_r, freeR.upperPitch, freeR.upperYaw, freeR.upperRoll, bbqSmooth);
+          applyCharacterSpaceBoneRotation(rig.lowerarm_r, freeR.lowerPitch, freeR.lowerYaw, freeR.lowerRoll, bbqSmooth);
+          applyCharacterSpaceBoneRotation(rig.hand_r, freeR.handPitch, 0, freeR.handRoll, bbqSmooth);
         }
       }
 
@@ -7868,13 +8651,16 @@ export function PlayerCharacter() {
           applyCharacterSpaceBoneRotation(rig.spine_01, 0.10 * sitBlend, 0, 0, wcSmooth);
           applyCharacterSpaceBoneRotation(rig.spine_02, 0.10 * sitBlend, 0, 0, wcSmooth);
           applyCharacterSpaceBoneRotation(rig.spine_03, 0.05 * sitBlend, 0, 0, wcSmooth);
-          // Flat seated posture on porcelain toilet seat (thighs horizontal, knees 90°, feet flat on tile floor)
-          applyCharacterSpaceBoneRotation(rig.thigh_l, -1.54 * sitBlend, 0.08 * sitBlend, 0.07 * sitBlend, wcSmooth);
-          applyCharacterSpaceBoneRotation(rig.thigh_r, -1.54 * sitBlend, -0.08 * sitBlend, -0.07 * sitBlend, wcSmooth);
-          applyCharacterSpaceBoneRotation(rig.calf_l, 1.52 * sitBlend, 0, 0, wcSmooth);
-          applyCharacterSpaceBoneRotation(rig.calf_r, 1.52 * sitBlend, 0, 0, wcSmooth);
-          applyCharacterSpaceBoneRotation(rig.foot_l, 0.02 * sitBlend, 0, 0, wcSmooth);
-          applyCharacterSpaceBoneRotation(rig.foot_r, 0.02 * sitBlend, 0, 0, wcSmooth);
+          // Flat seated posture on porcelain toilet seat (thighs horizontal, knees bent, feet clear of tile floor)
+          const wcThighPitch = isHuongChar ? -1.47 : -1.54;
+          const wcCalfPitch = isHuongChar ? 1.43 : 1.52;
+          const wcFootPitch = isHuongChar ? 0.04 : 0.02;
+          applyCharacterSpaceBoneRotation(rig.thigh_l, wcThighPitch * sitBlend, 0.08 * sitBlend, 0.07 * sitBlend, wcSmooth);
+          applyCharacterSpaceBoneRotation(rig.thigh_r, wcThighPitch * sitBlend, -0.08 * sitBlend, -0.07 * sitBlend, wcSmooth);
+          applyCharacterSpaceBoneRotation(rig.calf_l, wcCalfPitch * sitBlend, 0, 0, wcSmooth);
+          applyCharacterSpaceBoneRotation(rig.calf_r, wcCalfPitch * sitBlend, 0, 0, wcSmooth);
+          applyCharacterSpaceBoneRotation(rig.foot_l, wcFootPitch * sitBlend, 0, 0, wcSmooth);
+          applyCharacterSpaceBoneRotation(rig.foot_r, wcFootPitch * sitBlend, 0, 0, wcSmooth);
           // Looking down and scrolling smartphone in right hand while sitting on toilet
           applyCharacterSpaceBoneRotation(rig.neck_01, 0.20 * sitBlend, 0, 0, wcSmooth);
           applyCharacterSpaceBoneRotation(rig.head, 0.26 * sitBlend + scrollNod, Math.sin(t * 0.8) * 0.04, 0, wcSmooth);
@@ -7918,7 +8704,7 @@ export function PlayerCharacter() {
         applyCharacterSpaceBoneRotation(rig.lowerarm_r, -1.10 * k, 0, 0.12 * k, kSmooth);
       }
 
-      // Phase-1 Stand-Straight-Up Skeleton Unbend from ANY seat ("Đứng thẳng dậy -> Bước ra")
+      // Phase-1 Stand-Straight-Up Skeleton Unbend from ANY seat ("Äá»©ng tháº³ng dáº­y -> BÆ°á»›c ra")
       if (standUpAnimRef.current.active) {
         const su = standUpAnimRef.current;
         const suElapsed = t - su.startedAt;
@@ -7991,7 +8777,7 @@ export function PlayerCharacter() {
               applyCharacterSpaceBoneRotation(rig.foot_r, -0.16 * lowBend * reach, 0, 0, pSmooth);
             }
           } else {
-            // Seated reach forward onto café table without leaving chair
+            // Seated reach forward onto cafÃ© table without leaving chair
             applyCharacterSpaceBoneRotation(rig.spine_01, 0.20 * reach, 0.08 * reach, 0, pSmooth);
             applyCharacterSpaceBoneRotation(rig.spine_02, 0.16 * reach, 0.06 * reach, 0, pSmooth);
             applyCharacterSpaceBoneRotation(rig.head, 0.14 * reach, 0, 0, pSmooth);
@@ -8084,7 +8870,7 @@ export function PlayerCharacter() {
         } else {
           // Seated Driver Pose (entering -> seated -> exiting):
           // Upright attentive driving posture, both hands gripping the 3-spoke Tucson steering wheel & turning with steerAngle,
-          // and right foot physically pressing down on the accelerator pedal when "Tiến" is held!
+          // and right foot physically pressing down on the accelerator pedal when "Tiáº¿n" is held!
           const seatBlend =
             carState === 'seated'
               ? 1
@@ -8092,8 +8878,8 @@ export function PlayerCharacter() {
                 ? THREE.MathUtils.clamp((t - ca.phaseStart) / 0.62, 0, 1)
                 : 1 - THREE.MathUtils.clamp((t - ca.phaseStart - 0.28) / 0.54, 0, 1);
 
-          const steer = liveCarState.steerAngle; // +left, -right (rad, up to ±0.56)
-          const gas = liveCarState.gasPedal; // 0..1 when "Tiến" pressed
+          const steer = liveCarState.steerAngle; // +left, -right (rad, up to Â±0.56)
+          const gas = liveCarState.gasPedal; // 0..1 when "Tiáº¿n" pressed
           const steerWheelFollow = THREE.MathUtils.clamp(steer * 0.92, -0.52, 0.52);
 
           // Relaxed seated spine aligned against driver leather backrest
@@ -8155,7 +8941,7 @@ export function PlayerCharacter() {
       // Seated VinFast Electric Scooter Rider Pose:
       // - Pelvis flush on saddle cushion, both hands gripping handlebars
       // - Right foot planted on flat floorboard
-      // - Left foot smoothly extends outward & downward to plant 1 foot firmly on the floor ("chống 1 chân xuống đất")
+      // - Left foot smoothly extends outward & downward to plant 1 foot firmly on the floor ("chá»‘ng 1 chÃ¢n xuá»‘ng Ä‘áº¥t")
       //   whenever stopped or immediately after hitting furniture/fixtures!
       if (isRidingScooter) {
         screenLitRef.current = 0;
@@ -8172,10 +8958,17 @@ export function PlayerCharacter() {
             ? Math.sin((joltElapsed / 0.48) * Math.PI) * Math.exp(-joltElapsed * 3.2)
             : 0;
 
+        const steerLeanFwd = Math.abs(steer) * 0.08;
         applyCharacterSpaceBoneRotation(rig.pelvis, 0.05 + crashJolt * 0.08, 0, -footDown * 0.05, rideSmooth);
-        applyCharacterSpaceBoneRotation(rig.spine_01, 0.16 + crashJolt * 0.14, steer * 0.12, footDown * 0.04, rideSmooth);
-        applyCharacterSpaceBoneRotation(rig.spine_02, 0.12 + crashJolt * 0.12, steer * 0.08, 0, rideSmooth);
-        applyCharacterSpaceBoneRotation(rig.spine_03, 0.08 + crashJolt * 0.08, 0, 0, rideSmooth);
+        applyCharacterSpaceBoneRotation(
+          rig.spine_01,
+          0.16 + steerLeanFwd + crashJolt * 0.14,
+          steer * 0.18,
+          footDown * 0.04,
+          rideSmooth
+        );
+        applyCharacterSpaceBoneRotation(rig.spine_02, 0.12 + crashJolt * 0.12, steer * 0.14, 0, rideSmooth);
+        applyCharacterSpaceBoneRotation(rig.spine_03, 0.08 + crashJolt * 0.08, steer * 0.08, 0, rideSmooth);
 
         // Attentive rider head looking cleanly ahead into corners (slight startled dip on impact)
         applyCharacterSpaceBoneRotation(rig.neck_01, -0.10 + crashJolt * 0.12, steer * 0.32, 0, rideSmooth);
@@ -8205,16 +8998,74 @@ export function PlayerCharacter() {
         applyCharacterSpaceBoneRotation(rig.calf_r, 1.14, 0, 0.04, rideSmooth);
         applyCharacterSpaceBoneRotation(rig.foot_r, 0.06, 0, 0, rideSmooth);
 
-        // Both arms aligned anatomically onto the VinFast handlebar rubber grips (scooter local x=±0.235, y=1.036, z=0.379)
-        // with natural slight elbow bend, pronated palms gripping OVER the top of the rubber grips, and curled thumbs + fingers!
-        const steerReach = THREE.MathUtils.clamp(steer * 0.48, -0.32, 0.32);
-        applyCharacterSpaceBoneRotation(rig.upperarm_l, -0.78 + steerReach * 0.36 - crashJolt * 0.12, -0.08, 0.14, rideSmooth);
-        applyCharacterSpaceBoneRotation(rig.lowerarm_l, -0.84 - steerReach * 0.24 + crashJolt * 0.14, 0.68, -0.06, rideSmooth);
-        applyCharacterSpaceBoneRotation(rig.hand_l, 0.08, 0.12, 0.08, rideSmooth);
+        // Exact 2-bone analytical IK locking both palms onto the live VinFast handlebar rubber grips!
+        const forkYaw = steer * 0.85;
+        const cosF = Math.cos(forkYaw);
+        const sinF = Math.sin(forkYaw);
+        root.updateMatrixWorld(true);
 
-        applyCharacterSpaceBoneRotation(rig.upperarm_r, -0.78 - steerReach * 0.36 - crashJolt * 0.12, 0.08, -0.14, rideSmooth);
-        applyCharacterSpaceBoneRotation(rig.lowerarm_r, -0.84 + steerReach * 0.24 + crashJolt * 0.14, -0.68, 0.06, rideSmooth);
-        applyCharacterSpaceBoneRotation(rig.hand_r, 0.08 + throttleTwist * 0.65, -0.12, -0.08, rideSmooth);
+        let gxL = 0;
+        let gyL = 0;
+        let gzL = 0;
+        let gxR = 0;
+        let gyR = 0;
+        let gzR = 0;
+
+        if (
+          liveScooterState.rootObj &&
+          liveScooterState.leanObj &&
+          liveScooterState.forkObj &&
+          liveScooterState.leftGripObj &&
+          liveScooterState.rightGripObj
+        ) {
+          // Sync active scooter scene-graph to current-frame state for zero-lag 1:1 world->local grip readout
+          liveScooterState.rootObj.position.set(liveScooterState.x, liveScooterState.y, liveScooterState.z);
+          liveScooterState.rootObj.rotation.set(0, liveScooterState.yaw, 0);
+          liveScooterState.leanObj.rotation.z = liveScooterState.leanAngle;
+          liveScooterState.forkObj.rotation.y = forkYaw;
+          liveScooterState.rootObj.updateMatrixWorld(true);
+
+          liveScooterState.leftGripObj.getWorldPosition(_ikGripWorldL);
+          root.worldToLocal(_ikGripWorldL);
+          gxL = _ikGripWorldL.x;
+          gyL = _ikGripWorldL.y;
+          gzL = _ikGripWorldL.z;
+
+          liveScooterState.rightGripObj.getWorldPosition(_ikGripWorldR);
+          root.worldToLocal(_ikGripWorldR);
+          gxR = _ikGripWorldR.x;
+          gyR = _ikGripWorldR.y;
+          gzR = _ikGripWorldR.z;
+        } else {
+          const riderLocalYOffset = -0.028;
+          const riderLocalZOffset = -0.055;
+          const computeFallback = (sideSign: 1 | -1): [number, number, number] => {
+            const lxFork = sideSign * 0.235;
+            const lzFork = -0.141;
+            const sx = lxFork * cosF + lzFork * sinF;
+            const sy = 1.036;
+            const sz = 0.52 - lxFork * sinF + lzFork * cosF;
+            const dy = sy - riderLocalYOffset;
+            const dz = sz - riderLocalZOffset;
+            const cP = Math.cos(-0.025);
+            const sP = Math.sin(-0.025);
+            return [sx, dy * cP - dz * sP, dy * sP + dz * cP];
+          };
+          [gxL, gyL, gzL] = computeFallback(1);
+          [gxR, gyR, gzR] = computeFallback(-1);
+        }
+
+        const fwdPitchL = -0.34;
+        const fwdPitchR = -0.34 + throttleTwist * 0.25;
+        const fxL = sinF * Math.cos(fwdPitchL);
+        const fyL = Math.sin(fwdPitchL);
+        const fzL = cosF * Math.cos(fwdPitchL);
+        const fxR = sinF * Math.cos(fwdPitchR);
+        const fyR = Math.sin(fwdPitchR);
+        const fzR = cosF * Math.cos(fwdPitchR);
+
+        solveArmToGripTarget(rig, root, 'left', gxL, gyL, gzL, fxL, fyL, fzL, rideSmooth);
+        solveArmToGripTarget(rig, root, 'right', gxR, gyR, gzR, fxR, fyR, fzR, rideSmooth);
 
         for (const finger of ['index', 'middle', 'ring', 'pinky'] as const) {
           applyLocalSpaceBoneRotation(rig[`${finger}_01_l`], 0.92, 0, 0, rideSmooth);
@@ -8239,7 +9090,7 @@ export function PlayerCharacter() {
         !isInRestroomToilet &&
         store.activeSportGear === 'patin'
       ) {
-        // Realistic Inline Roller Skating ("Trượt Patin"):
+        // Realistic Inline Roller Skating ("TrÆ°á»£t Patin"):
         // Intermittent alternating single-leg diagonal push-off followed by smooth two-skate parallel coasting glide!
         screenLitRef.current = 0;
         const skSmooth = Math.min(1, dt * 13);
@@ -8367,7 +9218,7 @@ export function PlayerCharacter() {
         !isInRestroomToilet &&
         store.activeSportGear === 'kick_scooter'
       ) {
-        // Standing Youth Kick Scooter Rider Pose — both hands solidly gripping T-bar + periodic right-foot floor kick!
+        // Standing Youth Kick Scooter Rider Pose â€” both hands solidly gripping T-bar + periodic right-foot floor kick!
         screenLitRef.current = 0;
         const scSmooth = Math.min(1, dt * 14);
         const steer = liveSportGearState.steerAngle;
@@ -8379,8 +9230,9 @@ export function PlayerCharacter() {
         const kickSweep = kp > 0 ? -Math.cos(kp * Math.PI * 1.15) * kickEnv : 0;
 
         applyCharacterSpaceBoneRotation(rig.pelvis, 0.04 + speedNorm * 0.03 + kickEnv * 0.06, 0.04 - kickEnv * 0.04, lean * 0.55, scSmooth);
-        applyCharacterSpaceBoneRotation(rig.spine_01, 0.08 + speedNorm * 0.04 + kickEnv * 0.05, -0.04 + steer * 0.08, lean * 0.30, scSmooth);
-        applyCharacterSpaceBoneRotation(rig.spine_02, 0.06 + speedNorm * 0.03, steer * 0.06, 0, scSmooth);
+        applyCharacterSpaceBoneRotation(rig.spine_01, 0.08 + speedNorm * 0.04 + kickEnv * 0.05, -0.04 + steer * 0.14, lean * 0.30, scSmooth);
+        applyCharacterSpaceBoneRotation(rig.spine_02, 0.06 + speedNorm * 0.03, steer * 0.10, 0, scSmooth);
+        applyCharacterSpaceBoneRotation(rig.spine_03, 0.04, steer * 0.08, 0, scSmooth);
         applyCharacterSpaceBoneRotation(rig.neck_01, -0.06, steer * 0.30, 0, scSmooth);
         applyCharacterSpaceBoneRotation(rig.head, -0.08, steer * 0.48, -lean * 0.32, scSmooth);
 
@@ -8412,16 +9264,61 @@ export function PlayerCharacter() {
           scSmooth
         );
 
-        // Both arms accurately gripping the Kick Scooter T-bar rubber grips (y=1.088, z=0.305, x=±0.165)
-        // with level pronated palms OVER the top of the grips and closed fingers + thumbs!
-        const steerReach = THREE.MathUtils.clamp(steer * 0.40, -0.26, 0.26);
-        applyCharacterSpaceBoneRotation(rig.upperarm_l, -0.28 + steerReach * 0.32, -0.04, 0.06, scSmooth);
-        applyCharacterSpaceBoneRotation(rig.lowerarm_l, -1.24 - steerReach * 0.22, 0.72, -0.04, scSmooth);
-        applyCharacterSpaceBoneRotation(rig.hand_l, 0.10, 0.10, 0.05, scSmooth);
+        // Exact 2-bone analytical IK locking both pronated palms onto the live Kick Scooter T-bar rubber grips!
+        const scForkYaw = steer;
+        const scCos = Math.cos(scForkYaw);
+        const scSin = Math.sin(scForkYaw);
 
-        applyCharacterSpaceBoneRotation(rig.upperarm_r, -0.28 - steerReach * 0.32, 0.04, -0.06, scSmooth);
-        applyCharacterSpaceBoneRotation(rig.lowerarm_r, -1.24 + steerReach * 0.22, -0.72, 0.04, scSmooth);
-        applyCharacterSpaceBoneRotation(rig.hand_r, 0.10, -0.10, -0.05, scSmooth);
+        if (liveSportGearState.kickForkObj) {
+          liveSportGearState.kickForkObj.rotation.y = scForkYaw;
+        }
+        if (liveSportGearState.kickBodyObj) {
+          liveSportGearState.kickBodyObj.rotation.z = lean * 0.55;
+        }
+        root.updateMatrixWorld(true);
+
+        let sxL = 0;
+        let syL = 0;
+        let szL = 0;
+        let sxR = 0;
+        let syR = 0;
+        let szR = 0;
+
+        if (liveSportGearState.kickLeftGripObj && liveSportGearState.kickRightGripObj) {
+          liveSportGearState.kickLeftGripObj.getWorldPosition(_ikGripWorldL);
+          root.worldToLocal(_ikGripWorldL);
+          sxL = _ikGripWorldL.x;
+          syL = _ikGripWorldL.y;
+          szL = _ikGripWorldL.z;
+
+          liveSportGearState.kickRightGripObj.getWorldPosition(_ikGripWorldR);
+          root.worldToLocal(_ikGripWorldR);
+          sxR = _ikGripWorldR.x;
+          syR = _ikGripWorldR.y;
+          szR = _ikGripWorldR.z;
+        } else {
+          const rollZ = lean * 0.55;
+          const cR = Math.cos(rollZ);
+          const sR = Math.sin(rollZ);
+          const computeKickFallback = (sideSign: 1 | -1): [number, number, number] => {
+            const lxFork = sideSign * 0.165;
+            const lzFork = -0.1249;
+            const bx = lxFork * scCos + lzFork * scSin;
+            const by = 1.0882;
+            const bz = 0.43 - lxFork * scSin + lzFork * scCos;
+            return [bx * cR - by * sR, bx * sR + by * cR, bz];
+          };
+          [sxL, syL, szL] = computeKickFallback(1);
+          [sxR, syR, szR] = computeKickFallback(-1);
+        }
+
+        const fwdPitch = -0.40;
+        const sfxL = scSin * Math.cos(fwdPitch);
+        const sfyL = Math.sin(fwdPitch);
+        const sfzL = scCos * Math.cos(fwdPitch);
+
+        solveArmToGripTarget(rig, root, 'left', sxL, syL, szL, sfxL, sfyL, sfzL, scSmooth);
+        solveArmToGripTarget(rig, root, 'right', sxR, syR, szR, sfxL, sfyL, sfzL, scSmooth);
 
         for (const finger of ['index', 'middle', 'ring', 'pinky'] as const) {
           applyLocalSpaceBoneRotation(rig[`${finger}_01_l`], 0.94, 0, 0, scSmooth);
@@ -8436,7 +9333,7 @@ export function PlayerCharacter() {
         applyLocalSpaceBoneRotation(rig.thumb_01_r, 0.45, -0.35, 0.35, scSmooth);
         applyLocalSpaceBoneRotation(rig.thumb_02_r, 0.55, 0, 0, scSmooth);
       } else if (store.activeSportGymActivity === 'treadmill') {
-        // Energetic Athletic Treadmill Running Pose ("Chạy bộ trên máy chạy")
+        // Energetic Athletic Treadmill Running Pose ("Cháº¡y bá»™ trÃªn mÃ¡y cháº¡y")
         screenLitRef.current = 0;
         const runSmooth = Math.min(1, dt * 16);
         const ph = liveSportGymState.workoutPhase;
@@ -8468,8 +9365,8 @@ export function PlayerCharacter() {
         applyCharacterSpaceBoneRotation(rig.lowerarm_r, -1.28 - Math.max(0, s) * 0.25, 0, 0.06, runSmooth);
         applyCharacterSpaceBoneRotation(rig.hand_r, 0.1, 0, 0, runSmooth);
       } else if (store.activeSportGymActivity === 'spin_bike') {
-        // Athletic Indoor Spin Bike Cycling Pose ("Đạp xe tập thể lực") — pelvis squarely on saddle,
-        // pronated closed fists locked accurately onto bullhorn handlebars (x=±0.21, y=0.98..1.03, z=0.32..0.42)!
+        // Athletic Indoor Spin Bike Cycling Pose ("Äáº¡p xe táº­p thá»ƒ lá»±c") â€” pelvis squarely on saddle,
+        // pronated closed fists locked accurately onto bullhorn handlebars (x=Â±0.21, y=0.98..1.03, z=0.32..0.42)!
         screenLitRef.current = 0;
         const cSmooth = Math.min(1, dt * 16);
         const ca = liveSportGymState.spinBikeCrankAngle;
@@ -8479,12 +9376,12 @@ export function PlayerCharacter() {
         const pedRFwd = -pedLFwd;
         const torsoBob = Math.sin(ca * 2) * 0.012;
 
-        applyCharacterSpaceBoneRotation(rig.pelvis, 0.16 + torsoBob, 0, pedLFwd * 0.032, cSmooth);
-        applyCharacterSpaceBoneRotation(rig.spine_01, 0.26 + torsoBob, 0, -pedLFwd * 0.022, cSmooth);
-        applyCharacterSpaceBoneRotation(rig.spine_02, 0.20, 0, 0, cSmooth);
-        applyCharacterSpaceBoneRotation(rig.spine_03, 0.08, 0, 0, cSmooth);
-        applyCharacterSpaceBoneRotation(rig.neck_01, -0.22, 0, 0, cSmooth);
-        applyCharacterSpaceBoneRotation(rig.head, -0.24, Math.sin(t * 0.6) * 0.05, 0, cSmooth);
+        applyCharacterSpaceBoneRotation(rig.pelvis, 0.22 + torsoBob, 0, pedLFwd * 0.032, cSmooth);
+        applyCharacterSpaceBoneRotation(rig.spine_01, 0.34 + torsoBob, 0, -pedLFwd * 0.022, cSmooth);
+        applyCharacterSpaceBoneRotation(rig.spine_02, 0.24, 0, 0, cSmooth);
+        applyCharacterSpaceBoneRotation(rig.spine_03, 0.10, 0, 0, cSmooth);
+        applyCharacterSpaceBoneRotation(rig.neck_01, -0.28, 0, 0, cSmooth);
+        applyCharacterSpaceBoneRotation(rig.head, -0.26, Math.sin(t * 0.6) * 0.05, 0, cSmooth);
 
         // Synchronized circular pedaling legs (hips & knees track orbiting flat pedals smoothly)
         const lThigh = -0.88 - pedL * 0.42 - pedLFwd * 0.14;
@@ -8501,13 +9398,45 @@ export function PlayerCharacter() {
         applyCharacterSpaceBoneRotation(rig.calf_r, rCalf, 0, 0, cSmooth);
         applyCharacterSpaceBoneRotation(rig.foot_r, rFoot, 0, 0, cSmooth);
 
-        // Accurate racing handlebar grip: slightly bent elbows reaching down-forward onto bullhorn grips (x=±0.21, y=1.00, z=0.36)
-        applyCharacterSpaceBoneRotation(rig.upperarm_l, -0.82, -0.06, 0.14, cSmooth);
-        applyCharacterSpaceBoneRotation(rig.lowerarm_l, -0.42, 0.56, -0.06, cSmooth);
-        applyCharacterSpaceBoneRotation(rig.hand_l, 0.24, 0.06, 0.04, cSmooth);
-        applyCharacterSpaceBoneRotation(rig.upperarm_r, -0.82, 0.06, -0.14, cSmooth);
-        applyCharacterSpaceBoneRotation(rig.lowerarm_r, -0.42, -0.56, 0.06, cSmooth);
-        applyCharacterSpaceBoneRotation(rig.hand_r, 0.24, -0.06, -0.04, cSmooth);
+        // Exact 2-Bone Arm IK locking both closed fists onto the live Spin Bike bullhorn grips!
+        if (liveSportGymState.spinBikeLeftGripObj && liveSportGymState.spinBikeRightGripObj) {
+          root.updateMatrixWorld(true);
+          liveSportGymState.spinBikeLeftGripObj.getWorldPosition(_ikGripWorldL);
+          root.worldToLocal(_ikGripWorldL);
+          liveSportGymState.spinBikeRightGripObj.getWorldPosition(_ikGripWorldR);
+          root.worldToLocal(_ikGripWorldR);
+          solveArmToGripTarget(
+            rig,
+            root,
+            'left',
+            _ikGripWorldL.x,
+            _ikGripWorldL.y,
+            _ikGripWorldL.z,
+            0,
+            -0.38,
+            0.92,
+            cSmooth
+          );
+          solveArmToGripTarget(
+            rig,
+            root,
+            'right',
+            _ikGripWorldR.x,
+            _ikGripWorldR.y,
+            _ikGripWorldR.z,
+            0,
+            -0.38,
+            0.92,
+            cSmooth
+          );
+        } else {
+          applyCharacterSpaceBoneRotation(rig.upperarm_l, -1.16, -0.06, 0.10, cSmooth);
+          applyCharacterSpaceBoneRotation(rig.lowerarm_l, -0.24, 0.52, -0.04, cSmooth);
+          applyCharacterSpaceBoneRotation(rig.hand_l, 0.22, 0.06, 0.04, cSmooth);
+          applyCharacterSpaceBoneRotation(rig.upperarm_r, -1.16, 0.06, -0.10, cSmooth);
+          applyCharacterSpaceBoneRotation(rig.lowerarm_r, -0.24, -0.52, 0.04, cSmooth);
+          applyCharacterSpaceBoneRotation(rig.hand_r, 0.22, -0.06, -0.04, cSmooth);
+        }
 
         for (const finger of ['index', 'middle', 'ring', 'pinky'] as const) {
           applyLocalSpaceBoneRotation(rig[`${finger}_01_l`], 0.96, 0, 0, cSmooth);
@@ -8522,7 +9451,7 @@ export function PlayerCharacter() {
         applyLocalSpaceBoneRotation(rig.thumb_01_r, 0.46, -0.36, 0.36, cSmooth);
         applyLocalSpaceBoneRotation(rig.thumb_02_r, 0.56, 0, 0, cSmooth);
       } else if (store.activeSportGymActivity === 'bench_press') {
-        // Supine Bench Press ("Đẩy tạ máy nằm ghế băng") — flat back & glutes on cushion, legs spread WIDE clear of bench pad!
+        // Supine Bench Press ("Äáº©y táº¡ mÃ¡y náº±m gháº¿ bÄƒng") â€” flat back & glutes on cushion, legs spread WIDE clear of bench pad!
         screenLitRef.current = 0;
         const gSmooth = Math.min(1, dt * 14);
         const rep = liveSportGymState.barbellOffsetY; // 0 = lower chest hold, 1 = full vertical lockout
@@ -8532,14 +9461,14 @@ export function PlayerCharacter() {
         applyCharacterSpaceBoneRotation(rig.spine_03, 0.01, 0, 0, gSmooth);
         applyCharacterSpaceBoneRotation(rig.neck_01, -0.04, 0, 0, gSmooth);
         applyCharacterSpaceBoneRotation(rig.head, -0.04, 0, 0, gSmooth);
-        // Wide athletic stance straddling bench cushion edges cleanly so thighs & calves NEVER sink into the pad!
-        applyCharacterSpaceBoneRotation(rig.thigh_l, -0.06, 0.26, 0.34, gSmooth);
-        applyCharacterSpaceBoneRotation(rig.calf_l, 1.52, 0, -0.08, gSmooth);
-        applyCharacterSpaceBoneRotation(rig.foot_l, 0.08, 0.12, 0, gSmooth);
-        applyCharacterSpaceBoneRotation(rig.thigh_r, -0.06, -0.26, -0.34, gSmooth);
-        applyCharacterSpaceBoneRotation(rig.calf_r, 1.52, 0, 0.08, gSmooth);
-        applyCharacterSpaceBoneRotation(rig.foot_r, 0.08, -0.12, 0, gSmooth);
-        // Pressing arms: vertical forearms gripping wide knurled barbell (±0.33m) straight above upper chest
+        // Extra-wide athletic stance straddling bench cushion edges cleanly so thighs & calves NEVER sink into the pad!
+        applyCharacterSpaceBoneRotation(rig.thigh_l, -0.10, 0.42, 0.54, gSmooth);
+        applyCharacterSpaceBoneRotation(rig.calf_l, 1.56, 0, -0.14, gSmooth);
+        applyCharacterSpaceBoneRotation(rig.foot_l, 0.10, 0.18, 0, gSmooth);
+        applyCharacterSpaceBoneRotation(rig.thigh_r, -0.10, -0.42, -0.54, gSmooth);
+        applyCharacterSpaceBoneRotation(rig.calf_r, 1.56, 0, 0.14, gSmooth);
+        applyCharacterSpaceBoneRotation(rig.foot_r, 0.10, -0.18, 0, gSmooth);
+        // Pressing arms: vertical forearms gripping wide knurled barbell (Â±0.33m) straight above upper chest
         const shoulderLift = THREE.MathUtils.lerp(-1.02, -1.54, rep);
         const shoulderOut = THREE.MathUtils.lerp(0.56, 0.24, rep);
         const elbowBend = THREE.MathUtils.lerp(-1.22, -0.12, rep);
@@ -8563,7 +9492,7 @@ export function PlayerCharacter() {
         applyLocalSpaceBoneRotation(rig.thumb_01_r, 0.48, -0.38, 0.36, gSmooth);
         applyLocalSpaceBoneRotation(rig.thumb_02_r, 0.58, 0, 0, gSmooth);
       } else if (store.activeSportGymActivity === 'cable_pull') {
-        // Seated Overhead Lat Pulldown ("Kéo tạ cáp trên") — buttocks flush on cushion, wide legs straddling pad cleanly!
+        // Seated Overhead Lat Pulldown ("KÃ©o táº¡ cÃ¡p trÃªn") â€” buttocks flush on cushion, wide legs straddling pad cleanly!
         screenLitRef.current = 0;
         const gSmooth = Math.min(1, dt * 14);
         const pull = liveSportGymState.cableBarOffsetY; // 0 = overhead stretch, 1 = pulled down to upper chest
@@ -8603,7 +9532,7 @@ export function PlayerCharacter() {
         applyLocalSpaceBoneRotation(rig.thumb_01_r, 0.48, -0.38, 0.36, gSmooth);
         applyLocalSpaceBoneRotation(rig.thumb_02_r, 0.58, 0, 0, gSmooth);
       } else if (store.activeSportGymActivity === 'squat_rack') {
-        // Standing Barbell Squat ("Gánh tạ máy") — proud upright torso, elbows tucked cleanly down-back,
+        // Standing Barbell Squat ("GÃ¡nh táº¡ mÃ¡y") â€” proud upright torso, elbows tucked cleanly down-back,
         // Olympic barbell cradled solidly across upper trapezius & gripped tightly by both fists outside shoulders!
         screenLitRef.current = 0;
         const gSmooth = Math.min(1, dt * 14);
@@ -8621,13 +9550,13 @@ export function PlayerCharacter() {
         applyCharacterSpaceBoneRotation(rig.thigh_r, -0.12 - depth * 1.04, -0.16, -0.16, gSmooth);
         applyCharacterSpaceBoneRotation(rig.calf_r, 0.20 + depth * 1.24, 0, 0, gSmooth);
         applyCharacterSpaceBoneRotation(rig.foot_r, -0.08 - depth * 0.18, -0.14, 0, gSmooth);
-        // Shoulders abducted & externally rotated so elbows point down-back and closed fists wrap squarely around the bar behind traps!
-        applyCharacterSpaceBoneRotation(rig.upperarm_l, -0.36, 0.38, 1.24, gSmooth);
-        applyCharacterSpaceBoneRotation(rig.lowerarm_l, -2.12, 0.26, -0.22, gSmooth);
-        applyCharacterSpaceBoneRotation(rig.hand_l, -0.24, 0.06, 0.08, gSmooth);
-        applyCharacterSpaceBoneRotation(rig.upperarm_r, -0.36, -0.38, -1.24, gSmooth);
-        applyCharacterSpaceBoneRotation(rig.lowerarm_r, -2.12, -0.26, 0.22, gSmooth);
-        applyCharacterSpaceBoneRotation(rig.hand_r, -0.24, -0.06, -0.08, gSmooth);
+        // Shoulders abducted & externally rotated so closed fists sit right beside upper traps gripping the barbell!
+        applyCharacterSpaceBoneRotation(rig.upperarm_l, -0.18, 0.56, 1.38, gSmooth);
+        applyCharacterSpaceBoneRotation(rig.lowerarm_l, -2.38, 0.14, -0.12, gSmooth);
+        applyCharacterSpaceBoneRotation(rig.hand_l, -0.10, 0.12, 0.10, gSmooth);
+        applyCharacterSpaceBoneRotation(rig.upperarm_r, -0.18, -0.56, -1.38, gSmooth);
+        applyCharacterSpaceBoneRotation(rig.lowerarm_r, -2.38, -0.14, 0.12, gSmooth);
+        applyCharacterSpaceBoneRotation(rig.hand_r, -0.10, -0.12, -0.10, gSmooth);
         for (const finger of ['index', 'middle', 'ring', 'pinky'] as const) {
           applyLocalSpaceBoneRotation(rig[`${finger}_01_l`], 1.04, 0, 0, gSmooth);
           applyLocalSpaceBoneRotation(rig[`${finger}_02_l`], 1.26, 0, 0, gSmooth);
@@ -8641,39 +9570,424 @@ export function PlayerCharacter() {
         applyLocalSpaceBoneRotation(rig.thumb_01_r, 0.48, -0.38, 0.36, gSmooth);
         applyLocalSpaceBoneRotation(rig.thumb_02_r, 0.58, 0, 0, gSmooth);
       } else if (store.activeSportGymActivity === 'bench_sit') {
-        // Seated Rest on Elongated Gym Weight Bench ("Ngồi nghỉ ghế băng"):
-        // - Legs spread WIDE cleanly clearing bench cushion edges (zero sinking!)
-        // - Right hand holds & views lit orange iPhone 17 while resting between sets!
-        // - Left (non-phone) arm cycles smoothly across natural relaxed seated poses!
-        screenLitRef.current = 1;
-        const gSmooth = Math.min(1, dt * 12);
+        // Seated Rest on Elongated Gym Weight Bench ("Ngá»“i nghá»‰ gháº¿ bÄƒng"):
+        // - Occasionally glances at iPhone 17 (~3s out of every 11s cycle) and otherwise looks up naturally around the gym!
+        const gSmooth = Math.min(1, dt * 10);
         const breath = Math.sin(t * 1.6) * 0.012;
-        const scrollNod = Math.sin(t * 2.4) * 0.024;
+        const cycleT = t % 11.0;
+        const phoneLookW =
+          THREE.MathUtils.smoothstep(cycleT, 0.0, 0.75) *
+          (1 - THREE.MathUtils.smoothstep(cycleT, 2.75, 3.6));
+        screenLitRef.current = phoneLookW > 0.25 ? 1 : 0;
+        const scrollNod = Math.sin(t * 2.4) * 0.022 * phoneLookW;
+
         applyCharacterSpaceBoneRotation(rig.pelvis, -0.02, 0, 0, gSmooth);
-        applyCharacterSpaceBoneRotation(rig.spine_01, 0.05 + breath, 0, 0, gSmooth);
-        applyCharacterSpaceBoneRotation(rig.spine_02, 0.04 + breath, 0, 0, gSmooth);
-        applyCharacterSpaceBoneRotation(rig.spine_03, 0.02, 0, 0, gSmooth);
-        applyCharacterSpaceBoneRotation(rig.neck_01, 0.16, 0, 0, gSmooth);
-        applyCharacterSpaceBoneRotation(rig.head, 0.22 + scrollNod, Math.sin(t * 0.55) * 0.06, 0, gSmooth);
+        applyCharacterSpaceBoneRotation(rig.spine_01, 0.03 + breath + phoneLookW * 0.03, 0, 0, gSmooth);
+        applyCharacterSpaceBoneRotation(rig.spine_02, 0.02 + breath + phoneLookW * 0.02, 0, 0, gSmooth);
+        applyCharacterSpaceBoneRotation(rig.spine_03, 0.01, 0, 0, gSmooth);
+        applyCharacterSpaceBoneRotation(rig.neck_01, THREE.MathUtils.lerp(-0.02, 0.14, phoneLookW), 0, 0, gSmooth);
+        applyCharacterSpaceBoneRotation(
+          rig.head,
+          THREE.MathUtils.lerp(-0.03, 0.20, phoneLookW) + scrollNod,
+          Math.sin(t * 0.42) * THREE.MathUtils.lerp(0.18, 0.04, phoneLookW),
+          0,
+          gSmooth
+        );
         // Wide seated thigh clearance outside the leather weight bench cushion
-        applyCharacterSpaceBoneRotation(rig.thigh_l, -1.46, 0.24, 0.30, gSmooth);
+        applyCharacterSpaceBoneRotation(rig.thigh_l, -1.46, 0.26, 0.34, gSmooth);
         applyCharacterSpaceBoneRotation(rig.calf_l, 1.46, 0, -0.06, gSmooth);
         applyCharacterSpaceBoneRotation(rig.foot_l, 0.04, 0.10, 0, gSmooth);
-        applyCharacterSpaceBoneRotation(rig.thigh_r, -1.46, -0.24, -0.30, gSmooth);
+        applyCharacterSpaceBoneRotation(rig.thigh_r, -1.46, -0.26, -0.34, gSmooth);
         applyCharacterSpaceBoneRotation(rig.calf_r, 1.46, 0, 0.06, gSmooth);
         applyCharacterSpaceBoneRotation(rig.foot_r, 0.04, -0.10, 0, gSmooth);
-        // Right hand holds orange iPhone 17 up comfortably for viewing while resting
-        applyCharacterSpaceBoneRotation(rig.upperarm_r, -0.76 + scrollNod * 0.4, 0.30, -0.14, gSmooth);
-        applyCharacterSpaceBoneRotation(rig.lowerarm_r, -1.64 + scrollNod, 0.24, 0.20, gSmooth);
+        // Right arm rests comfortably on thigh most of the time, lifting iPhone only during occasional glances
+        applyCharacterSpaceBoneRotation(
+          rig.upperarm_r,
+          THREE.MathUtils.lerp(-0.34, -0.76, phoneLookW) + scrollNod * 0.4,
+          THREE.MathUtils.lerp(0.12, 0.30, phoneLookW),
+          THREE.MathUtils.lerp(-0.18, -0.14, phoneLookW),
+          gSmooth
+        );
+        applyCharacterSpaceBoneRotation(
+          rig.lowerarm_r,
+          THREE.MathUtils.lerp(-0.78, -1.64, phoneLookW) + scrollNod,
+          THREE.MathUtils.lerp(0.12, 0.24, phoneLookW),
+          THREE.MathUtils.lerp(0.10, 0.20, phoneLookW),
+          gSmooth
+        );
         applyCharacterSpaceBoneRotation(rig.hand_r, 0.02, 0, -0.10, gSmooth);
-        // Non-phone left arm naturally varies (hanging straight down / across stomach / open V / resting on thigh)
+        // Non-phone left arm naturally varies
         const freeL = computeNaturalSeatedFreeArmPose(t, 'left', false, 8.3);
         applyCharacterSpaceBoneRotation(rig.upperarm_l, freeL.upperPitch, freeL.upperYaw, freeL.upperRoll, gSmooth);
         applyCharacterSpaceBoneRotation(rig.lowerarm_l, freeL.lowerPitch, freeL.lowerYaw, freeL.lowerRoll, gSmooth);
         applyCharacterSpaceBoneRotation(rig.hand_l, freeL.handPitch, 0, freeL.handRoll, gSmooth);
       }
 
-      // Compute exact zero-GC world-space closed-fist centroid -> gym-local bar position for 1:1 grip contact!
+      // =======================================================================
+      // SPORT SHOP HEAVY BOXING BAG PUNCH ACTION ("Äáº¥m trá»¥ Ä‘áº¥m bá»‘c")
+      // =======================================================================
+      const nowPunchMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
+      const boxingAgeSec =
+        liveSportGymState.boxingPunchAtMs > 0
+          ? (nowPunchMs - liveSportGymState.boxingPunchAtMs) * 0.001
+          : 99;
+      if (
+        store.activeSportGymActivity === 'none' &&
+        boxingAgeSec >= 0 &&
+        boxingAgeSec < 0.48
+      ) {
+        const isRightPunch = liveSportGymState.boxingPunchHand === 'right';
+        const punchExtend =
+          boxingAgeSec < 0.13
+            ? Math.sin((boxingAgeSec / 0.13) * Math.PI * 0.5)
+            : Math.cos(((boxingAgeSec - 0.13) / 0.35) * Math.PI * 0.5);
+        const bSmooth = Math.min(1, dt * 26);
+
+        const dxBag = SPORT_BOXING_BAG_STATION.x - root.position.x;
+        const dzBag = SPORT_BOXING_BAG_STATION.z - root.position.z;
+        if (dxBag * dxBag + dzBag * dzBag < 9.0) {
+          const bagYaw = Math.atan2(dxBag, dzBag);
+          let yawD = bagYaw - root.rotation.y;
+          while (yawD > Math.PI) yawD -= Math.PI * 2;
+          while (yawD < -Math.PI) yawD += Math.PI * 2;
+          root.rotation.y += yawD * Math.min(1, dt * 18);
+        }
+
+        const twistSign = isRightPunch ? 1 : -1;
+        applyCharacterSpaceBoneRotation(rig.pelvis, 0.06 * punchExtend, twistSign * 0.22 * punchExtend, 0, bSmooth);
+        applyCharacterSpaceBoneRotation(rig.spine_01, 0.08 * punchExtend, twistSign * 0.24 * punchExtend, 0, bSmooth);
+        applyCharacterSpaceBoneRotation(rig.spine_02, 0.06 * punchExtend, twistSign * 0.18 * punchExtend, 0, bSmooth);
+        applyCharacterSpaceBoneRotation(rig.head, -0.06 * punchExtend, -twistSign * 0.28 * punchExtend, 0, bSmooth);
+
+        const bagDist = Math.hypot(dxBag, dzBag);
+        const reachZ = Math.min(0.66, Math.max(0.46, bagDist - 0.175));
+        const targetLocalX = (isRightPunch ? -0.04 : 0.04) * punchExtend;
+        const targetLocalY = 1.26;
+        const targetLocalZ = THREE.MathUtils.lerp(0.24, reachZ, punchExtend);
+        solveArmToGripTarget(
+          rig,
+          root,
+          isRightPunch ? 'right' : 'left',
+          targetLocalX,
+          targetLocalY,
+          targetLocalZ,
+          0,
+          0,
+          1,
+          bSmooth
+        );
+
+        if (isRightPunch) {
+          applyCharacterSpaceBoneRotation(rig.upperarm_l, -0.82, 0.24, 0.22, bSmooth);
+          applyCharacterSpaceBoneRotation(rig.lowerarm_l, -1.85, 0.25, -0.15, bSmooth);
+        } else {
+          applyCharacterSpaceBoneRotation(rig.upperarm_r, -0.82, -0.24, -0.22, bSmooth);
+          applyCharacterSpaceBoneRotation(rig.lowerarm_r, -1.85, -0.25, 0.15, bSmooth);
+        }
+        for (const finger of ['index', 'middle', 'ring', 'pinky'] as const) {
+          applyLocalSpaceBoneRotation(rig[`${finger}_01_l`], 1.12, 0, 0, bSmooth);
+          applyLocalSpaceBoneRotation(rig[`${finger}_02_l`], 1.32, 0, 0, bSmooth);
+          applyLocalSpaceBoneRotation(rig[`${finger}_03_l`], 1.0, 0, 0, bSmooth);
+          applyLocalSpaceBoneRotation(rig[`${finger}_01_r`], 1.12, 0, 0, bSmooth);
+          applyLocalSpaceBoneRotation(rig[`${finger}_02_r`], 1.32, 0, 0, bSmooth);
+          applyLocalSpaceBoneRotation(rig[`${finger}_03_r`], 1.0, 0, 0, bSmooth);
+        }
+      }
+
+      // =======================================================================
+      // GAME CENTER ROYAL-BLUE ROUND CHROME STOOL SEATED POSE
+      // =======================================================================
+      if (seatedArcadeSeat) {
+        screenLitRef.current = 0;
+        const aSmooth = Math.min(1, dt * 13);
+        const breath = Math.sin(t * 1.8) * 0.012;
+        if (seatedArcadeSeat.machineKind === 'fish') {
+          // Wide-legged straddle seated posture on 0.55m fish-table stool so both knees flare cleanly outward & NEVER clip into the fish table!
+          applyCharacterSpaceBoneRotation(rig.pelvis, -0.03, 0, 0, aSmooth);
+          applyCharacterSpaceBoneRotation(rig.spine_01, 0.09 + breath, 0, 0, aSmooth);
+          applyCharacterSpaceBoneRotation(rig.spine_02, 0.07 + breath, 0, 0, aSmooth);
+          applyCharacterSpaceBoneRotation(rig.spine_03, 0.04, 0, 0, aSmooth);
+          applyCharacterSpaceBoneRotation(rig.neck_01, 0.04, 0, 0, aSmooth);
+          applyCharacterSpaceBoneRotation(rig.head, 0.08, Math.sin(t * 0.8) * 0.05, 0, aSmooth);
+
+          applyCharacterSpaceBoneRotation(rig.thigh_l, -1.44, 0.48, 0.52, aSmooth);
+          applyCharacterSpaceBoneRotation(rig.calf_l, 1.68, 0, -0.08, aSmooth);
+          applyCharacterSpaceBoneRotation(rig.foot_l, 0.14, 0.24, 0, aSmooth);
+
+          applyCharacterSpaceBoneRotation(rig.thigh_r, -1.44, -0.48, -0.52, aSmooth);
+          applyCharacterSpaceBoneRotation(rig.calf_r, 1.68, 0, 0.08, aSmooth);
+          applyCharacterSpaceBoneRotation(rig.foot_r, 0.14, -0.24, 0, aSmooth);
+
+          // Both hands poised forward over the fish-table ball-top joystick & glowing fire buttons
+          applyCharacterSpaceBoneRotation(rig.upperarm_l, -0.92, 0.14, 0.14, aSmooth);
+          applyCharacterSpaceBoneRotation(rig.lowerarm_l, -0.72, -0.10, 0, aSmooth);
+          applyCharacterSpaceBoneRotation(rig.hand_l, 0.06, 0, 0, aSmooth);
+          applyCharacterSpaceBoneRotation(rig.upperarm_r, -0.92, -0.14, -0.14, aSmooth);
+          applyCharacterSpaceBoneRotation(rig.lowerarm_r, -0.72, 0.10, 0, aSmooth);
+          applyCharacterSpaceBoneRotation(rig.hand_r, 0.06, 0, 0, aSmooth);
+        } else if (seatedArcadeSeat.machineKind === 'gun') {
+          // Dedicated Gun Cabinet Seated Aiming Poses:
+          // - AR Sniper (gun-cabinet-3): right hand on pistol grip & trigger, left hand cradling forend, head cheek-welded toward scope!
+          // - X-SHOT Pink Pistol (gun-cabinet-1): two-handed weaver pistol aiming stance!
+          // - Gun Strike Turret (gun-cabinet-2): both hands gripping dual chrome spade handles!
+          const isSniperCab = seatedArcadeSeat.machineId === 'gun-cabinet-3';
+          const isPinkPistolCab = seatedArcadeSeat.machineId === 'gun-cabinet-1';
+          applyCharacterSpaceBoneRotation(rig.pelvis, -0.02, 0, 0, aSmooth);
+          applyCharacterSpaceBoneRotation(rig.spine_01, (isSniperCab ? 0.14 : 0.08) + breath, isSniperCab ? -0.10 : 0, 0, aSmooth);
+          applyCharacterSpaceBoneRotation(rig.spine_02, isSniperCab ? 0.11 : 0.06, isSniperCab ? -0.08 : 0, 0, aSmooth);
+          applyCharacterSpaceBoneRotation(rig.spine_03, 0.04, 0, 0, aSmooth);
+          applyCharacterSpaceBoneRotation(rig.neck_01, isSniperCab ? -0.10 : -0.04, isSniperCab ? 0.12 : 0, 0, aSmooth);
+          applyCharacterSpaceBoneRotation(
+            rig.head,
+            isSniperCab ? -0.12 : -0.05,
+            (isSniperCab ? 0.10 : 0) + Math.sin(t * 0.7) * 0.04,
+            isSniperCab ? -0.09 : 0,
+            aSmooth
+          );
+
+          applyCharacterSpaceBoneRotation(rig.thigh_l, -1.36, 0.18, 0.16, aSmooth);
+          applyCharacterSpaceBoneRotation(rig.calf_l, 1.50, 0, 0, aSmooth);
+          applyCharacterSpaceBoneRotation(rig.foot_l, 0.12, 0.08, 0, aSmooth);
+          applyCharacterSpaceBoneRotation(rig.thigh_r, -1.36, -0.18, -0.16, aSmooth);
+          applyCharacterSpaceBoneRotation(rig.calf_r, 1.50, 0, 0, aSmooth);
+          applyCharacterSpaceBoneRotation(rig.foot_r, 0.12, -0.08, 0, aSmooth);
+
+          if (isSniperCab) {
+            applyCharacterSpaceBoneRotation(rig.upperarm_l, -1.16, -0.26, 0.10, aSmooth);
+            applyCharacterSpaceBoneRotation(rig.lowerarm_l, -0.58, 0.35, -0.82, aSmooth);
+            applyCharacterSpaceBoneRotation(rig.hand_l, -0.18, 0, -0.12, aSmooth);
+
+            applyCharacterSpaceBoneRotation(rig.upperarm_r, -0.86, -0.04, -0.18, aSmooth);
+            applyCharacterSpaceBoneRotation(rig.lowerarm_r, -0.96, 0.12, 0.32, aSmooth);
+            applyCharacterSpaceBoneRotation(rig.hand_r, 0.04, 0, 0, aSmooth);
+          } else if (isPinkPistolCab) {
+            applyCharacterSpaceBoneRotation(rig.upperarm_l, -1.12, -0.32, 0.08, aSmooth);
+            applyCharacterSpaceBoneRotation(rig.lowerarm_l, -0.44, 0.18, -0.24, aSmooth);
+            applyCharacterSpaceBoneRotation(rig.hand_l, 0.04, -0.14, 0, aSmooth);
+
+            applyCharacterSpaceBoneRotation(rig.upperarm_r, -1.16, 0.28, -0.08, aSmooth);
+            applyCharacterSpaceBoneRotation(rig.lowerarm_r, -0.38, -0.14, 0.22, aSmooth);
+            applyCharacterSpaceBoneRotation(rig.hand_r, 0.04, 0.12, 0, aSmooth);
+          } else {
+            applyCharacterSpaceBoneRotation(rig.upperarm_l, -1.04, -0.06, 0.14, aSmooth);
+            applyCharacterSpaceBoneRotation(rig.lowerarm_l, -0.68, 0.06, -0.26, aSmooth);
+            applyCharacterSpaceBoneRotation(rig.hand_l, 0.06, 0, 0, aSmooth);
+
+            applyCharacterSpaceBoneRotation(rig.upperarm_r, -1.04, 0.06, -0.14, aSmooth);
+            applyCharacterSpaceBoneRotation(rig.lowerarm_r, -0.68, -0.06, 0.26, aSmooth);
+            applyCharacterSpaceBoneRotation(rig.hand_r, 0.06, 0, 0, aSmooth);
+          }
+
+          for (const sfx of ['l', 'r'] as const) {
+            for (const finger of ['index', 'middle', 'ring', 'pinky'] as const) {
+              const isTriggerFinger = sfx === 'r' && finger === 'index' && (isSniperCab || isPinkPistolCab);
+              applyLocalSpaceBoneRotation(rig[`${finger}_01_${sfx}`], isTriggerFinger ? 0.34 : 0.88, 0, 0, aSmooth);
+              applyLocalSpaceBoneRotation(rig[`${finger}_02_${sfx}`], isTriggerFinger ? 0.52 : 1.12, 0, 0, aSmooth);
+              applyLocalSpaceBoneRotation(rig[`${finger}_03_${sfx}`], isTriggerFinger ? 0.24 : 0.84, 0, 0, aSmooth);
+            }
+            const sgn = sfx === 'l' ? 1 : -1;
+            applyLocalSpaceBoneRotation(rig[`thumb_01_${sfx}`], 0.42, sgn * 0.32, -sgn * 0.30, aSmooth);
+            applyLocalSpaceBoneRotation(rig[`thumb_02_${sfx}`], 0.50, 0, 0, aSmooth);
+          }
+        } else {
+          // Tall pneumatic bar-stool pose (0.78m claw machine / 0.74m gun cabinet): glutes flush on blue cushion & shoes on raised chrome footrest ring!
+          applyCharacterSpaceBoneRotation(rig.pelvis, -0.04, 0, 0, aSmooth);
+          applyCharacterSpaceBoneRotation(rig.spine_01, 0.06 + breath, 0, 0, aSmooth);
+          applyCharacterSpaceBoneRotation(rig.spine_02, 0.05 + breath, 0, 0, aSmooth);
+          applyCharacterSpaceBoneRotation(rig.spine_03, 0.03, 0, 0, aSmooth);
+          applyCharacterSpaceBoneRotation(rig.neck_01, -0.03, 0, 0, aSmooth);
+          applyCharacterSpaceBoneRotation(rig.head, -0.04, Math.sin(t * 0.8) * 0.05, 0, aSmooth);
+
+          applyCharacterSpaceBoneRotation(rig.thigh_l, -1.36, 0.16, 0.14, aSmooth);
+          applyCharacterSpaceBoneRotation(rig.calf_l, 1.50, 0, 0, aSmooth);
+          applyCharacterSpaceBoneRotation(rig.foot_l, 0.12, 0.08, 0, aSmooth);
+          applyCharacterSpaceBoneRotation(rig.thigh_r, -1.36, -0.16, -0.14, aSmooth);
+          applyCharacterSpaceBoneRotation(rig.calf_r, 1.50, 0, 0, aSmooth);
+          applyCharacterSpaceBoneRotation(rig.foot_r, 0.12, -0.08, 0, aSmooth);
+
+          // Both hands poised naturally forward toward the arcade joystick & glowing fire/drop buttons
+          applyCharacterSpaceBoneRotation(rig.upperarm_l, -0.82, 0.12, 0.12, aSmooth);
+          applyCharacterSpaceBoneRotation(rig.lowerarm_l, -0.92, -0.10, 0, aSmooth);
+          applyCharacterSpaceBoneRotation(rig.hand_l, 0.06, 0, 0, aSmooth);
+          applyCharacterSpaceBoneRotation(rig.upperarm_r, -0.82, -0.12, -0.12, aSmooth);
+          applyCharacterSpaceBoneRotation(rig.lowerarm_r, -0.92, 0.10, 0, aSmooth);
+          applyCharacterSpaceBoneRotation(rig.hand_r, 0.06, 0, 0, aSmooth);
+        }
+      }
+
+      // =======================================================================
+      // VILLA APARTMENT 3D SKELETAL INTERACTIONS (Kjjm replaces 1st-person rig!)
+      // - Sitting on Villa sofas, dining chairs, armchairs
+      // - Lying supine on Villa luxury beds
+      // - Reaching out right hand + fingers to press switches, handles & appliances
+      // - Holding Villa 3D items (cups, remote, chicken, teapot, knife) & sipping/pointing!
+      // =======================================================================
+      if (liveVillaState.activeApartmentCode !== null) {
+        liveVillaState.localYaw = Math.atan2(
+          -Math.sin(root.rotation.y),
+          -Math.cos(root.rotation.y)
+        );
+        const vSmooth = Math.min(1, dt * 14);
+        const vPosture = liveVillaState.posture;
+
+        if (vPosture) {
+          const tx = VILLA_STAGE_ORIGIN.x + vPosture.targetPos.x;
+          const tz = VILLA_STAGE_ORIGIN.z + vPosture.targetPos.z;
+          const lookDx = VILLA_STAGE_ORIGIN.x + vPosture.lookTarget.x - tx;
+          const lookDz = VILLA_STAGE_ORIGIN.z + vPosture.lookTarget.z - tz;
+          const faceRotY = Math.atan2(lookDx, lookDz);
+          let rDiff = faceRotY - root.rotation.y;
+          while (rDiff > Math.PI) rDiff -= Math.PI * 2;
+          while (rDiff < -Math.PI) rDiff += Math.PI * 2;
+          root.rotation.y += rDiff * Math.min(1, dt * 10);
+
+          if (vPosture.kind === 'sitting') {
+            root.position.x = THREE.MathUtils.damp(root.position.x, tx, 10, dt);
+            root.position.z = THREE.MathUtils.damp(root.position.z, tz, 10, dt);
+            root.position.y = THREE.MathUtils.damp(
+              root.position.y,
+              VILLA_STAGE_ORIGIN.y - 0.04,
+              10,
+              dt
+            );
+            applyCharacterSpaceBoneRotation(rig.pelvis, -0.04, 0, 0, vSmooth);
+            applyCharacterSpaceBoneRotation(rig.spine_01, 0.04, 0, 0, vSmooth);
+            applyCharacterSpaceBoneRotation(rig.thigh_l, -1.48, 0.08, 0.06, vSmooth);
+            applyCharacterSpaceBoneRotation(rig.calf_l, 1.48, 0, 0, vSmooth);
+            applyCharacterSpaceBoneRotation(rig.foot_l, 0.04, 0, 0, vSmooth);
+            applyCharacterSpaceBoneRotation(rig.thigh_r, -1.48, -0.08, -0.06, vSmooth);
+            applyCharacterSpaceBoneRotation(rig.calf_r, 1.48, 0, 0, vSmooth);
+            applyCharacterSpaceBoneRotation(rig.foot_r, 0.04, 0, 0, vSmooth);
+          } else if (vPosture.kind === 'lying') {
+            root.position.x = THREE.MathUtils.damp(root.position.x, tx, 9, dt);
+            root.position.z = THREE.MathUtils.damp(root.position.z, tz, 9, dt);
+            root.position.y = THREE.MathUtils.damp(
+              root.position.y,
+              VILLA_STAGE_ORIGIN.y - 0.305,
+              9,
+              dt
+            );
+            // Reclined supine on bed mattress: head nestled into indented head pillow, lower body tucked cleanly under blanket!
+            applyCharacterSpaceBoneRotation(rig.pelvis, -1.48, 0, 0, vSmooth);
+            applyCharacterSpaceBoneRotation(rig.spine_01, 0.08, 0, 0, vSmooth);
+            applyCharacterSpaceBoneRotation(rig.neck_01, 0.22, 0, 0, vSmooth);
+            applyCharacterSpaceBoneRotation(rig.head, 0.14, 0, 0, vSmooth);
+            applyCharacterSpaceBoneRotation(rig.thigh_l, -0.04, 0.03, 0.03, vSmooth);
+            applyCharacterSpaceBoneRotation(rig.calf_l, 0.08, 0, 0, vSmooth);
+            applyCharacterSpaceBoneRotation(rig.foot_l, 0.42, 0, 0, vSmooth);
+            applyCharacterSpaceBoneRotation(rig.thigh_r, -0.04, -0.03, -0.03, vSmooth);
+            applyCharacterSpaceBoneRotation(rig.calf_r, 0.08, 0, 0, vSmooth);
+            applyCharacterSpaceBoneRotation(rig.foot_r, 0.42, 0, 0, vSmooth);
+            applyCharacterSpaceBoneRotation(rig.upperarm_l, -0.08, 0.06, 0.10, vSmooth);
+            applyCharacterSpaceBoneRotation(rig.lowerarm_l, -0.26, 0, 0.16, vSmooth);
+            applyCharacterSpaceBoneRotation(rig.upperarm_r, -0.08, -0.06, -0.10, vSmooth);
+            applyCharacterSpaceBoneRotation(rig.lowerarm_r, -0.26, 0, -0.16, vSmooth);
+          }
+        }
+
+        // Right-hand button/switch/handle/appliance reach animation!
+        if (liveVillaState.reachTimer > 0) {
+          const u = Math.sin(
+            (liveVillaState.reachTimer / Math.max(0.1, liveVillaState.reachDuration)) * Math.PI
+          );
+          if (liveVillaState.hasReachTarget && !vPosture) {
+            const dx = liveVillaState.reachTargetWorld.x - root.position.x;
+            const dz = liveVillaState.reachTargetWorld.z - root.position.z;
+            if (dx * dx + dz * dz > 0.01) {
+              const targetRotY = Math.atan2(dx, dz);
+              let rDiff = targetRotY - root.rotation.y;
+              while (rDiff > Math.PI) rDiff -= Math.PI * 2;
+              while (rDiff < -Math.PI) rDiff += Math.PI * 2;
+              root.rotation.y += rDiff * Math.min(1, dt * 12);
+            }
+          }
+          const reachSmooth = Math.min(1, dt * 18) * u;
+          applyCharacterSpaceBoneRotation(rig.upperarm_r, -1.12, -0.12, -0.18, reachSmooth);
+          applyCharacterSpaceBoneRotation(rig.lowerarm_r, -0.46, -0.18, 0.12, reachSmooth);
+          applyCharacterSpaceBoneRotation(rig.hand_r, -0.12, 0, -0.06, reachSmooth);
+          // Index finger extended to press button/switch; other fingers softly curled
+          applyLocalSpaceBoneRotation(rig.index_01_r, 0.05, 0, 0, reachSmooth);
+          applyLocalSpaceBoneRotation(rig.index_02_r, 0.08, 0, 0, reachSmooth);
+          applyLocalSpaceBoneRotation(rig.middle_01_r, 0.52, 0, 0, reachSmooth);
+          applyLocalSpaceBoneRotation(rig.middle_02_r, 0.68, 0, 0, reachSmooth);
+          applyLocalSpaceBoneRotation(rig.ring_01_r, 0.62, 0, 0, reachSmooth);
+          applyLocalSpaceBoneRotation(rig.ring_02_r, 0.76, 0, 0, reachSmooth);
+          applyLocalSpaceBoneRotation(rig.pinky_01_r, 0.68, 0, 0, reachSmooth);
+          applyLocalSpaceBoneRotation(rig.pinky_02_r, 0.80, 0, 0, reachSmooth);
+        } else if (liveVillaState.heldItem) {
+          // Carrying & using a Villa 3D Holdable Item in Kjjm's right hand!
+          const useDur = liveVillaState.useItemStyle === 'sip' ? 1.05 : 0.72;
+          const useCurve =
+            liveVillaState.useItemTimer > 0
+              ? Math.sin((liveVillaState.useItemTimer / useDur) * Math.PI)
+              : 0;
+          const hSmooth = Math.min(1, dt * 14);
+          if (liveVillaState.useItemStyle === 'sip' && useCurve > 0.01) {
+            // Raise cup/food smoothly up to Kjjm's lips!
+            applyCharacterSpaceBoneRotation(
+              rig.upperarm_r,
+              -0.65 - 0.52 * useCurve,
+              0.24 * useCurve,
+              -0.16,
+              hSmooth
+            );
+            applyCharacterSpaceBoneRotation(
+              rig.lowerarm_r,
+              -1.45 - 0.68 * useCurve,
+              0.32 * useCurve,
+              0.24,
+              hSmooth
+            );
+            applyCharacterSpaceBoneRotation(rig.head, 0.14 * useCurve, 0, 0, hSmooth);
+          } else if (liveVillaState.useItemStyle === 'point' && useCurve > 0.01) {
+            // Extend arm forward aiming Smart TV / Light remote!
+            applyCharacterSpaceBoneRotation(rig.upperarm_r, -1.08 * useCurve - 0.35, -0.06, -0.14, hSmooth);
+            applyCharacterSpaceBoneRotation(rig.lowerarm_r, -0.45, -0.10, 0.12, hSmooth);
+          } else {
+            // Comfortable upright forearm cradle pose
+            applyCharacterSpaceBoneRotation(rig.upperarm_r, -0.34, 0.12, -0.14, hSmooth);
+            applyCharacterSpaceBoneRotation(rig.lowerarm_r, -1.36, 0.18, 0.22, hSmooth);
+            applyCharacterSpaceBoneRotation(rig.hand_r, -0.05, 0, -0.08, hSmooth);
+          }
+          for (const finger of ['index', 'middle', 'ring', 'pinky'] as const) {
+            applyLocalSpaceBoneRotation(rig[`${finger}_01_r`], 0.48, 0, 0, hSmooth);
+            applyLocalSpaceBoneRotation(rig[`${finger}_02_r`], 0.66, 0, 0, hSmooth);
+            applyLocalSpaceBoneRotation(rig[`${finger}_03_r`], 0.52, 0, 0, hSmooth);
+          }
+          applyLocalSpaceBoneRotation(rig.thumb_01_r, 0.28, -0.22, 0.18, hSmooth);
+          applyLocalSpaceBoneRotation(rig.thumb_02_r, 0.32, 0, 0, hSmooth);
+        } else if (liveVillaState.handClenched) {
+          const cSmooth = Math.min(1, dt * 14);
+          for (const finger of ['index', 'middle', 'ring', 'pinky'] as const) {
+            applyLocalSpaceBoneRotation(rig[`${finger}_01_l`], 0.85, 0, 0, cSmooth);
+            applyLocalSpaceBoneRotation(rig[`${finger}_02_l`], 1.05, 0, 0, cSmooth);
+            applyLocalSpaceBoneRotation(rig[`${finger}_01_r`], 0.85, 0, 0, cSmooth);
+            applyLocalSpaceBoneRotation(rig[`${finger}_02_r`], 1.05, 0, 0, cSmooth);
+          }
+        }
+
+        // Snap the Villa held-item world socket 1:1 to Kjjm's live `hand_r` bone!
+        const heldSocket = (
+          liveVillaState as unknown as { heldSocketGroup: THREE.Group | null }
+        ).heldSocketGroup;
+        if (heldSocket && liveVillaState.heldItem && rig.hand_r?.bone) {
+          root.updateMatrixWorld(true);
+          rig.hand_r.bone.getWorldPosition(_gymVecA);
+          const fwdX = Math.sin(root.rotation.y);
+          const fwdZ = Math.cos(root.rotation.y);
+          heldSocket.position.set(
+            _gymVecA.x + fwdX * 0.08,
+            _gymVecA.y + 0.03,
+            _gymVecA.z + fwdZ * 0.08
+          );
+          if (liveVillaState.heldItem.keepUpright) {
+            heldSocket.rotation.set(0, root.rotation.y + Math.PI, 0);
+          } else {
+            rig.hand_r.bone.getWorldQuaternion(heldSocket.quaternion);
+          }
+          heldSocket.userData.syncedByPlayerRig = true;
+        }
+      }
       if (
         store.activeSportGymActivity === 'bench_press' ||
         store.activeSportGymActivity === 'cable_pull' ||
@@ -8703,15 +10017,15 @@ export function PlayerCharacter() {
           computeFistCenter(handR, rig.middle_01_r?.bone, rig.middle_02_r?.bone, _gymRightGrip);
           _gymVecA.copy(_gymLeftGrip).add(_gymRightGrip).multiplyScalar(0.5);
 
-          // For squat_rack, seat barbell snugly across upper-trapezius base-of-neck right inside both hands!
+          // For squat_rack, keep barbell locked cleanly inside both gripping fists right behind upper traps!
           const neckOrSpineBone = rig.neck_01?.bone ?? rig.spine_03?.bone;
           if (store.activeSportGymActivity === 'squat_rack' && neckOrSpineBone) {
             neckOrSpineBone.getWorldPosition(_gymVecB);
             const gymYaw = SPORT_GYM_BENCH_STATION.rotY;
-            _gymVecB.x -= Math.sin(gymYaw) * 0.072;
-            _gymVecB.z -= Math.cos(gymYaw) * 0.072;
-            _gymVecB.y -= 0.018;
-            _gymVecA.lerp(_gymVecB, 0.68);
+            _gymVecB.x -= Math.sin(gymYaw) * 0.068;
+            _gymVecB.z -= Math.cos(gymYaw) * 0.068;
+            _gymVecB.y -= 0.012;
+            _gymVecA.lerp(_gymVecB, 0.22);
           }
 
           const gym = SPORT_GYM_BENCH_STATION;
@@ -8737,6 +10051,9 @@ export function PlayerCharacter() {
       const es = exprStateRef.current;
       const uniforms = faceUniformsRef.current;
       const setExpressionTex = (expression: FacialExpression) => {
+        if (faceMat.name === 'Mat_Face_Huong') {
+          return;
+        }
         if (faceMat.name === 'Mat_Face_Studio') {
           uniforms.uTexCurrent.value = textures.neutral;
           uniforms.uTexNext.value = textures.calm;
@@ -8894,11 +10211,18 @@ export function PlayerCharacter() {
             if (isMassageRunning) {
               // Blissful, serene closed-eye smile matching the woman relaxing in the TOSHIKO reference photo
               targetW = THREE.MathUtils.clamp(0.42 + 0.04 * Math.sin(t * 0.78), 0, 1);
-            } else if (desiredExpr === 'neutral') {
-              // Subtle living warm resting tone + gentle interest when reading phone
-              targetW += 0.04 * Math.max(0, Math.sin(t * 0.62)) + (isReadingPhone ? 0.10 : 0);
+            } else if (desiredExpr === 'neutral' || desiredExpr === 'calm') {
+              // Subtle slow multi-frequency lip corner lift for organic living resting expression
+              const lipCornerWave = Math.sin(t * 0.43 + 1.3) * Math.cos(t * 0.29);
+              targetW += 0.048 * Math.max(0, lipCornerWave) + (isReadingPhone ? 0.10 : 0);
             } else if (desiredExpr === 'smile') {
               targetW = THREE.MathUtils.clamp(targetW + 0.07 * Math.sin(t * 1.05), 0, 1);
+            }
+          } else if (name === 'mouthPucker') {
+            if (desiredExpr === 'neutral' || desiredExpr === 'calm' || desiredExpr === 'thinking') {
+              // Slow subtle lip pursing/relaxation micro-movement
+              const lipPuckerWave = Math.sin(t * 0.53 + 2.1) * Math.cos(t * 0.17);
+              targetW = THREE.MathUtils.clamp(targetW + 0.045 * Math.max(0, lipPuckerWave), 0, 1);
             }
           } else if (name === 'eyeSquintSmile') {
             if (isMassageRunning) {
@@ -8917,7 +10241,7 @@ export function PlayerCharacter() {
                 const biteOpen = Math.sin(((uEat - 0.34) / 0.22) * Math.PI);
                 targetW = Math.max(targetW, 0.36 * biteOpen);
               } else if (uEat >= 0.56 && uEat < 0.88) {
-                // Rhythmic chewing lip motion ("miệng mấp máy")
+                // Rhythmic chewing lip motion ("miá»‡ng máº¥p mÃ¡y")
                 targetW = Math.max(targetW, 0.04 + Math.abs(Math.sin(t * 11.5)) * 0.24);
               }
             } else if (isSeatedBbq && bbqRemFace > 0 && liveBbqState.playerAction === 'drink') {
@@ -8931,6 +10255,10 @@ export function PlayerCharacter() {
               targetW += 0.055 * Math.max(0, Math.sin(t * 0.78 - 0.35));
             } else if (desiredExpr === 'surprised' || desiredExpr === 'puzzled') {
               targetW = THREE.MathUtils.clamp(targetW + 0.04 * Math.sin(t * 2.2), 0, 1);
+            } else if (desiredExpr === 'neutral' || desiredExpr === 'calm') {
+              // Slow subtle resting lip parting breath motion ("mÃ´i cá»­ Ä‘á»™ng cháº­m vÃ  nháº¹ ngáº«u nhiÃªn")
+              const lipBreathWave = Math.sin(t * 0.37 + 0.8) * Math.cos(t * 0.21);
+              targetW = THREE.MathUtils.clamp(targetW + 0.012 + 0.032 * Math.max(0, lipBreathWave), 0, 1);
             }
           } else if (name === 'browOuterUpL' && desiredExpr === 'neutral' && es.gazeX > 0.0022) {
             targetW = Math.max(targetW, 0.15);
@@ -8953,12 +10281,120 @@ export function PlayerCharacter() {
         uniforms.uBlinkR.value = liveBlinkR;
         uniforms.uMouthOpen.value = idxOpen !== undefined ? morphInfluences[idxOpen] : 0;
         uniforms.uSmile.value = idxSmile !== undefined ? morphInfluences[idxSmile] : 0;
-        uniforms.uMix.value = faceMat.name === 'Mat_Face_Studio' ? 0 : 0.5 * (liveBlinkL + liveBlinkR);
+        uniforms.uMix.value =
+          faceMat.name === 'Mat_Face_Studio' || faceMat.name === 'Mat_Face_Huong'
+            ? 0
+            : 0.5 * (liveBlinkL + liveBlinkR);
       } else {
         // Fallback for non-studio GLB without hardware morph targets
         uniforms.uBlinkL.value = blinkPulseL;
         uniforms.uBlinkR.value = blinkPulseR;
         uniforms.uMix.value = 0.5 * (blinkPulseL + blinkPulseR);
+      }
+    }
+
+    // =========================================================================
+    // 4B. HIGH-SENSITIVITY ELEVATOR DOOR PROXIMITY (60 Hz â€” zero delay!)
+    // =========================================================================
+    {
+      const curFloorNum: 1 | 2 | 4 =
+        floorBaseYRef.current > 12.0 ? 4 : floorBaseYRef.current > 2.5 ? 2 : 1;
+      const canUseElevator =
+        liveVillaState.activeApartmentCode === null &&
+        !store.isMirrorMode &&
+        !store.isCharacterView &&
+        !store.seatedMassageChairId &&
+        !store.seatedCafeSeatId &&
+        !store.seatedBakerySeatId &&
+        !store.seatedFountainSeatId &&
+        !store.seatedBbqSeatId &&
+        !store.seatedSalonStationId &&
+        store.carBoardingState === 'outside' &&
+        !store.isRidingScooter;
+      const inElevatorA =
+        canUseElevator && isPointInsideElevatorCabinA(root.position.x, root.position.z);
+      const nearEastDoor =
+        root.position.x >= -16.42 &&
+        root.position.x <= -12.35 &&
+        root.position.z >= (curFloorNum === 4 ? -3.15 : -4.25) &&
+        root.position.z <= (curFloorNum === 4 ? 3.15 : 4.25);
+      // Floor 4 elevator is enclosed by walls and opens ONLY via the single East door into the corridor!
+      const nearWestDoor =
+        curFloorNum !== 4 &&
+        root.position.x >= -24.2 &&
+        root.position.x <= -20.58 &&
+        root.position.z >= -4.25 &&
+        root.position.z <= 4.25;
+      const nearNorthSouthApron =
+        curFloorNum !== 4 &&
+        root.position.x >= -21.2 &&
+        root.position.x <= -15.8 &&
+        ((root.position.z >= -4.1 && root.position.z <= -2.35) ||
+          (root.position.z >= 2.35 && root.position.z <= 4.1));
+      const nearElevatorCall: 1 | 2 | 4 | null =
+        canUseElevator && !inElevatorA && (nearEastDoor || nearWestDoor || nearNorthSouthApron)
+          ? curFloorNum
+          : null;
+
+      liveElevatorState.playerInside = inElevatorA;
+      liveElevatorState.playerNearCallFloor = nearElevatorCall;
+
+      // Auto-open BOTH East & West doors when walking right up to Cabin A on its current floor!
+      if (
+        nearElevatorCall !== null &&
+        liveElevatorState.currentFloor === nearElevatorCall &&
+        liveElevatorState.phase === 'idle_closed' &&
+        (nearEastDoor || nearWestDoor) &&
+        root.position.z >= -2.85 &&
+        root.position.z <= 0.35 &&
+        (Math.abs(root.position.x - -16.24) < 2.25 ||
+          (curFloorNum !== 4 && Math.abs(root.position.x - -20.76) < 2.25))
+      ) {
+        callElevatorToFloor(nearElevatorCall);
+      }
+
+      // 4C. HIGH-SENSITIVITY ESCALATOR PROXIMITY (shows round Up/Down button on Floor 1 bottom & Floor 2 top!)
+      let nextEscDir: 'up' | 'down' | null = null;
+      if (canUseElevator && liveEscalatorState.riding === null) {
+        if (
+          curFloorNum === 1 &&
+          root.position.x >= 15.8 &&
+          root.position.x <= 20.4 &&
+          root.position.z >= -3.4 &&
+          root.position.z <= 3.4
+        ) {
+          nextEscDir = 'up';
+        } else if (
+          curFloorNum === 2 &&
+          root.position.x >= 28.4 &&
+          root.position.x <= 33.4 &&
+          root.position.z >= -3.4 &&
+          root.position.z <= 3.4
+        ) {
+          nextEscDir = 'down';
+        }
+      }
+      if (liveEscalatorState.nearbyDirection !== nextEscDir) {
+        liveEscalatorState.nearbyDirection = nextEscDir;
+        notifyEscalatorState();
+      }
+
+      const prevElev = store.elevatorHudState;
+      const doorQuant = Math.round(liveElevatorState.doorOpen * 25) / 25;
+      if (
+        prevElev.inside !== inElevatorA ||
+        prevElev.nearFloor !== nearElevatorCall ||
+        prevElev.currentFloor !== liveElevatorState.currentFloor ||
+        prevElev.phase !== liveElevatorState.phase ||
+        Math.abs(prevElev.doorOpen - doorQuant) > 0.035
+      ) {
+        store.setElevatorHudState({
+          inside: inElevatorA,
+          nearFloor: nearElevatorCall,
+          currentFloor: liveElevatorState.currentFloor,
+          phase: liveElevatorState.phase,
+          doorOpen: doorQuant
+        });
       }
     }
 
@@ -8980,15 +10416,26 @@ export function PlayerCharacter() {
           : store.isRidingScooter
             ? liveScooterState.z
             : root.position.z;
-      const shopAtPos = !store.isMirrorMode ? detectShopAtPosition(activeX, activeZ) : store.currentShopId;
-      const detectedZoneName = detectBlueprintZoneName(activeX, activeZ);
+      // Strict Same-Floor Gating: Floor 1 shop zones, mirrors, checkout & WinMart ONLY activate when player is on Floor 1!
+      const isOnFloor1Now = floorBaseYRef.current < 1.5 && root.position.y < 2.2;
+      const shopAtPos = !isOnFloor1Now
+        ? null
+        : !store.isMirrorMode
+          ? detectShopAtPosition(activeX, activeZ)
+          : store.currentShopId;
+      const detectedZoneName = isOnFloor1Now
+        ? detectBlueprintZoneName(activeX, activeZ)
+        : floorBaseYRef.current >= 14.0
+          ? 'TẦNG 4 · CĂN HỘ CAO CẤP'
+          : 'TẦNG 2 · SẢNH TRÊN';
       const insideShopNow =
-        store.isMirrorMode || shopAtPos !== null || isPositionInsideAnyShop(activeX, activeZ);
+        isOnFloor1Now &&
+        (store.isMirrorMode || shopAtPos !== null || isPositionInsideAnyShop(activeX, activeZ));
       store.setLocationZone(detectedZoneName, insideShopNow);
 
-      // Compute nearby boutique mirror shop for ShopHUD without subscribing ShopHUD to playerPosition
+      // Compute nearby boutique mirror shop for ShopHUD (STRICTLY Floor 1 only!)
       let nextMirrorShopId: typeof store.nearbyMirrorShopId = null;
-      if (!store.isMirrorMode) {
+      if (isOnFloor1Now && !store.isMirrorMode) {
         let bestDist = Infinity;
         for (const shop of SHOPS_LAYOUT) {
           if (shop.id === 'accessories' || shop.id === 'sports') continue;
@@ -9013,8 +10460,9 @@ export function PlayerCharacter() {
         store.setNearbyMirrorShopId(nextMirrorShopId);
       }
 
-      // Detect WinMart entry/exit (clear old bags on re-entry; sound anti-theft alarm if leaving with unpaid basket!)
+      // Detect WinMart entry/exit (STRICTLY Floor 1 only!)
       const isInsideWinMartNow =
+        isOnFloor1Now &&
         activeX >= 13.0 && activeX <= 48.5 && activeZ >= 13.0 && activeZ <= 48.5;
       if (isInsideWinMartNow && !wasInsideWinMartRef.current) {
         store.clearCarriedBagsForShopEntry('winmart');
@@ -9132,40 +10580,20 @@ export function PlayerCharacter() {
         }
       }
 
-      // Sync Elevator Cabin A inside / call pedestal proximity (both Floor 1 & Floor 2!)
-      const curFloorNum: 1 | 2 = floorBaseYRef.current > 2.5 ? 2 : 1;
-      const inElevatorA =
-        !store.isMirrorMode &&
-        !store.isCharacterView &&
-        !store.seatedMassageChairId &&
-        !store.seatedCafeSeatId &&
-        !store.seatedBakerySeatId &&
-        !store.seatedFountainSeatId &&
-        !store.seatedBbqSeatId &&
-        store.carBoardingState === 'outside' &&
-        !store.isRidingScooter &&
-        isPointInsideElevatorCabinA(root.position.x, root.position.z);
-      const nearElevatorCall: 1 | 2 | null =
-        !inElevatorA &&
-        !store.isMirrorMode &&
-        !store.isCharacterView &&
-        store.carBoardingState === 'outside' &&
-        !store.isRidingScooter &&
-        root.position.z >= -3.1 &&
-        root.position.z <= 2.9 &&
-        ((root.position.x >= -16.8 && root.position.x <= -13.9) ||
-          (root.position.x >= -23.1 && root.position.x <= -20.1))
-          ? curFloorNum
+      // Detect nearby Floor 4 luxury apartment doors (401..406)
+      const nearApt =
+        liveVillaState.activeApartmentCode === null
+          ? findNearestCorridorApartmentDoor(
+              root.position.x,
+              floorBaseYRef.current,
+              root.position.z
+            )
           : null;
-      liveElevatorState.playerInside = inElevatorA;
-      liveElevatorState.playerNearCallFloor = nearElevatorCall;
-      store.setElevatorHudState({
-        inside: inElevatorA,
-        nearFloor: nearElevatorCall,
-        currentFloor: liveElevatorState.currentFloor,
-        phase: liveElevatorState.phase,
-        doorOpen: liveElevatorState.doorOpen
-      });
+      const nextDoorCode = nearApt ? nearApt.code : null;
+      if (nextDoorCode !== liveVillaState.nearbyCorridorDoorCode) {
+        liveVillaState.nearbyCorridorDoorCode = nextDoorCode;
+        notifyVillaUI();
+      }
 
       // Detect nearby massage chair, Highlands Coffee chair, Bakery & Gelato chair, Fountain Bench, BBQ tables, Dropped Bags, WinMart cart bay, car door, keys, VinFast salesman & scooters
       if (
@@ -9184,7 +10612,7 @@ export function PlayerCharacter() {
         !store.isRidingScooter &&
         floorBaseYRef.current < 1.5
       ) {
-        // Detect nearby dropped carried shopping bags to offer Pickup ("Nhặt túi đồ") — requires clear reach!
+        // Detect nearby dropped carried shopping bags to offer Pickup ("Nháº·t tÃºi Ä‘á»“") â€” requires clear reach!
         const nearDroppedBags = Boolean(
           store.droppedCarriedBags &&
             Math.hypot(
@@ -9202,7 +10630,7 @@ export function PlayerCharacter() {
           store.setNearbyDroppedCarriedBags(nearDroppedBags);
         }
 
-        // Detect nearby table-placed Highlands Coffee order — only when standing openly in comfortable arm's reach!
+        // Detect nearby table-placed Highlands Coffee order â€” only when standing openly in comfortable arm's reach!
         let nearPlacedCafe = false;
         if (store.tablePlacedCafeOrder) {
           const placedSeat = getCafeSeatById(store.tablePlacedCafeOrder.seatId);
@@ -9272,7 +10700,7 @@ export function PlayerCharacter() {
             closestVacantChairId = chair.id;
           }
         }
-        // Only show "Ngồi" if no occupied chair is closer than a vacant one (or if player is right beside a vacant chair)
+        // Only show "Ngá»“i" if no occupied chair is closer than a vacant one (or if player is right beside a vacant chair)
         if (closestVacantChairId !== store.nearbyMassageChairId) {
           store.setNearbyMassageChairId(closestVacantChairId);
         }
@@ -9301,7 +10729,7 @@ export function PlayerCharacter() {
           store.setNearbyFountainSeatId(closestFountainSeatId);
         }
 
-        // Detect nearby unoccupied Highlands Coffee chair/sofa/banquette ("Ngồi") AND occupied café seats ("Đánh" <= 1.15m!)
+        // Detect nearby unoccupied Highlands Coffee chair/sofa/banquette ("Ngá»“i") AND occupied cafÃ© seats ("ÄÃ¡nh" <= 1.15m!)
         let closestCafeSeatId: string | null = null;
         let closestCafeDist = 1.56;
         let closestOccupiedCafeSeat: (typeof CAFE_SEATS)[number] | null = null;
@@ -9769,6 +11197,19 @@ export function PlayerCharacter() {
         if (nextOccSalonId !== store.nearbyOccupiedSalonStationId) {
           store.setNearbyOccupiedSalonStationId(nextOccSalonId);
         }
+
+        // Detect Game Center Token Bar ("Mua Xèng"), Arcade Seats (Bắn Cá / Bắn Súng / Gắp Thú), Gun Cabinets & Claw Zones
+        const onFloor1ForArcade = Math.abs(root.position.y) < 1.5 && store.seatedArcadeSeatId === null;
+        const nearTokenBarNow = onFloor1ForArcade && isNearTokenBar(root.position.x, root.position.z);
+        const nearArcadeSeatNow = onFloor1ForArcade ? findNearestArcadeMachineSeat(root.position.x, root.position.z, 2.05) : null;
+        const nearGunCabNow = onFloor1ForArcade ? findNearestGunCabinet(root.position.x, root.position.z) : null;
+        const nearClawNow = onFloor1ForArcade ? findNearestClawZone(root.position.x, root.position.z) : null;
+        store.setGameCenterProximity(
+          nearTokenBarNow,
+          nearArcadeSeatNow ? nearArcadeSeatNow.id : null,
+          nearGunCabNow ? nearGunCabNow.id : null,
+          nearClawNow ? nearClawNow.id : null
+        );
       } else {
         if (
           store.nearbyMassageChairId !== null &&
@@ -9865,6 +11306,9 @@ export function PlayerCharacter() {
         if (store.nearbyBakeryShop) {
           store.setNearbyBakeryShop(false);
         }
+        if (store.nearbyTokenBar || store.nearbyArcadeSeatId !== null || store.nearbyGunCabinetId !== null || store.nearbyClawZoneId !== null) {
+          store.setGameCenterProximity(false, null, null, null);
+        }
       }
     }
   });
@@ -9885,6 +11329,7 @@ export function PlayerCharacter() {
           <RideableKickScooterMesh colorId={selectedKickScooterColor} />
         )}
         <group
+          name="protagonist-gear-lift-group"
           position={[
             0,
             activeSportGear === 'kick_scooter'
@@ -9895,7 +11340,7 @@ export function PlayerCharacter() {
             0
           ]}
         >
-          {HAS_CUSTOM_GLB && (
+          {HAS_CUSTOM_GLB && selectedCharacterId === 'kjj' && (
             <Suspense fallback={null}>
               <CustomGlbCharacter
                 bagCount={purchasedCount}
@@ -9911,6 +11356,7 @@ export function PlayerCharacter() {
           )}
         </group>
       </group>
+      {false && <PlayerSoftGroundShadow />}
       <DroppedCarriedBagsWorldProp />
       <ParkedSportGearWorldProps />
       <TabletopRestingOrangeIphone />
@@ -9986,5 +11432,91 @@ function TabletopRestingOrangeIphone() {
         <meshBasicMaterial color="#020617" />
       </mesh>
     </group>
+  );
+}
+
+/**
+ * Soft diffuse radial-gradient floor contact shadow exclusively under the playable character
+ * (Kjjm — never rendered on NPCs to save GPU fillrate).
+ * Automatically hides when riding vehicles, flying mounts, or sitting/lying off the floor.
+ */
+function PlayerSoftGroundShadow() {
+  const meshRef = useRef<THREE.Mesh>(null);
+  const matRef = useRef<THREE.MeshBasicMaterial>(null);
+
+  const shadowTex = useMemo(() => {
+    const sz = 128;
+    const canvas = document.createElement('canvas');
+    canvas.width = sz;
+    canvas.height = sz;
+    const ctx = canvas.getContext('2d');
+    if (ctx) {
+      const grad = ctx.createRadialGradient(sz / 2, sz / 2, sz * 0.04, sz / 2, sz / 2, sz * 0.5);
+      grad.addColorStop(0.0, 'rgba(15, 23, 42, 0.60)');
+      grad.addColorStop(0.45, 'rgba(15, 23, 42, 0.32)');
+      grad.addColorStop(0.78, 'rgba(15, 23, 42, 0.07)');
+      grad.addColorStop(1.0, 'rgba(15, 23, 42, 0.0)');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, sz, sz);
+    }
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.needsUpdate = true;
+    return tex;
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      shadowTex.dispose();
+    };
+  }, [shadowTex]);
+
+  useFrame(() => {
+    const mesh = meshRef.current;
+    const mat = matRef.current;
+    if (!mesh || !mat) return;
+    const hideShadow =
+      liveCarState.boardingState === 'seated' ||
+      liveScooterState.isRiding ||
+      liveFloor2State.activeMount !== 'none' ||
+      liveEscalatorState.riding !== null;
+    if (hideShadow) {
+      mesh.visible = false;
+      return;
+    }
+    const py = livePlayerTransform.y;
+    const deckY = py > 12.5 ? FLOOR4_DECK_Y : py > 2.8 ? FLOOR2_DECK_Y : 0;
+    const heightAboveFloor = Math.max(0, py - deckY);
+    if (heightAboveFloor > 0.75) {
+      mesh.visible = false;
+      return;
+    }
+    mesh.visible = true;
+    mesh.position.set(livePlayerTransform.x, deckY + 0.032, livePlayerTransform.z);
+    mesh.rotation.set(-Math.PI / 2, 0, -livePlayerTransform.rotY);
+    const fade = THREE.MathUtils.clamp(1.0 - heightAboveFloor / 0.75, 0, 1);
+    const spread = 1.0 + heightAboveFloor * 0.45;
+    mesh.scale.set(spread, spread, 1);
+    mat.opacity = 0.62 * fade * fade;
+  });
+
+  return (
+    <mesh
+      ref={meshRef}
+      name="player-soft-ground-shadow"
+      rotation={[-Math.PI / 2, 0, 0]}
+      renderOrder={6}
+    >
+      <planeGeometry args={[0.84, 0.68]} />
+      <meshBasicMaterial
+        ref={matRef}
+        map={shadowTex}
+        transparent
+        opacity={0.62}
+        depthWrite={false}
+        polygonOffset
+        polygonOffsetFactor={-4}
+        polygonOffsetUnits={-4}
+      />
+    </mesh>
   );
 }

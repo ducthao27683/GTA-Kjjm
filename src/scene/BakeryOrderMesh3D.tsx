@@ -1,4 +1,5 @@
 import type { BakeryCategoryId } from './bakeryShopData';
+import { BakeryBreadGlbProp, CafeCoffeeGlbProp } from './Tang1FoodDrinkGlbProps';
 
 export interface BakeryOrderMeshProps {
   category: BakeryCategoryId;
@@ -12,12 +13,12 @@ export interface BakeryOrderMeshProps {
 }
 
 /**
- * Crisp 3D Bakery & Gelato prop shared by Player handheld anchor, tabletop placed orders,
+ * 3D Bakery & Gelato prop shared by Player handheld anchor, tabletop placed orders,
  * and seated/fleeing bakery customers:
- * - Gelato: blush-pink La. italiö cup with 2–3 vibrant artisan gelato scoops, wafer stick & tasting spoon
- * - Bread: oak/parchment serving tray with plump golden artisan bun/croissant & glaze highlights
+ * - Drink: 3D GLB Vietnamese iced coffee/drink (`ly_ca_phe.glb`)
+ * - Bread: 3D GLB Vietnamese artisan bánh mỳ (`banh_my.glb`) on porcelain/oak saucer
+ * - Gelato: blush-pink La. italiö cup with vibrant artisan gelato scoops, wafer stick & tasting spoon
  * - Cake: porcelain dessert plate with layered mousse cake, whipped cream & berry topper
- * - Drink: chilled clear cup with vibrant fruit tea/juice, ice cubes, dome lid & straw
  */
 export function BakeryOrderMesh3D({
   category,
@@ -31,32 +32,28 @@ export function BakeryOrderMesh3D({
 }: BakeryOrderMeshProps) {
   if (isDrink) {
     return (
-      <group position={position} rotation={rotation} scale={scale}>
-        {/* Chilled clear drink body */}
-        <mesh position={[0, 0.068, 0]} castShadow>
-          <cylinderGeometry args={[0.044, 0.032, 0.132, 16]} />
-          <meshStandardMaterial color={primaryColor} roughness={0.22} metalness={0.04} />
+      <CafeCoffeeGlbProp
+        position={position}
+        rotation={rotation}
+        scale={scale}
+        name="bakery-drink-glb"
+      />
+    );
+  }
+
+  if (category === 'bread') {
+    return (
+      <group position={position} rotation={rotation} scale={scale} name="bakery-bread-glb-order">
+        {/* Warm oak/parchment bakery serving saucer */}
+        <mesh position={[0, 0.007, 0]} castShadow receiveShadow>
+          <cylinderGeometry args={[0.092, 0.082, 0.014, 20]} />
+          <meshStandardMaterial color="#f5ebe0" roughness={0.68} />
         </mesh>
-        {/* Upper juice/foam highlight layer */}
-        <mesh position={[0, 0.118, 0]}>
-          <cylinderGeometry args={[0.043, 0.041, 0.028, 16]} />
-          <meshStandardMaterial color={secondaryColor} roughness={0.3} />
-        </mesh>
-        {/* Dome lid */}
-        <mesh position={[0, 0.136, 0]}>
-          <sphereGeometry args={[0.044, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.5]} />
-          <meshPhysicalMaterial color="#ffffff" transparent opacity={0.48} roughness={0.1} />
-        </mesh>
-        {/* Rim ring */}
-        <mesh position={[0, 0.135, 0]} rotation={[Math.PI / 2, 0, 0]}>
-          <torusGeometry args={[0.044, 0.004, 8, 18]} />
-          <meshStandardMaterial color="#f8fafc" roughness={0.25} />
-        </mesh>
-        {/* Straw */}
-        <mesh position={[0.008, 0.182, 0.004]} rotation={[0.14, 0, -0.1]}>
-          <cylinderGeometry args={[0.0042, 0.0042, 0.11, 8]} />
-          <meshStandardMaterial color={accentColor} roughness={0.3} />
-        </mesh>
+        <BakeryBreadGlbProp
+          position={[0, 0.014, 0]}
+          rotation={[0, 0.24, 0]}
+          scale={0.82}
+        />
       </group>
     );
   }
@@ -101,33 +98,6 @@ export function BakeryOrderMesh3D({
     );
   }
 
-  if (category === 'bread') {
-    return (
-      <group position={position} rotation={rotation} scale={scale}>
-        {/* Warm oak/parchment bakery serving saucer */}
-        <mesh position={[0, 0.008, 0]} castShadow receiveShadow>
-          <cylinderGeometry args={[0.088, 0.078, 0.016, 20]} />
-          <meshStandardMaterial color="#f5ebe0" roughness={0.68} />
-        </mesh>
-        {/* Golden freshly baked artisan bun / croissant */}
-        <mesh position={[0, 0.042, 0]} scale={[1.25, 0.72, 0.9]} castShadow>
-          <sphereGeometry args={[0.056, 14, 12]} />
-          <meshStandardMaterial color={primaryColor} roughness={0.62} />
-        </mesh>
-        {/* Cream / butter-garlic / golden floss topping strip */}
-        <mesh position={[0, 0.068, 0]}>
-          <boxGeometry args={[0.075, 0.018, 0.024]} />
-          <meshStandardMaterial color={secondaryColor} roughness={0.48} />
-        </mesh>
-        {/* Secondary pastry accent / sesame glaze */}
-        <mesh position={[0.026, 0.056, 0.022]}>
-          <sphereGeometry args={[0.015, 8, 8]} />
-          <meshStandardMaterial color={accentColor} roughness={0.55} />
-        </mesh>
-      </group>
-    );
-  }
-
   // Cake slice / mousse dessert on white porcelain plate
   return (
     <group position={position} rotation={rotation} scale={scale}>
@@ -135,22 +105,18 @@ export function BakeryOrderMesh3D({
         <cylinderGeometry args={[0.086, 0.074, 0.015, 20]} />
         <meshStandardMaterial color="#ffffff" roughness={0.26} />
       </mesh>
-      {/* Mousse cake base */}
       <mesh position={[0, 0.042, 0]} castShadow>
         <cylinderGeometry args={[0.052, 0.054, 0.056, 18]} />
         <meshStandardMaterial color={primaryColor} roughness={0.46} />
       </mesh>
-      {/* Cream glaze layer */}
       <mesh position={[0, 0.072, 0]}>
         <cylinderGeometry args={[0.053, 0.053, 0.014, 18]} />
         <meshStandardMaterial color={secondaryColor} roughness={0.38} />
       </mesh>
-      {/* Fresh berry crown */}
       <mesh position={[0, 0.092, 0]} castShadow>
         <sphereGeometry args={[0.018, 12, 10]} />
         <meshStandardMaterial color={accentColor} roughness={0.32} />
       </mesh>
-      {/* Dessert fork beside cake */}
       <mesh position={[0.062, 0.016, 0]} rotation={[Math.PI / 2, 0, 0.12]}>
         <cylinderGeometry args={[0.003, 0.003, 0.095, 6]} />
         <meshStandardMaterial color="#cbd5e1" metalness={0.82} roughness={0.22} />

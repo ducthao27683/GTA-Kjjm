@@ -24,9 +24,9 @@ import bakeryBreadCakeGridImg from '../assets/images/bakery_bread_cake_grid_1797
 
 export const PHOTO_ASSETS = {
   vinfastStage: vinfastStageImg,
-  vinfastVf8Poster: '/assets/aistudio/image_5a0b9b00.png',
-  vinfastVf8Road: '/assets/aistudio/image_b4e03468.png',
-  toshikoMassage: '/assets/aistudio/IMG_c4e3db66-14f1-40f6-ac00-61737aa6a239_423603f6.jpg',
+  vinfastVf8Poster: '/assets/Tang1/aistudio/image_5a0b9b00.png',
+  vinfastVf8Road: '/assets/Tang1/aistudio/image_b4e03468.png',
+  toshikoMassage: '/assets/Tang1/aistudio/IMG_c4e3db66-14f1-40f6-ac00-61737aa6a239_423603f6.jpg',
   canifaSale: canifaSaleImg,
   canifaLookbook: canifaLookbookImg,
   vascaraLuxury: vascaraLuxuryImg,
@@ -46,17 +46,17 @@ export const PHOTO_ASSETS = {
   uniqloLightbox: '/textures/uniqlo/uniqlo_wall_lightbox.png',
   uniqloTotem: '/textures/uniqlo/uniqlo_totem_collection.png',
   uniqloUvBoard: '/textures/uniqlo/uniqlo_uv_board.png',
-  beautyArchedMirrors: '/assets/aistudio/IMG_3eb8124e-603e-44a5-8c71-d8f4bdcd48f9_638bf95a.jpg',
-  beautyLoungeSalon: '/assets/aistudio/IMG_ee3748df-2880-42c5-b1d8-1100b85c4afb_228431d9.jpg',
-  beautyRoundMirror: '/assets/aistudio/IMG_a6a12ee6-0ba6-42bb-82aa-652bd80450eb_6f82bbb9.jpg',
-  beautyShampooRoom: '/assets/aistudio/IMG_bde017c9-df05-4ea4-af73-8c9ecf91a3e4_381fbad7.jpg',
-  beautyWashWood: '/assets/aistudio/IMG_f6f5cb0e-929c-456a-bd5e-5e26fa3ea9b2_7d843855.jpg',
-  beautySofaArt: '/assets/aistudio/IMG_6f98503d-23e6-4490-a851-3ee4f8ee5835_05bf0f1c.jpg',
-  beautyStoneWall: '/assets/aistudio/IMG_571c7fb1-5009-4499-a707-3bbaa5e8d893_113b0021.jpg',
-  beautyMoonSpa: '/assets/aistudio/IMG_85b3b018-e187-48cf-a69a-c7cbabc63aac_7aad9c01.webp',
-  beautyReceptionDesk: '/assets/aistudio/IMG_0774b4dd-a8cd-4c26-aa68-bc2ee864f65a_b046011d.jpg',
-  watchRefShowcase: '/assets/aistudio/Thiet-ke-tu-trung-bay-dong-ho-kinh-mat-thoi-trang-2_de1fdecb.jpg',
-  watchRefRedCabinet: '/assets/aistudio/thiet-ke-shop-dong-ho-duc-toan-2_403c9dc6.jpg'
+  beautyArchedMirrors: '/assets/Tang1/aistudio/IMG_3eb8124e-603e-44a5-8c71-d8f4bdcd48f9_638bf95a.jpg',
+  beautyLoungeSalon: '/assets/Tang1/aistudio/IMG_ee3748df-2880-42c5-b1d8-1100b85c4afb_228431d9.jpg',
+  beautyRoundMirror: '/assets/Tang1/aistudio/IMG_a6a12ee6-0ba6-42bb-82aa-652bd80450eb_6f82bbb9.jpg',
+  beautyShampooRoom: '/assets/Tang1/aistudio/IMG_bde017c9-df05-4ea4-af73-8c9ecf91a3e4_381fbad7.jpg',
+  beautyWashWood: '/assets/Tang1/aistudio/IMG_f6f5cb0e-929c-456a-bd5e-5e26fa3ea9b2_7d843855.jpg',
+  beautySofaArt: '/assets/Tang1/aistudio/IMG_6f98503d-23e6-4490-a851-3ee4f8ee5835_05bf0f1c.jpg',
+  beautyStoneWall: '/assets/Tang1/aistudio/IMG_571c7fb1-5009-4499-a707-3bbaa5e8d893_113b0021.jpg',
+  beautyMoonSpa: '/assets/Tang1/aistudio/IMG_85b3b018-e187-48cf-a69a-c7cbabc63aac_7aad9c01.webp',
+  beautyReceptionDesk: '/assets/Tang1/aistudio/IMG_0774b4dd-a8cd-4c26-aa68-bc2ee864f65a_b046011d.jpg',
+  watchRefShowcase: '/assets/Tang1/aistudio/Thiet-ke-tu-trung-bay-dong-ho-kinh-mat-thoi-trang-2_de1fdecb.jpg',
+  watchRefRedCabinet: '/assets/Tang1/aistudio/thiet-ke-shop-dong-ho-duc-toan-2_403c9dc6.jpg'
 } as const;
 
 const sharedLoader = new THREE.TextureLoader();

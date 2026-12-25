@@ -2,6 +2,7 @@ import { useRef } from 'react';
 import * as THREE from 'three';
 import { Text } from '@react-three/drei';
 import { useObjectStreamingPosterTexture } from './MallLodEngine';
+import { getSharedArchitecturalPanelSurfaceMap } from './staticModelLocalCache';
 
 /**
  * Blended photographic illustration + shop title panel mounted on the BACK face
@@ -42,10 +43,15 @@ export function ShopSignboardBackPanel({
         <planeGeometry args={[width, height]} />
         <meshStandardMaterial
           map={photoTex}
+          roughnessMap={getSharedArchitecturalPanelSurfaceMap()}
+          bumpMap={getSharedArchitecturalPanelSurfaceMap()}
+          bumpScale={0.004}
           color="#b8c4d4"
           emissive={tintColor}
-          emissiveIntensity={0.22}
+          emissiveIntensity={0.20}
           roughness={0.38}
+          metalness={0.04}
+          envMapIntensity={0.72}
         />
       </mesh>
       {/* Crisp top & bottom accent trim bars */}

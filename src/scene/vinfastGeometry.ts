@@ -803,7 +803,26 @@ export function createScooterRearBodyTexture(
       }
     }
 
-    // 4. Crisp slanted "EVO GRAND" graphic decal on rear side flank (Photos 1 & 2)
+    // 4. Crisp slanted "EVO GRAND" graphic decal + metallic pin-stripe & subtle micro-patina on rear flank
+    ctx.strokeStyle = isDarkBody ? 'rgba(148, 197, 255, 0.42)' : 'rgba(255, 255, 255, 0.55)';
+    ctx.lineWidth = 3.2;
+    ctx.beginPath();
+    ctx.moveTo(80, 272);
+    ctx.quadraticCurveTo(240, 232, 468, 208);
+    ctx.stroke();
+
+    // Subtle metallic flake & realistic micro-scuff lines near lower skirt
+    for (let i = 0; i < 28; i++) {
+      const sx = 160 + ((i * 53) % 330);
+      const sy = 385 + ((i * 31) % 115);
+      ctx.strokeStyle = 'rgba(255,255,255,0.08)';
+      ctx.lineWidth = 1.1;
+      ctx.beginPath();
+      ctx.moveTo(sx, sy);
+      ctx.lineTo(sx + 12 + (i % 5) * 4, sy - 2 + (i % 3));
+      ctx.stroke();
+    }
+
     ctx.save();
     ctx.translate(310, 316);
     ctx.rotate(-0.20);

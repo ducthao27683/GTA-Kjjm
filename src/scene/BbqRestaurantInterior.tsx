@@ -3,6 +3,7 @@ import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { LayeredZoneGroup } from './MallLodEngine';
 import { createCanvasSignTexture, getSharedPhotoTexture, PHOTO_ASSETS } from './mallTextures';
+import { BlenderVrmNpcModel } from './BlenderVrmNpcModel';
 import {
   ChibiAvatar,
   resolveChibiPalette,
@@ -26,6 +27,7 @@ import {
   type BbqTableSpec
 } from './bbqState';
 import { ShopSignboardBackPanel } from './ShopSignboardBackPanel';
+import { BbqFoodBowlGlbProp, CafeCoffeeGlbProp } from './Tang1FoodDrinkGlbProps';
 
 /* ── Procedural Canvas Textures for Blender-detailed BBQ surfaces ── */
 
@@ -620,172 +622,75 @@ function BbqTableFoodSpread({
   stolenCount: number;
   extraCount: number;
 }) {
-  const y = table.tabletopY + 0.008;
+  const y = table.tabletopY + 0.004;
   const visibleMainPlates = Math.max(1, 6 - stolenCount + Math.min(3, extraCount));
 
   return (
     <group position={[0, y, 0]}>
-      {/* Plate 1: Marbled Wagyu Beef Slices on Matte-Black Rectangular Plate */}
+      {/* Bowl 1: Ceramic Beef & Broth Bowl (`bat_do_an.glb`) — NW diner seat */}
       {visibleMainPlates >= 1 && (
-        <group position={[-0.64, 0, -0.22]}>
-          <mesh castShadow>
-            <boxGeometry args={[0.32, 0.016, 0.22]} />
-            <meshStandardMaterial color="#18181b" roughness={0.28} metalness={0.1} />
-          </mesh>
-          {[-0.08, 0, 0.08].map((sx, i) => (
-            <group key={i} position={[sx, 0.015, 0]}>
-              <mesh>
-                <boxGeometry args={[0.068, 0.012, 0.14]} />
-                <meshStandardMaterial color="#b4232c" roughness={0.34} />
-              </mesh>
-              {/* White marbling stripes */}
-              <mesh position={[0, 0.007, 0]}>
-                <boxGeometry args={[0.056, 0.002, 0.022]} />
-                <meshStandardMaterial color="#fce7e7" roughness={0.4} />
-              </mesh>
-            </group>
-          ))}
-          {/* Fresh parsley garnish */}
-          <mesh position={[0.11, 0.022, -0.07]}>
-            <dodecahedronGeometry args={[0.024, 0]} />
-            <meshStandardMaterial color="#2f855a" roughness={0.72} />
-          </mesh>
-        </group>
+        <BbqFoodBowlGlbProp
+          position={[-0.58, 0, -0.26]}
+          rotation={[0, 0.35, 0]}
+          scale={1.02}
+        />
       )}
 
-      {/* Plate 2: Rolled Beef Belly Pyramid (Ba chỉ bò cuộn) */}
+      {/* Bowl 2: Ceramic Beef & Broth Bowl (`bat_do_an.glb`) — SW diner seat */}
       {visibleMainPlates >= 2 && (
-        <group position={[-0.64, 0, 0.22]}>
-          <mesh castShadow>
-            <boxGeometry args={[0.30, 0.016, 0.22]} />
-            <meshStandardMaterial color="#18181b" roughness={0.28} />
-          </mesh>
-          {[
-            [-0.06, 0.022, 0.03],
-            [0.0, 0.022, 0.03],
-            [0.06, 0.022, 0.03],
-            [-0.03, 0.048, 0.03],
-            [0.03, 0.048, 0.03],
-            [0.0, 0.072, 0.03]
-          ].map(([rx, ry, rz], idx) => (
-            <mesh key={idx} position={[rx, ry, rz]} rotation={[Math.PI / 2, 0, 0]}>
-              <cylinderGeometry args={[0.024, 0.024, 0.11, 10]} />
-              <meshStandardMaterial color={idx % 2 === 0 ? '#be2d34' : '#f3d5d1'} roughness={0.38} />
-            </mesh>
-          ))}
-        </group>
+        <BbqFoodBowlGlbProp
+          position={[-0.58, 0, 0.26]}
+          rotation={[0, -0.45, 0]}
+          scale={1.02}
+        />
       )}
 
-      {/* Plate 3: Marinated Orange Gochujang Pork Belly Strips */}
+      {/* Bowl 3: Ceramic Beef & Broth Bowl (`bat_do_an.glb`) — NE diner seat */}
       {visibleMainPlates >= 3 && (
-        <group position={[0.64, 0, -0.22]}>
-          <mesh castShadow>
-            <boxGeometry args={[0.32, 0.016, 0.22]} />
-            <meshStandardMaterial color="#18181b" roughness={0.28} />
-          </mesh>
-          {[-0.07, 0.0, 0.07].map((px, idx) => (
-            <mesh key={idx} position={[px, 0.015, 0]} rotation={[0, 0.12, 0]}>
-              <boxGeometry args={[0.058, 0.013, 0.15]} />
-              <meshStandardMaterial color="#e06526" roughness={0.36} />
-            </mesh>
-          ))}
-          <mesh position={[-0.11, 0.024, 0.06]}>
-            <sphereGeometry args={[0.022, 8, 6]} />
-            <meshStandardMaterial color="#f97316" roughness={0.45} />
-          </mesh>
-        </group>
+        <BbqFoodBowlGlbProp
+          position={[0.58, 0, -0.26]}
+          rotation={[0, 1.15, 0]}
+          scale={1.02}
+        />
       )}
 
-      {/* Plate 4: Tiger Shrimp & Baby Octopus Seafood Platter */}
+      {/* Bowl 4: Ceramic Beef & Broth Bowl (`bat_do_an.glb`) — SE diner seat */}
       {visibleMainPlates >= 4 && (
-        <group position={[0.64, 0, 0.22]}>
-          <mesh castShadow>
-            <boxGeometry args={[0.30, 0.016, 0.22]} />
-            <meshStandardMaterial color="#18181b" roughness={0.28} />
-          </mesh>
-          {[-0.06, 0.01, 0.08].map((sx, idx) => (
-            <mesh key={idx} position={[sx, 0.018, -0.02]} rotation={[Math.PI / 2, 0, 0.35]}>
-              <torusGeometry args={[0.036, 0.013, 8, 12, Math.PI * 1.2]} />
-              <meshStandardMaterial color={idx === 1 ? '#e88b76' : '#d89b82'} roughness={0.32} />
-            </mesh>
-          ))}
-          {/* Baby octopus */}
-          <mesh position={[-0.04, 0.028, 0.05]}>
-            <sphereGeometry args={[0.028, 10, 8]} />
-            <meshStandardMaterial color="#efe3da" roughness={0.42} />
-          </mesh>
-        </group>
+        <BbqFoodBowlGlbProp
+          position={[0.58, 0, 0.26]}
+          rotation={[0, -1.2, 0]}
+          scale={1.02}
+        />
       )}
 
-      {/* Plate 5: Woven Green Lettuce & Perilla Leaf Basket (Rổ rau cuốn tươi) */}
+      {/* Bowl 5: Shared Side Bowl (`bat_do_an.glb`) — East table edge */}
       {visibleMainPlates >= 5 && (
-        <group position={[0.92, 0, -0.26]}>
-          <mesh position={[0, 0.035, 0]} castShadow>
-            <cylinderGeometry args={[0.115, 0.085, 0.065, 14]} />
-            <meshStandardMaterial color="#c89b5a" roughness={0.78} />
-          </mesh>
-          {[
-            [0, 0.085, 0, 0.068, '#4d9e38'],
-            [-0.045, 0.078, 0.03, 0.056, '#65b846'],
-            [0.048, 0.082, -0.02, 0.058, '#3f8a2e'],
-            [0.01, 0.11, -0.03, 0.052, '#78c850']
-          ].map(([lx, ly, lz, r, col], idx) => (
-            <mesh key={idx} position={[lx as number, ly as number, lz as number]}>
-              <dodecahedronGeometry args={[r as number, 1]} />
-              <meshStandardMaterial color={col as string} roughness={0.68} />
-            </mesh>
-          ))}
-        </group>
+        <BbqFoodBowlGlbProp
+          position={[0.90, 0, -0.22]}
+          rotation={[0, 2.2, 0]}
+          scale={0.92}
+        />
       )}
 
-      {/* Plate 6: Kimchi, Enoki Mushrooms & Dipping Sauces (Banchan) */}
+      {/* Bowl 6: Shared Side Bowl (`bat_do_an.glb`) — West table edge */}
       {visibleMainPlates >= 6 && (
-        <group position={[-0.92, 0, 0.0]}>
-          {/* Red Kimchi bowl */}
-          <mesh position={[0, 0.022, -0.18]}>
-            <cylinderGeometry args={[0.075, 0.055, 0.04, 12]} />
-            <meshStandardMaterial color="#1f2937" roughness={0.32} />
-          </mesh>
-          <mesh position={[0, 0.042, -0.18]}>
-            <sphereGeometry args={[0.052, 10, 6]} />
-            <meshStandardMaterial color="#d9381e" roughness={0.5} />
-          </mesh>
-          {/* White Enoki Mushroom Plate */}
-          <mesh position={[0, 0.012, 0.04]}>
-            <cylinderGeometry args={[0.085, 0.07, 0.018, 12]} />
-            <meshStandardMaterial color="#f5f0e6" roughness={0.28} />
-          </mesh>
-          <mesh position={[0, 0.034, 0.04]}>
-            <boxGeometry args={[0.09, 0.032, 0.07]} />
-            <meshStandardMaterial color="#fffbeb" roughness={0.62} />
-          </mesh>
-          {/* Green & Ssamjang Dipping Sauces */}
-          <mesh position={[0, 0.016, 0.24]}>
-            <cylinderGeometry args={[0.045, 0.035, 0.026, 10]} />
-            <meshStandardMaterial color="#ffffff" roughness={0.2} />
-          </mesh>
-          <mesh position={[0, 0.028, 0.24]}>
-            <cylinderGeometry args={[0.036, 0.036, 0.006, 10]} />
-            <meshStandardMaterial color="#4d7c0f" roughness={0.3} />
-          </mesh>
-        </group>
+        <BbqFoodBowlGlbProp
+          position={[-0.90, 0, 0.04]}
+          rotation={[0, -2.1, 0]}
+          scale={0.92}
+        />
       )}
 
-      {/* Bubbling Red Kimchi Hotpot (Nồi lẩu Kimchi) on hotpot-equipped tables */}
+      {/* Large Shared Hotpot Bowl (`bat_do_an.glb`) on hotpot-equipped tables */}
       {table.hasHotpot && (
-        <group position={[0.38, 0.01, -0.34]}>
-          <mesh position={[0, 0.042, 0]} castShadow>
-            <cylinderGeometry args={[0.135, 0.115, 0.085, 18]} />
-            <meshStandardMaterial color="#cbd5e1" metalness={0.85} roughness={0.2} />
-          </mesh>
-          <mesh position={[0, 0.078, 0]}>
-            <cylinderGeometry args={[0.122, 0.122, 0.012, 16]} />
-            <meshStandardMaterial color="#dc2626" emissive="#991b1b" emissiveIntensity={0.45} roughness={0.22} />
-          </mesh>
-        </group>
+        <BbqFoodBowlGlbProp
+          position={[0.36, 0, -0.34]}
+          rotation={[0, 0.8, 0]}
+          scale={1.28}
+        />
       )}
 
-      {/* Tall Emerald-Green Soju Bottle + Iced Cola Glasses + Stainless Tongs & Chopsticks */}
+      {/* Tall Emerald-Green Soju Bottle + Iced Coffee Glass (`ly_ca_phe.glb`) + Stainless Tongs & Chopsticks */}
       <group position={[0.92, 0, 0.24]}>
         {/* Green Soju Bottle */}
         <mesh position={[0, 0.075, 0]} castShadow>
@@ -805,15 +710,8 @@ function BbqTableFoodSpread({
           <cylinderGeometry args={[0.0305, 0.0305, 0.056, 12]} />
           <meshStandardMaterial color="#f8fafc" roughness={0.45} />
         </mesh>
-        {/* Iced Cola Glass with Straw */}
-        <mesh position={[-0.08, 0.056, 0.04]}>
-          <cylinderGeometry args={[0.032, 0.026, 0.11, 12]} />
-          <meshPhysicalMaterial color="#3b1d0f" roughness={0.1} transparent opacity={0.84} />
-        </mesh>
-        <mesh position={[-0.072, 0.125, 0.04]} rotation={[0, 0, -0.22]}>
-          <cylinderGeometry args={[0.004, 0.004, 0.08, 6]} />
-          <meshStandardMaterial color="#ef4444" roughness={0.4} />
-        </mesh>
+        {/* Iced Coffee / Drink Glass (3D GLB) */}
+        <CafeCoffeeGlbProp position={[-0.095, 0, 0.04]} scale={0.82} />
       </group>
 
       {/* Stainless BBQ Tongs & Chopsticks */}
@@ -1270,79 +1168,61 @@ function BbqWaiterAndBarNpcs() {
 
   return (
     <group name="bbq-staff-npcs" position={[0, 0, BBQ_SHIFT_Z]}>
-      {/* Buffet / Bar Chef NPC */}
+      {/* Buffet / Bar Chef NPC (Blender npc15.glb) */}
       <group ref={chefRef} position={[-32.2, 0, -47.55]}>
-        <ChibiAvatar palette={chefPalette} initialTexture={chefExpr.smile} rigRefs={chefRig} isStaff />
+        <BlenderVrmNpcModel url="/models/npcs/npc15.glb" mode="cashier" seed={7301} heldProp="none" />
         <mesh position={[0, 1.72, 0]}>
           <cylinderGeometry args={[0.14, 0.11, 0.22, 12]} />
           <meshStandardMaterial color="#ffffff" roughness={0.6} />
         </mesh>
       </group>
 
-      {/* Drink Bar & Cashier Bartender NPC */}
+      {/* Drink Bar & Cashier Bartender NPC (Blender npc16.glb) */}
       <group ref={bartenderRef} position={[-22.2, 0, -47.55]}>
-        <ChibiAvatar palette={bartenderPalette} initialTexture={bartenderExpr.smile} rigRefs={bartenderRig} isStaff />
+        <BlenderVrmNpcModel url="/models/npcs/npc16.glb" mode="cashier" seed={7302} heldProp="none" />
       </group>
 
-      {/* Waiter 1 carrying a sizzling marbled-beef platter */}
+      {/* Waiter 1 carrying a sizzling food bowl tray (Blender npc12.glb) */}
       <group ref={waiter1Ref} position={[-32.8, 0, -40.62]}>
-        <ChibiAvatar palette={waiter1Palette} initialTexture={waiter1Expr.smile} rigRefs={waiter1Rig} isStaff />
+        <BlenderVrmNpcModel url="/models/npcs/npc12.glb" mode="standing" seed={7303} heldProp="none" />
         <group position={[0, 1.04, 0.34]}>
           <mesh castShadow>
             <boxGeometry args={[0.38, 0.022, 0.26]} />
             <meshStandardMaterial color="#18181b" roughness={0.32} />
           </mesh>
-          <mesh position={[-0.08, 0.024, 0]}>
-            <boxGeometry args={[0.14, 0.02, 0.16]} />
-            <meshStandardMaterial color="#b4232c" roughness={0.35} />
-          </mesh>
-          <mesh position={[0.09, 0.024, 0]}>
-            <cylinderGeometry args={[0.055, 0.045, 0.03, 10]} />
-            <meshStandardMaterial color="#f97316" roughness={0.4} />
-          </mesh>
+          <BbqFoodBowlGlbProp position={[-0.06, 0.011, 0]} scale={0.92} />
+          <CafeCoffeeGlbProp position={[0.11, 0.011, 0]} scale={0.78} />
         </group>
       </group>
 
-      {/* Waiter 2 patrolling East dining hall with Soju & banchan tray */}
+      {/* Waiter 2 patrolling East dining hall with Soju & food bowl tray (Blender npc13.glb) */}
       <group ref={waiter2Ref} position={[-20.85, 0, -39.6]}>
-        <ChibiAvatar palette={waiter2Palette} initialTexture={waiter2Expr.smile} rigRefs={waiter2Rig} isStaff />
+        <BlenderVrmNpcModel url="/models/npcs/npc13.glb" mode="standing" seed={7304} heldProp="none" />
         <group position={[0, 1.04, 0.34]}>
           <mesh castShadow>
             <cylinderGeometry args={[0.17, 0.16, 0.02, 14]} />
             <meshStandardMaterial color="#27272a" roughness={0.35} />
           </mesh>
-          <mesh position={[-0.05, 0.08, 0]}>
+          <mesh position={[-0.07, 0.08, 0]}>
             <cylinderGeometry args={[0.025, 0.026, 0.14, 10]} />
             <meshStandardMaterial color="#16a34a" roughness={0.18} />
           </mesh>
-          <mesh position={[0.06, 0.03, 0.02]}>
-            <cylinderGeometry args={[0.048, 0.038, 0.036, 10]} />
-            <meshStandardMaterial color="#dc2626" roughness={0.4} />
-          </mesh>
+          <BbqFoodBowlGlbProp position={[0.05, 0.01, 0.01]} scale={0.82} />
         </group>
       </group>
 
-      {/* 3 Standing Buffet Customers picking up meat & panchan trays */}
+      {/* 3 Standing Buffet Customers holding real 3D food bowls (Blender npc14, npc19, npc20) */}
       <group ref={buffetCust1Ref} position={[-38.4, 0, -45.18]} rotation={[0, Math.PI, 0]}>
-        <ChibiAvatar palette={buffetCust1Palette} initialTexture={buffetCust1Expr.smile} rigRefs={buffetCust1Rig} />
-        <mesh position={[-0.16, 1.02, 0.28]}>
-          <cylinderGeometry args={[0.11, 0.09, 0.02, 12]} />
-          <meshStandardMaterial color="#f8fafc" roughness={0.25} />
-        </mesh>
+        <BlenderVrmNpcModel url="/models/npcs/npc14.glb" mode="standing" seed={7305} heldProp="none" />
+        <BbqFoodBowlGlbProp position={[-0.16, 1.01, 0.28]} scale={0.88} />
       </group>
       <group ref={buffetCust2Ref} position={[-31.6, 0, -45.18]} rotation={[0, Math.PI, 0]}>
-        <ChibiAvatar palette={buffetCust2Palette} initialTexture={buffetCust2Expr.smile} rigRefs={buffetCust2Rig} />
-        <mesh position={[-0.16, 1.02, 0.28]}>
-          <cylinderGeometry args={[0.11, 0.09, 0.02, 12]} />
-          <meshStandardMaterial color="#f8fafc" roughness={0.25} />
-        </mesh>
+        <BlenderVrmNpcModel url="/models/npcs/npc19.glb" mode="standing" seed={7306} heldProp="none" />
+        <BbqFoodBowlGlbProp position={[-0.16, 1.01, 0.28]} scale={0.88} />
       </group>
       <group ref={buffetCust3Ref} position={[-25.0, 0, -45.18]} rotation={[0, Math.PI, 0]}>
-        <ChibiAvatar palette={buffetCust3Palette} initialTexture={buffetCust3Expr.smile} rigRefs={buffetCust3Rig} />
-        <mesh position={[-0.16, 1.02, 0.28]}>
-          <cylinderGeometry args={[0.11, 0.09, 0.02, 12]} />
-          <meshStandardMaterial color="#f8fafc" roughness={0.25} />
-        </mesh>
+        <BlenderVrmNpcModel url="/models/npcs/npc20.glb" mode="standing" seed={7307} heldProp="none" />
+        <BbqFoodBowlGlbProp position={[-0.16, 1.01, 0.28]} scale={0.88} />
       </group>
     </group>
   );
@@ -1549,7 +1429,8 @@ function BbqTabletopPhoneMeshes() {
         liveBbqState.playerAction === 'drink' ||
         liveBbqState.playerAction === 'grill') &&
       liveBbqState.playerActionUntilMs > performance.now();
-    phoneRef.current.visible = isActivelyDining;
+    const isBrowsingInHand = useGameStore.getState().isBbqPhoneBrowsing;
+    phoneRef.current.visible = isActivelyDining || !isBrowsingInHand;
   });
   return (
     <group ref={phoneRef}>
@@ -1956,21 +1837,16 @@ export function BbqRestaurantInterior() {
               );
             })}
 
-            {/* Salad, Lettuce, Kimchi & Dipping Sauce Station (X = -3.1..+0.4) */}
+            {/* Buffet Prepared Ceramic Food Bowls Station (X = -3.1..+0.4) */}
             {Array.from({ length: 4 }, (_, si) => {
               const sx = -2.85 + si * 0.94;
-              const vegColors = ['#4d9e38', '#dc2626', '#84cc16', '#f59e0b'];
               return (
-                <group key={`veg-bowl-${si}`} position={[sx, 1.09, 0.22]}>
-                  <mesh>
-                    <cylinderGeometry args={[0.34, 0.26, 0.12, 14]} />
-                    <meshStandardMaterial color="#f8fafc" roughness={0.22} />
-                  </mesh>
-                  <mesh position={[0, 0.045, 0]}>
-                    <sphereGeometry args={[0.26, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.55]} />
-                    <meshStandardMaterial color={vegColors[si]} roughness={0.55} />
-                  </mesh>
-                </group>
+                <BbqFoodBowlGlbProp
+                  key={`veg-bowl-${si}`}
+                  position={[sx, 1.045, 0.22]}
+                  rotation={[0, si * 0.85, 0]}
+                  scale={1.58}
+                />
               );
             })}
 

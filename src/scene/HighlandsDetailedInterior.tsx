@@ -31,6 +31,7 @@ import {
 } from './cafeState';
 import { soundManager } from '../audio/soundManager';
 import { KnockableShopFixture } from './KnockableShopFixture';
+import { BlenderVrmNpcModel } from './BlenderVrmNpcModel';
 import {
   ChibiAvatar,
   resolveChibiPalette,
@@ -39,6 +40,7 @@ import {
   type ChibiRigRefs
 } from './ChibiAvatar';
 import { DetailedPlanterFoliage } from './RealisticPlanterFoliage';
+import { BakeryBreadGlbProp, CafeCoffeeGlbProp } from './Tang1FoodDrinkGlbProps';
 
 /* ============================================================================
    SHARED TEXTURES & PROCEDURAL HIGHLANDS GRAPHICS
@@ -316,9 +318,9 @@ function createFloralFabricTexture(): THREE.CanvasTexture {
    ============================================================================ */
 
 export function HighlandsDrinkCup3D({
-  drinkColor = '#7a4526',
-  layerColor,
-  hasCream = false,
+  drinkColor: _drinkColor = '#7a4526',
+  layerColor: _layerColor,
+  hasCream: _hasCream = false,
   position = [0, 0, 0],
   scale = 1
 }: {
@@ -328,100 +330,15 @@ export function HighlandsDrinkCup3D({
   position?: [number, number, number];
   scale?: number;
 }) {
-  const logoTex = useMemo(() => getSharedHighlandsOvalLogoTexture(), []);
-
+  void _drinkColor;
+  void _layerColor;
+  void _hasCream;
   return (
-    <group position={position} scale={scale} name="highlands-drink-cup-3d">
-      {/* Tapered clear plastic outer cup shell (base y=0 to y=0.145m) */}
-      <mesh position={[0, 0.0725, 0]} castShadow>
-        <cylinderGeometry args={[0.043, 0.030, 0.145, 20]} />
-        <meshPhysicalMaterial
-          color="#ffffff"
-          transparent
-          opacity={0.26}
-          roughness={0.08}
-          metalness={0.04}
-          clearcoat={1}
-          depthWrite={false}
-        />
-      </mesh>
-
-      {/* Main beverage liquid core */}
-      <mesh position={[0, 0.068, 0]} castShadow>
-        <cylinderGeometry args={[0.0395, 0.028, 0.13, 18]} />
-        <meshStandardMaterial color={drinkColor} roughness={0.3} />
-      </mesh>
-
-      {/* Optional creamy bottom/top milk layer (Bạc Xỉu / PhinDi / Trà Sen Vàng) */}
-      {layerColor && (
-        <mesh position={[0, 0.118, 0]}>
-          <cylinderGeometry args={[0.0398, 0.0375, 0.032, 18]} />
-          <meshStandardMaterial color={layerColor} roughness={0.34} />
-        </mesh>
-      )}
-
-      {/* Ice cubes or sculpted whipped cream swirl dome */}
-      {hasCream ? (
-        <group position={[0, 0.145, 0]}>
-          <mesh position={[0, 0.008, 0]}>
-            <sphereGeometry args={[0.036, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.6]} />
-            <meshStandardMaterial color="#fffaf0" roughness={0.44} />
-          </mesh>
-          <mesh position={[0, 0.032, 0]}>
-            <coneGeometry args={[0.024, 0.034, 12]} />
-            <meshStandardMaterial color="#fff7e8" roughness={0.42} />
-          </mesh>
-        </group>
-      ) : (
-        <group position={[0, 0.125, 0]}>
-          {[
-            [-0.014, 0.004, 0.01],
-            [0.013, 0.007, -0.008],
-            [0.002, 0.003, 0.015]
-          ].map(([ix, iy, iz], idx) => (
-            <mesh key={idx} position={[ix, iy, iz]} rotation={[0.4 * idx, 0.6 * idx, 0.3]}>
-              <boxGeometry args={[0.017, 0.015, 0.016]} />
-              <meshPhysicalMaterial color="#eef8ff" transparent opacity={0.62} roughness={0.1} />
-            </mesh>
-          ))}
-        </group>
-      )}
-
-      {/* Signature curved oval Highlands Coffee emblem on front & back of cup */}
-      <mesh position={[0, 0.074, 0.0375]} rotation={[-0.08, 0, 0]}>
-        <planeGeometry args={[0.044, 0.028]} />
-        <meshStandardMaterial map={logoTex} transparent alphaTest={0.2} roughness={0.35} />
-      </mesh>
-      <mesh position={[0, 0.074, -0.0375]} rotation={[0.08, Math.PI, 0]}>
-        <planeGeometry args={[0.044, 0.028]} />
-        <meshStandardMaterial map={logoTex} transparent alphaTest={0.2} roughness={0.35} />
-      </mesh>
-
-      {/* Crisp white rolled snap-lid rim */}
-      <mesh position={[0, 0.146, 0]}>
-        <cylinderGeometry args={[0.0455, 0.0445, 0.010, 20]} />
-        <meshStandardMaterial color="#f8fafc" roughness={0.24} />
-      </mesh>
-
-      {/* Clear dome lid */}
-      <mesh position={[0, 0.150, 0]}>
-        <sphereGeometry args={[0.0435, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.48]} />
-        <meshPhysicalMaterial
-          color="#ffffff"
-          transparent
-          opacity={0.36}
-          roughness={0.08}
-          clearcoat={1}
-          depthWrite={false}
-        />
-      </mesh>
-
-      {/* Iconic Highlands Coffee Bright Red Angled Straw */}
-      <mesh position={[0.008, 0.165, 0.004]} rotation={[0.08, 0, -0.15]} castShadow>
-        <cylinderGeometry args={[0.0038, 0.0038, 0.175, 10]} />
-        <meshStandardMaterial color="#d81b24" roughness={0.32} />
-      </mesh>
-    </group>
+    <CafeCoffeeGlbProp
+      position={position}
+      scale={scale}
+      name="highlands-drink-cup-3d"
+    />
   );
 }
 
@@ -534,13 +451,7 @@ function HighlandsBaristaActor({
 
   return (
     <group position={position} rotation={[0, rotationY, 0]}>
-      <ChibiAvatar
-        palette={palette}
-        pose="standing"
-        isStaff
-        initialTexture={exprTextures.smile}
-        rigRefs={rigRefs}
-      />
+      <BlenderVrmNpcModel url="/models/npcs/npc17.glb" mode="cashier" seed={7501} heldProp="none" />
     </group>
   );
 }
@@ -1144,10 +1055,11 @@ function HighlandsTableMesh({
                 <meshStandardMaterial color="#fffdf9" roughness={0.32} />
               </mesh>
               {placedOrder.snackKind === 'banhmi' ? (
-                <mesh position={[0, 0.032, 0]} rotation={[0, 0.4, Math.PI / 2]} castShadow>
-                  <capsuleGeometry args={[0.022, 0.12, 6, 10]} />
-                  <meshStandardMaterial color="#d49348" roughness={0.58} />
-                </mesh>
+                <BakeryBreadGlbProp
+                  position={[0, 0.017, 0]}
+                  rotation={[0, 0.4, 0]}
+                  scale={0.78}
+                />
               ) : placedOrder.snackKind === 'sunflower' ? (
                 <mesh position={[0, 0.024, 0]} castShadow>
                   <sphereGeometry args={[0.062, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.52]} />
@@ -2192,21 +2104,12 @@ export function HighlandsDetailedInterior({ env }: { env?: THREE.Texture | null 
                 <meshStandardMaterial color="#eef0f3" roughness={0.28} metalness={0.4} />
               </mesh>
               {([-0.72, -0.36, 0, 0.36, 0.72] as const).map((cx, ci) => (
-                <mesh key={ci} position={[cx, 0.055, 0]} castShadow>
-                  <boxGeometry args={[0.19, 0.085, 0.16]} />
-                  <meshStandardMaterial
-                    color={
-                      si === 0
-                        ? ci % 2 === 0
-                          ? '#d99848'
-                          : '#7b4328'
-                        : ci % 2 === 0
-                          ? '#f4c852'
-                          : '#c95c38'
-                    }
-                    roughness={0.48}
-                  />
-                </mesh>
+                <BakeryBreadGlbProp
+                  key={ci}
+                  position={[cx, 0.014, 0]}
+                  rotation={[0, (ci + si) % 2 === 0 ? 0.22 : -0.22, 0]}
+                  scale={0.92}
+                />
               ))}
             </group>
           ))}

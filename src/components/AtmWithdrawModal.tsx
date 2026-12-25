@@ -76,8 +76,8 @@ export function AtmWithdrawModal() {
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',
-        background: 'rgba(6, 12, 24, 0.72)',
-        backdropFilter: 'blur(6px)',
+        background: 'rgba(226, 232, 240, 0.36)',
+        backdropFilter: 'blur(8px)',
         padding: '14px',
         pointerEvents: 'auto'
       }}
@@ -88,10 +88,11 @@ export function AtmWithdrawModal() {
           width: '100%',
           maxWidth: '396px',
           borderRadius: '18px',
-          border: '1px solid rgba(148, 163, 184, 0.32)',
-          background: 'rgba(15, 23, 42, 0.97)',
-          color: '#f8fafc',
-          boxShadow: '0 24px 60px rgba(0, 0, 0, 0.58)',
+          border: '1px solid rgba(255, 255, 255, 0.84)',
+          background: 'linear-gradient(160deg, rgba(255, 255, 255, 0.84) 0%, rgba(241, 247, 255, 0.78) 100%)',
+          backdropFilter: 'blur(16px) saturate(1.2)',
+          color: '#0f172a',
+          boxShadow: '0 20px 48px rgba(15, 23, 42, 0.16), inset 0 1px 0 rgba(255, 255, 255, 0.9)',
           overflow: 'hidden'
         }}
       >
@@ -145,15 +146,15 @@ export function AtmWithdrawModal() {
               alignItems: 'center',
               justifyContent: 'space-between',
               borderRadius: '12px',
-              background: 'rgba(30, 41, 59, 0.9)',
-              border: '1px solid rgba(100, 116, 139, 0.35)',
+              background: 'rgba(255, 255, 255, 0.72)',
+              border: '1px solid rgba(148, 163, 184, 0.28)',
               padding: '9px 13px'
             }}
           >
-            <span style={{ fontSize: '12px', fontWeight: 600, color: '#cbd5e1' }}>
+            <span style={{ fontSize: '12px', fontWeight: 600, color: '#475569' }}>
               Số dư tiền hiện có (toàn App)
             </span>
-            <strong style={{ fontSize: '14px', fontWeight: 800, color: '#34d399', fontVariantNumeric: 'tabular-nums' }}>
+            <strong style={{ fontSize: '14px', fontWeight: 800, color: '#059669', fontVariantNumeric: 'tabular-nums' }}>
               {formatVnd(walletBalance)}
             </strong>
           </div>
@@ -162,23 +163,23 @@ export function AtmWithdrawModal() {
           <div
             style={{
               borderRadius: '12px',
-              background: 'rgba(2, 6, 23, 0.92)',
-              border: '1px solid rgba(34, 211, 238, 0.45)',
+              background: 'rgba(240, 249, 255, 0.76)',
+              border: '1px solid rgba(14, 165, 233, 0.34)',
               padding: '11px 13px'
             }}
           >
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' }}>
-              <span style={{ fontSize: '12px', fontWeight: 700, color: '#67e8f9' }}>
+              <span style={{ fontSize: '12px', fontWeight: 700, color: '#0369a1' }}>
                 Nhập số tiền rút (Triệu VNĐ)
               </span>
-              <span style={{ fontSize: '11px', color: '#94a3b8' }}>Bội số 0.5 Triệu</span>
+              <span style={{ fontSize: '11px', color: '#64748b' }}>Bội số 0.5 Triệu</span>
             </div>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginTop: '6px' }}>
-              <div style={{ fontSize: '24px', fontWeight: 900, color: '#ffffff', fontVariantNumeric: 'tabular-nums' }}>
+              <div style={{ fontSize: '24px', fontWeight: 900, color: '#0f172a', fontVariantNumeric: 'tabular-nums' }}>
                 {inputText || '0'}{' '}
-                <span style={{ fontSize: '13px', fontWeight: 700, color: '#67e8f9' }}>Triệu VNĐ</span>
+                <span style={{ fontSize: '13px', fontWeight: 700, color: '#0284c7' }}>Triệu VNĐ</span>
               </div>
-              <div style={{ fontSize: '12px', fontWeight: 700, color: '#cbd5e1', fontVariantNumeric: 'tabular-nums' }}>
+              <div style={{ fontSize: '12px', fontWeight: 700, color: '#334155', fontVariantNumeric: 'tabular-nums' }}>
                 = {formatVnd(amountVnd)}
               </div>
             </div>
@@ -191,27 +192,27 @@ export function AtmWithdrawModal() {
                 alignItems: 'center',
                 gap: '10px',
                 borderRadius: '10px',
-                background: 'rgba(15, 23, 42, 0.92)',
-                border: '1px solid rgba(51, 65, 85, 0.7)',
+                background: 'rgba(255, 255, 255, 0.72)',
+                border: '1px solid rgba(148, 163, 184, 0.32)',
                 padding: '7px 10px'
               }}
             >
               <img
-                src="/assets/images/textures/vnd_500k.svg"
+                src="/assets/Tang1/images/textures/vnd_500k.svg"
                 alt="Tờ tiền 500.000 VNĐ"
                 style={{
                   height: '36px',
                   width: 'auto',
                   borderRadius: '4px',
-                  border: '1px solid rgba(34, 211, 238, 0.45)',
+                  border: '1px solid rgba(14, 165, 233, 0.38)',
                   flexShrink: 0
                 }}
               />
-              <div style={{ fontSize: '12px', lineHeight: 1.35, color: '#e2e8f0' }}>
+              <div style={{ fontSize: '12px', lineHeight: 1.35, color: '#334155' }}>
                 {billCount > 0 ? (
                   <>
                     Máy sẽ nhả{' '}
-                    <strong style={{ color: '#67e8f9' }}>{billCount} tờ 500.000₫</strong> lên
+                    <strong style={{ color: '#0284c7' }}>{billCount} tờ 500.000₫</strong> lên
                     thành gờ khe tiền.
                   </>
                 ) : (

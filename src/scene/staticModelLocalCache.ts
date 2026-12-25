@@ -7,7 +7,7 @@ const DB_VERSION = 2;
 const STORE_MODELS = 'staticModels';
 const STORE_TEXTURES = 'staticTextures';
 const STORE_BINARIES = 'staticBinaryFiles';
-const CACHE_SCHEMA_VERSION = 'v1-2026-static-lod';
+const CACHE_SCHEMA_VERSION = 'v32-2026-kjjm-sculpted-nose-fish-table-creatures';
 
 /**
  * Compact binary representation of a pre-baked static 3D model chunk
@@ -688,6 +688,57 @@ async function fetchBlobWithLocalCache(url: string): Promise<Blob | null> {
   }
 }
 
+let _mobileCappedAnisotropy = 4;
+
+/** Sets the renderer-queried max anisotropy, strictly capped at 4 for mobile GPU bandwidth. */
+export function setGlobalMaxTextureAnisotropy(maxAniso: number): void {
+  _mobileCappedAnisotropy = Math.max(1, Math.min(4, Math.floor(maxAniso || 1)));
+}
+
+export function getMobileCappedAnisotropy(): number {
+  return _mobileCappedAnisotropy;
+}
+
+let _sharedArchPanelSurfaceMap: THREE.DataTexture | null = null;
+
+/**
+ * Shared 128x128 tileable procedural architectural laminate/acrylic print roughness & micro-bump map.
+ * Pairs with real-image wall murals, partitions, and signage so they catch angled lighting like
+ * physical architectural panels rather than flat unlit posters.
+ */
+export function getSharedArchitecturalPanelSurfaceMap(): THREE.DataTexture {
+  if (_sharedArchPanelSurfaceMap) return _sharedArchPanelSurfaceMap;
+  const size = 128;
+  const data = new Uint8Array(size * size * 4);
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      // Subtle satin architectural weave + hairline vertical panel micro-brush
+      const h1 = Math.sin(x * 0.49 + Math.cos(y * 0.37) * 1.4) * 9;
+      const h2 = ((x * 73856093) ^ (y * 19349663)) & 15;
+      const seam = x % 64 === 0 ? -14 : x % 64 === 1 ? 8 : 0;
+      const val = Math.max(105, Math.min(210, Math.round(148 + h1 + (h2 - 7) * 0.9 + seam)));
+      const idx = (y * size + x) * 4;
+      data[idx] = val;
+      data[idx + 1] = val;
+      data[idx + 2] = val;
+      data[idx + 3] = 255;
+    }
+  }
+  const tex = new THREE.DataTexture(data, size, size, THREE.RGBAFormat);
+  tex.colorSpace = THREE.NoColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(6, 4);
+  tex.generateMipmaps = true;
+  tex.minFilter = THREE.LinearMipmapLinearFilter;
+  tex.magFilter = THREE.LinearFilter;
+  tex.anisotropy = _mobileCappedAnisotropy;
+  tex.needsUpdate = true;
+  markSharedGpuAsset(tex);
+  _sharedArchPanelSurfaceMap = tex;
+  return tex;
+}
+
 async function decodeTextureFromUrl(url: string): Promise<THREE.Texture | null> {
   // Fast local-cache + off-main-thread ImageBitmap decode when supported
   const blob = await fetchBlobWithLocalCache(url);
@@ -697,9 +748,10 @@ async function decodeTextureFromUrl(url: string): Promise<THREE.Texture | null> 
       const tex = new THREE.Texture(bitmap);
       tex.colorSpace = THREE.SRGBColorSpace;
       tex.flipY = false; // already flipped during off-thread ImageBitmap decode
-      tex.generateMipmaps = false;
-      tex.minFilter = THREE.LinearFilter;
+      tex.generateMipmaps = true;
+      tex.minFilter = THREE.LinearMipmapLinearFilter;
       tex.magFilter = THREE.LinearFilter;
+      tex.anisotropy = _mobileCappedAnisotropy;
       tex.wrapS = THREE.ClampToEdgeWrapping;
       tex.wrapT = THREE.ClampToEdgeWrapping;
       tex.needsUpdate = true;
@@ -719,9 +771,10 @@ async function decodeTextureFromUrl(url: string): Promise<THREE.Texture | null> 
       if (objUrl) URL.revokeObjectURL(objUrl);
       const tex = new THREE.Texture(img);
       tex.colorSpace = THREE.SRGBColorSpace;
-      tex.generateMipmaps = false;
-      tex.minFilter = THREE.LinearFilter;
+      tex.generateMipmaps = true;
+      tex.minFilter = THREE.LinearMipmapLinearFilter;
       tex.magFilter = THREE.LinearFilter;
+      tex.anisotropy = _mobileCappedAnisotropy;
       tex.wrapS = THREE.ClampToEdgeWrapping;
       tex.wrapT = THREE.ClampToEdgeWrapping;
       tex.needsUpdate = true;
@@ -833,6 +886,37 @@ export function releaseStreamingPosterTexture(
       streamingPool.delete(url);
     }, 2200);
   }
+}
+
+/**
+ * Immediately purges all zero-reference streaming poster textures from GPU VRAM
+ * (used when stepping onto another floor or entering a Villa Apartment so inactive floors occupy 0 VRAM).
+ */
+export function purgeUnusedStreamingPosterTextures(): number {
+  let purged = 0;
+  for (const [url, entry] of streamingPool.entries()) {
+    if (entry.refCount > 0) continue;
+    if (entry.evictTimer !== null) {
+      window.clearTimeout(entry.evictTimer);
+      entry.evictTimer = null;
+    }
+    if (entry.texture) {
+      const img = entry.texture.image as { close?: () => void } | undefined;
+      entry.texture.dispose();
+      if (img && typeof img.close === 'function') {
+        try {
+          img.close();
+        } catch {
+          // ignore
+        }
+      }
+      entry.texture = null;
+      purged++;
+    }
+    entry.listeners.clear();
+    streamingPool.delete(url);
+  }
+  return purged;
 }
 
 /**

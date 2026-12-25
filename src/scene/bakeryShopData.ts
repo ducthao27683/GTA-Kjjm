@@ -39,7 +39,7 @@ export const BAKERY_MENU_CATALOG: BakeryMenuItem[] = [
     primaryHex: '#f472b6',
     secondaryHex: '#fbcfe8',
     accentHex: '#be185d',
-    photoSrc: '/assets/shops/bakery/gelato-1-scoop.jpg'
+    photoSrc: '/assets/Tang1/shops/bakery/gelato-1-scoop.jpg'
   },
   {
     id: 'gelato-2-scoop-cone',
@@ -51,7 +51,7 @@ export const BAKERY_MENU_CATALOG: BakeryMenuItem[] = [
     primaryHex: '#c084fc',
     secondaryHex: '#fde047',
     accentHex: '#7e22ce',
-    photoSrc: '/assets/shops/bakery/gelato-2-scoop-cone.jpg'
+    photoSrc: '/assets/Tang1/shops/bakery/gelato-2-scoop-cone.jpg'
   },
   {
     id: 'gelato-3-scoop-cup',
@@ -63,7 +63,7 @@ export const BAKERY_MENU_CATALOG: BakeryMenuItem[] = [
     primaryHex: '#60a5fa',
     secondaryHex: '#f9a8d4',
     accentHex: '#1d4ed8',
-    photoSrc: '/assets/shops/bakery/gelato-3-scoop-cup.jpg'
+    photoSrc: '/assets/Tang1/shops/bakery/gelato-3-scoop-cup.jpg'
   },
   {
     id: 'gelato-mint-cookies',
@@ -75,7 +75,7 @@ export const BAKERY_MENU_CATALOG: BakeryMenuItem[] = [
     primaryHex: '#6ee7b7',
     secondaryHex: '#334155',
     accentHex: '#047857',
-    photoSrc: '/assets/shops/bakery/gelato-mint-cookies.jpg'
+    photoSrc: '/assets/Tang1/shops/bakery/gelato-mint-cookies.jpg'
   },
   {
     id: 'gelato-berry-parfait',
@@ -87,7 +87,7 @@ export const BAKERY_MENU_CATALOG: BakeryMenuItem[] = [
     primaryHex: '#fb7185',
     secondaryHex: '#fecdd3',
     accentHex: '#be123c',
-    photoSrc: '/assets/shops/bakery/gelato-berry-parfait.jpg'
+    photoSrc: '/assets/Tang1/shops/bakery/gelato-berry-parfait.jpg'
   },
   {
     id: 'gelato-tropical-mango',
@@ -99,7 +99,7 @@ export const BAKERY_MENU_CATALOG: BakeryMenuItem[] = [
     primaryHex: '#fbbf24',
     secondaryHex: '#fef08a',
     accentHex: '#b45309',
-    photoSrc: '/assets/shops/bakery/gelato-tropical-mango.jpg'
+    photoSrc: '/assets/Tang1/shops/bakery/gelato-tropical-mango.jpg'
   },
 
   // ── BÁNH MỲ NƯỚNG LÒ (BreadTalk · Freshly Baked) ──
@@ -113,7 +113,7 @@ export const BAKERY_MENU_CATALOG: BakeryMenuItem[] = [
     primaryHex: '#f59e0b',
     secondaryHex: '#fde68a',
     accentHex: '#92400e',
-    photoSrc: '/assets/shops/bakery/bread-floss-bun.jpg'
+    photoSrc: '/assets/Tang1/shops/bakery/bread-floss-bun.jpg'
   },
   {
     id: 'bread-garlic-cheese',
@@ -125,7 +125,7 @@ export const BAKERY_MENU_CATALOG: BakeryMenuItem[] = [
     primaryHex: '#eab308',
     secondaryHex: '#fef3c7',
     accentHex: '#854d0e',
-    photoSrc: '/assets/shops/bakery/bread-garlic-cheese.jpg'
+    photoSrc: '/assets/Tang1/shops/bakery/bread-garlic-cheese.jpg'
   },
   {
     id: 'bread-sausage-cheese',
@@ -137,7 +137,7 @@ export const BAKERY_MENU_CATALOG: BakeryMenuItem[] = [
     primaryHex: '#ea580c',
     secondaryHex: '#fed7aa',
     accentHex: '#9a3412',
-    photoSrc: '/assets/shops/bakery/bread-sausage-cheese.jpg'
+    photoSrc: '/assets/Tang1/shops/bakery/bread-sausage-cheese.jpg'
   },
   {
     id: 'bread-egg-tart',
@@ -149,7 +149,7 @@ export const BAKERY_MENU_CATALOG: BakeryMenuItem[] = [
     primaryHex: '#f59e0b',
     secondaryHex: '#fef08a',
     accentHex: '#b45309',
-    photoSrc: '/assets/shops/bakery/bread-egg-tart.jpg'
+    photoSrc: '/assets/Tang1/shops/bakery/bread-egg-tart.jpg'
   },
   {
     id: 'bread-french-baguette',
@@ -161,7 +161,7 @@ export const BAKERY_MENU_CATALOG: BakeryMenuItem[] = [
     primaryHex: '#d97706',
     secondaryHex: '#fde68a',
     accentHex: '#78350f',
-    photoSrc: '/assets/shops/bakery/bread-french-baguette.jpg'
+    photoSrc: '/assets/Tang1/shops/bakery/bread-french-baguette.jpg'
   },
   {
     id: 'bread-coffee-roti',
@@ -173,7 +173,7 @@ export const BAKERY_MENU_CATALOG: BakeryMenuItem[] = [
     primaryHex: '#92400e',
     secondaryHex: '#d6b48c',
     accentHex: '#451a03',
-    photoSrc: '/assets/shops/bakery/bread-coffee-roti.jpg'
+    photoSrc: '/assets/Tang1/shops/bakery/bread-coffee-roti.jpg'
   },
   {
     id: 'bread-salt-croissant',
@@ -185,7 +185,7 @@ export const BAKERY_MENU_CATALOG: BakeryMenuItem[] = [
     primaryHex: '#d97706',
     secondaryHex: '#fef3c7',
     accentHex: '#92400e',
-    photoSrc: '/assets/shops/bakery/bread-salt-croissant.jpg'
+    photoSrc: '/assets/Tang1/shops/bakery/bread-salt-croissant.jpg'
   },
   {
     id: 'bread-raisin-brioche',
@@ -197,7 +197,7 @@ export const BAKERY_MENU_CATALOG: BakeryMenuItem[] = [
     primaryHex: '#b45309',
     secondaryHex: '#fde68a',
     accentHex: '#78350f',
-    photoSrc: '/assets/shops/bakery/bread-raisin-brioche.jpg'
+    photoSrc: '/assets/Tang1/shops/bakery/bread-raisin-brioche.jpg'
   },
 
   // ── BÁNH KEM & ĐỒ UỐNG MÁT (Cake & Chilled Fridge) ──
@@ -211,7 +211,7 @@ export const BAKERY_MENU_CATALOG: BakeryMenuItem[] = [
     primaryHex: '#f9a8d4',
     secondaryHex: '#fff1f2',
     accentHex: '#db2777',
-    photoSrc: '/assets/shops/bakery/cake-strawberry-shortcake.jpg'
+    photoSrc: '/assets/Tang1/shops/bakery/cake-strawberry-shortcake.jpg'
   },
   {
     id: 'cake-blueberry-mousse',
@@ -223,7 +223,7 @@ export const BAKERY_MENU_CATALOG: BakeryMenuItem[] = [
     primaryHex: '#c084fc',
     secondaryHex: '#f3e8ff',
     accentHex: '#7e22ce',
-    photoSrc: '/assets/shops/bakery/cake-blueberry-mousse.jpg'
+    photoSrc: '/assets/Tang1/shops/bakery/cake-blueberry-mousse.jpg'
   },
   {
     id: 'cake-birthday-fruit',
@@ -235,7 +235,7 @@ export const BAKERY_MENU_CATALOG: BakeryMenuItem[] = [
     primaryHex: '#fbcfe8',
     secondaryHex: '#fef9c3',
     accentHex: '#be185d',
-    photoSrc: '/assets/shops/bakery/cake-birthday-fruit.jpg'
+    photoSrc: '/assets/Tang1/shops/bakery/cake-birthday-fruit.jpg'
   },
   {
     id: 'drink-peach-tea',
@@ -247,7 +247,7 @@ export const BAKERY_MENU_CATALOG: BakeryMenuItem[] = [
     primaryHex: '#fb923c',
     secondaryHex: '#ffedd5',
     accentHex: '#c2410c',
-    photoSrc: '/assets/shops/bakery/drink-peach-tea.jpg'
+    photoSrc: '/assets/Tang1/shops/bakery/drink-peach-tea.jpg'
   },
   {
     id: 'drink-strawberry-yogurt',
@@ -259,7 +259,7 @@ export const BAKERY_MENU_CATALOG: BakeryMenuItem[] = [
     primaryHex: '#f43f5e',
     secondaryHex: '#ffe4e6',
     accentHex: '#9f1239',
-    photoSrc: '/assets/shops/bakery/drink-strawberry-yogurt.jpg'
+    photoSrc: '/assets/Tang1/shops/bakery/drink-strawberry-yogurt.jpg'
   },
   {
     id: 'drink-fresh-milk-latte',
@@ -271,6 +271,6 @@ export const BAKERY_MENU_CATALOG: BakeryMenuItem[] = [
     primaryHex: '#a855f7',
     secondaryHex: '#f3e8ff',
     accentHex: '#6b21a8',
-    photoSrc: '/assets/shops/bakery/drink-fresh-milk-latte.jpg'
+    photoSrc: '/assets/Tang1/shops/bakery/drink-fresh-milk-latte.jpg'
   }
 ];

@@ -151,14 +151,15 @@ export function SalonServiceModal() {
             left: '50%',
             transform: 'translateX(-50%)',
             zIndex: 42,
-            background: 'rgba(15, 23, 42, 0.92)',
-            border: '1px solid rgba(245, 197, 66, 0.65)',
+            background: 'rgba(255, 255, 255, 0.78)',
+            backdropFilter: 'blur(12px)',
+            border: '1px solid rgba(255, 255, 255, 0.85)',
             borderRadius: '14px',
             padding: '10px 18px',
-            color: '#fef3c7',
+            color: '#1e293b',
             fontSize: '13px',
             fontWeight: 700,
-            boxShadow: '0 8px 24px rgba(0,0,0,0.45)',
+            boxShadow: '0 8px 24px rgba(15, 23, 42, 0.14)',
             maxWidth: '90vw',
             textAlign: 'center',
             pointerEvents: 'none'
@@ -186,11 +187,12 @@ export function SalonServiceModal() {
             display: 'flex',
             flexDirection: 'column',
             zIndex: 48,
-            background: 'rgba(18, 22, 32, 0.94)',
-            border: '1px solid rgba(212, 175, 55, 0.55)',
+            background: 'linear-gradient(160deg, rgba(255, 255, 255, 0.82) 0%, rgba(248, 250, 252, 0.76) 100%)',
+            backdropFilter: 'blur(16px) saturate(1.2)',
+            border: '1px solid rgba(255, 255, 255, 0.82)',
             borderRadius: '16px',
-            color: '#f8fafc',
-            boxShadow: '0 16px 38px rgba(0, 0, 0, 0.55)',
+            color: '#0f172a',
+            boxShadow: '0 16px 38px rgba(15, 23, 42, 0.16)',
             overflow: 'hidden'
           }}
         >
@@ -198,8 +200,8 @@ export function SalonServiceModal() {
           <div
             style={{
               padding: '12px 14px',
-              background: 'linear-gradient(135deg, rgba(212,175,55,0.22), rgba(15,23,42,0.92))',
-              borderBottom: '1px solid rgba(212, 175, 55, 0.28)',
+              background: 'linear-gradient(135deg, rgba(254, 243, 199, 0.65), rgba(255, 255, 255, 0.68))',
+              borderBottom: '1px solid rgba(217, 119, 6, 0.22)',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'space-between',
@@ -207,8 +209,8 @@ export function SalonServiceModal() {
             }}
           >
             <div>
-              <div style={{ fontSize: '13px', fontWeight: 800, color: '#fde68a' }}>{specialistTitle}</div>
-              <div style={{ fontSize: '11px', color: '#cbd5e1', marginTop: '2px' }}>
+              <div style={{ fontSize: '13px', fontWeight: 800, color: '#92400e' }}>{specialistTitle}</div>
+              <div style={{ fontSize: '11px', color: '#475569', marginTop: '2px' }}>
                 {station.label} · Ví: {formatVnd(walletBalance)}
               </div>
             </div>
@@ -216,9 +218,9 @@ export function SalonServiceModal() {
               type="button"
               onClick={() => setSalonCatalogOpen(false)}
               style={{
-                border: '1px solid rgba(255,255,255,0.2)',
-                background: 'rgba(255,255,255,0.08)',
-                color: '#f8fafc',
+                border: '1px solid rgba(148, 163, 184, 0.35)',
+                background: 'rgba(255, 255, 255, 0.72)',
+                color: '#1e293b',
                 borderRadius: '8px',
                 padding: '4px 9px',
                 fontSize: '12px',

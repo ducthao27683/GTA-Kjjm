@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import type { CatalogItem } from '../types/catalog';
 import { InteractiveBoutiqueProductSpot } from './VascaraAndJewelryStores';
 import { KnockableShopFixture } from './KnockableShopFixture';
+import { BlenderVrmNpcModel } from './BlenderVrmNpcModel';
 import {
   ChibiAvatar,
   resolveChibiPalette,
@@ -49,21 +50,21 @@ function createHollowCRingGeometry(
 
 /**
  * Real downloaded celebrity, fashion model & high-jewelry photographs saved in
- * `/public/assets/jewelry_boutique/` (zero procedurally coded posters!).
+ * `/public/assets/Tang1/jewelry_boutique/` (zero procedurally coded posters!).
  */
 export const JEWELRY_REAL_PHOTOS = {
-  songHyekyo1: '/assets/jewelry_boutique/celeb_song_hyekyo_1.jpg',
-  songHyekyo2: '/assets/jewelry_boutique/celeb_song_hyekyo_2.jpg',
-  fanBingbing1: '/assets/jewelry_boutique/celeb_fan_bingbing_1.jpg',
-  fanBingbing2: '/assets/jewelry_boutique/celeb_fan_bingbing_2.jpg',
-  aishwarya: '/assets/jewelry_boutique/celeb_aishwarya_cannes.jpg',
-  modelGlamour: '/assets/jewelry_boutique/model_jewelry_glamour.jpg',
-  diamondNecklace: '/assets/jewelry_boutique/diamond_necklace_hero.jpg',
-  diamondTopaz: '/assets/jewelry_boutique/diamond_topaz_necklace.jpg',
-  diamondOnBlue: '/assets/jewelry_boutique/diamond_on_blue.jpg',
-  emeraldBracelet: '/assets/jewelry_boutique/emerald_diamond_bracelet.jpg',
-  goldWeddingRings: '/assets/jewelry_boutique/gold_wedding_rings.jpg',
-  threeStoneRing: '/assets/jewelry_boutique/diamond_three_stone_ring.jpg'
+  songHyekyo1: '/assets/Tang1/jewelry_boutique/celeb_song_hyekyo_1.jpg',
+  songHyekyo2: '/assets/Tang1/jewelry_boutique/celeb_song_hyekyo_2.jpg',
+  fanBingbing1: '/assets/Tang1/jewelry_boutique/celeb_fan_bingbing_1.jpg',
+  fanBingbing2: '/assets/Tang1/jewelry_boutique/celeb_fan_bingbing_2.jpg',
+  aishwarya: '/assets/Tang1/jewelry_boutique/celeb_aishwarya_cannes.jpg',
+  modelGlamour: '/assets/Tang1/jewelry_boutique/model_jewelry_glamour.jpg',
+  diamondNecklace: '/assets/Tang1/jewelry_boutique/diamond_necklace_hero.jpg',
+  diamondTopaz: '/assets/Tang1/jewelry_boutique/diamond_topaz_necklace.jpg',
+  diamondOnBlue: '/assets/Tang1/jewelry_boutique/diamond_on_blue.jpg',
+  emeraldBracelet: '/assets/Tang1/jewelry_boutique/emerald_diamond_bracelet.jpg',
+  goldWeddingRings: '/assets/Tang1/jewelry_boutique/gold_wedding_rings.jpg',
+  threeStoneRing: '/assets/Tang1/jewelry_boutique/diamond_three_stone_ring.jpg'
 } as const;
 
 // Module-level shared texture cache so real photos load asynchronously once without blocking Frame 0
@@ -980,6 +981,10 @@ function JewelryBoutiqueNpcActor({ spec }: { spec: JewelryBoutiqueNpcSpec }) {
     grp.rotation.y = THREE.MathUtils.lerp(grp.rotation.y, st.rotY, Math.min(1, dt * 8));
   });
 
+  const vrmNpcNum = 11 + (Math.abs(spec.seed) % 10);
+  const vrmUrl = `/models/npcs/npc${vrmNpcNum}.glb`;
+  const vrmMode = spec.pose === 'seated' ? 'seated_bench' : spec.role === 'staff' ? 'cashier' : 'standing';
+
   return (
     <group
       ref={groupRef}
@@ -987,13 +992,12 @@ function JewelryBoutiqueNpcActor({ spec }: { spec: JewelryBoutiqueNpcSpec }) {
       position={spec.position}
       rotation={[0, spec.rotationY, 0]}
     >
-      <ChibiAvatar
-        palette={palette}
-        pose={spec.pose ?? 'standing'}
+      <BlenderVrmNpcModel
+        url={vrmUrl}
+        mode={vrmMode}
+        seed={spec.seed}
         seatHeight={0.485}
-        isStaff={spec.role === 'staff'}
-        initialTexture={exprTextures.smile}
-        rigRefs={rigRefs}
+        heldProp={spec.role === 'staff' ? 'box' : 'phone'}
       />
     </group>
   );

@@ -4,7 +4,8 @@ import { MeshReflectorMaterial, Text } from '@react-three/drei';
 import * as THREE from 'three';
 import { LayeredZoneGroup } from './MallLodEngine';
 import { getSharedPhotoTexture, getSubtleCabinetPatternTexture, PHOTO_ASSETS } from './mallTextures';
-import { ChibiAvatar, ChibiRigRefs, resolveChibiPalette, useChibiExpressionTextures } from './ChibiAvatar';
+import { ChibiRigRefs, resolveChibiPalette, useChibiExpressionTextures } from './ChibiAvatar';
+import { BlenderVrmNpcModel } from './BlenderVrmNpcModel';
 import { LIVE_NPC_COLLIDERS } from './mallLayout';
 import { livePlayerTransform } from './characterRefinement';
 import { KnockableShopFixture } from './KnockableShopFixture';
@@ -655,23 +656,23 @@ function WatchBoutiqueNpcs() {
   return (
     <group name="watch-boutique-npcs">
       <group ref={staffBarRef} position={[14.55, 0, -18.2]} rotation={[0, Math.PI / 2, 0]}>
-        <ChibiAvatar palette={staffBarPalette} initialTexture={staffBarExpr.smile} rigRefs={staffBarRig} isStaff />
+        <BlenderVrmNpcModel url="/models/npcs/npc11.glb" mode="cashier" seed={7101} heldProp="none" />
       </group>
-      {/* Consultant standing & patrolling comfortably inside the hollow C-shaped circular center island with rear exit passage! */}
+      {/* Consultant standing & patrolling comfortably inside the hollow C-shaped circular center island */}
       <group ref={staffIslandRef} position={[21.75, 0, -18.35]} rotation={[0, 0, 0]}>
-        <ChibiAvatar palette={staffFloorPalette} initialTexture={staffFloorExpr.smile} rigRefs={staffIslandRig} isStaff />
+        <BlenderVrmNpcModel url="/models/npcs/npc12.glb" mode="standing" seed={7102} heldProp="box" />
       </group>
       <group ref={staffFloorRef} position={[20.5, 0, -25.45]}>
-        <ChibiAvatar palette={staffFloorPalette} initialTexture={staffFloorExpr.smile} rigRefs={staffFloorRig} isStaff />
+        <BlenderVrmNpcModel url="/models/npcs/npc13.glb" mode="standing" seed={7103} heldProp="none" />
       </group>
       <group ref={cust1Ref} position={[19.1, 0, -23.02]} rotation={[0, Math.PI, 0]}>
-        <ChibiAvatar palette={cust1Palette} initialTexture={cust1Expr.smile} rigRefs={cust1Rig} />
+        <BlenderVrmNpcModel url="/models/npcs/npc14.glb" mode="standing" seed={7104} heldProp="phone" />
       </group>
       <group ref={cust2Ref} position={[25.95, 0, -20.6]} rotation={[0, Math.PI / 2, 0]}>
-        <ChibiAvatar palette={cust2Palette} initialTexture={cust2Expr.smile} rigRefs={cust2Rig} />
+        <BlenderVrmNpcModel url="/models/npcs/npc15.glb" mode="standing" seed={7105} heldProp="none" />
       </group>
       <group ref={cust3Ref} position={[21.75, 0, -16.12]} rotation={[0, Math.PI, 0]}>
-        <ChibiAvatar palette={cust3Palette} initialTexture={cust3Expr.smile} rigRefs={cust3Rig} />
+        <BlenderVrmNpcModel url="/models/npcs/npc16.glb" mode="standing" seed={7106} heldProp="box" />
       </group>
     </group>
   );

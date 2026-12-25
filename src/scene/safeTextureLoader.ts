@@ -1,6 +1,8 @@
 import { useMemo } from 'react';
 import * as THREE from 'three';
-import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { getSharedCompressedGLTFLoader } from './gltfCompressionRuntime';
+import { calibrateMaterialTextureSlots } from './heroAssetAndArchPolish';
 import type { FacialExpression } from '../store/useGameStore';
 import {
   fetchBinaryWithLocalCache,
@@ -387,7 +389,7 @@ async function fetchArrayBufferWithRetry(url: string, maxRetries = 5): Promise<A
 
 function parseGlbArrayBuffer(buffer: ArrayBuffer, url: string): Promise<SafeGLTFResult> {
   return new Promise((resolve, reject) => {
-    const loader = new GLTFLoader();
+    const loader = getSharedCompressedGLTFLoader();
     const lastSlash = url.lastIndexOf('/');
     const basePath = lastSlash >= 0 ? url.slice(0, lastSlash + 1) : '/';
     loader.parse(
@@ -404,7 +406,9 @@ function parseGlbArrayBuffer(buffer: ArrayBuffer, url: string): Promise<SafeGLTF
           if (mesh.isMesh && mesh.material) {
             const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
             for (const m of mats) {
-              if (m?.name && !materials[m.name]) {
+              if (!m) continue;
+              calibrateMaterialTextureSlots(m);
+              if (m.name && !materials[m.name]) {
                 materials[m.name] = m;
               }
             }
@@ -494,4 +498,53 @@ export function useSafeGLTF(url: string, fallbackUrl?: string): SafeGLTFResult |
   }
 
   return entry.value ?? null;
+}
+
+const DISPOSABLE_MAT_TEX_KEYS = [
+  'map',
+  'normalMap',
+  'roughnessMap',
+  'metalnessMap',
+  'emissiveMap',
+  'aoMap',
+  'alphaMap',
+  'bumpMap'
+] as const;
+
+/**
+ * Explicitly disposes GPU geometries, materials, and textures of cached GLTF prototypes
+ * whose URL matches any of `patterns` (e.g. when departing a floor to reclaim WebGL VRAM).
+ * Raw compressed `.glb` binaries remain in local IndexedDB cache for fast reload on return.
+ */
+export function evictSafeGltfCacheMatching(patterns: readonly RegExp[]): number {
+  let evicted = 0;
+  for (const [cacheKey, entry] of Array.from(gltfCache.entries())) {
+    if (entry.status !== 'fulfilled') continue;
+    if (!patterns.some((re) => re.test(cacheKey))) continue;
+    const root = entry.value?.scene;
+    if (root) {
+      root.traverse((obj) => {
+        const mesh = obj as THREE.Mesh;
+        if (!mesh.isMesh) return;
+        if (mesh.geometry) {
+          mesh.geometry.dispose();
+        }
+        const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+        for (const mat of mats) {
+          if (!mat) continue;
+          const mAny = mat as unknown as Record<string, unknown>;
+          for (const key of DISPOSABLE_MAT_TEX_KEYS) {
+            const tex = mAny[key] as THREE.Texture | undefined;
+            if (tex && typeof tex.dispose === 'function') {
+              tex.dispose();
+            }
+          }
+          mat.dispose();
+        }
+      });
+    }
+    gltfCache.delete(cacheKey);
+    evicted++;
+  }
+  return evicted;
 }

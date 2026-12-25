@@ -30,39 +30,39 @@ const CHARACTER_EXPRESSION_URLS: Record<FacialExpression, string> = {
 
 const CORE_3D_MODELS: ReadonlyArray<{ url: string; fallback?: string; label: string }> = [
   {
-    url: '/models/character-studio.glb',
-    fallback: '/models/character.glb',
-    label: 'Đang tải mô hình 3D nhân vật chính về bộ nhớ máy...'
+    url: '/models/characters/kjjm/character-studio.glb?v=11',
+    fallback: '/models/characters/kjjm/character.glb',
+    label: 'Đang tải mô hình 3D nhân vật chính Kjjm về bộ nhớ máy...'
   },
   {
-    url: '/models/character-wardrobe.glb',
+    url: '/models/characters/kjjm/Outfit/wardrobe_pack.glb',
     label: 'Đang tải bộ trang phục 3D vào bộ nhớ tạm...'
   },
   {
-    url: '/models/FullBody2.glb',
-    label: 'Đang tải hình thể 3D chi tiết về bộ nhớ máy...'
+    url: '/models/shops/showroom/hyundai_tucson_2025.glb',
+    label: 'Đang tải mô hình 3D ô tô Hyundai Tucson 2025...'
   }
 ];
 
 const EXTRA_POSTER_URLS: readonly string[] = [
   '/textures/character-face.png',
   '/textures/plaza-backdrop.jpg',
-  '/assets/aistudio/y-nghia-logo-hyundai_c74ba701.jpg',
-  '/assets/aistudio/IMG_5bc6776f-b1e9-4688-9330-cd3e93cb72aa_1cadf443.jpg',
-  '/assets/aistudio/hyundai_Tay_Ninh__1__24f2dad9.jpg',
-  '/assets/aistudio/IMG_47f9d8ad-cc28-46e0-807f-8eaf8df81f97_24f2dad9.jpg',
-  '/assets/jewelry_boutique/celeb_song_hyekyo_1.jpg',
-  '/assets/jewelry_boutique/celeb_song_hyekyo_2.jpg',
-  '/assets/jewelry_boutique/celeb_fan_bingbing_1.jpg',
-  '/assets/jewelry_boutique/celeb_fan_bingbing_2.jpg',
-  '/assets/jewelry_boutique/celeb_aishwarya_cannes.jpg',
-  '/assets/jewelry_boutique/model_jewelry_glamour.jpg',
-  '/assets/jewelry_boutique/diamond_necklace_hero.jpg',
-  '/assets/jewelry_boutique/diamond_topaz_necklace.jpg',
-  '/assets/jewelry_boutique/diamond_on_blue.jpg',
-  '/assets/jewelry_boutique/emerald_diamond_bracelet.jpg',
-  '/assets/jewelry_boutique/gold_wedding_rings.jpg',
-  '/assets/jewelry_boutique/diamond_three_stone_ring.jpg'
+  '/assets/Tang1/aistudio/y-nghia-logo-hyundai_c74ba701.jpg',
+  '/assets/Tang1/aistudio/IMG_5bc6776f-b1e9-4688-9330-cd3e93cb72aa_1cadf443.jpg',
+  '/assets/Tang1/aistudio/hyundai_Tay_Ninh__1__24f2dad9.jpg',
+  '/assets/Tang1/aistudio/IMG_47f9d8ad-cc28-46e0-807f-8eaf8df81f97_24f2dad9.jpg',
+  '/assets/Tang1/jewelry_boutique/celeb_song_hyekyo_1.jpg',
+  '/assets/Tang1/jewelry_boutique/celeb_song_hyekyo_2.jpg',
+  '/assets/Tang1/jewelry_boutique/celeb_fan_bingbing_1.jpg',
+  '/assets/Tang1/jewelry_boutique/celeb_fan_bingbing_2.jpg',
+  '/assets/Tang1/jewelry_boutique/celeb_aishwarya_cannes.jpg',
+  '/assets/Tang1/jewelry_boutique/model_jewelry_glamour.jpg',
+  '/assets/Tang1/jewelry_boutique/diamond_necklace_hero.jpg',
+  '/assets/Tang1/jewelry_boutique/diamond_topaz_necklace.jpg',
+  '/assets/Tang1/jewelry_boutique/diamond_on_blue.jpg',
+  '/assets/Tang1/jewelry_boutique/emerald_diamond_bracelet.jpg',
+  '/assets/Tang1/jewelry_boutique/gold_wedding_rings.jpg',
+  '/assets/Tang1/jewelry_boutique/diamond_three_stone_ring.jpg'
 ];
 
 let preloadSingleton: Promise<void> | null = null;
@@ -122,23 +122,24 @@ export function preloadAllGameAssetsToLocalCache(
     ]);
     emit(12, 'Đang tải nhạc nền & dữ liệu gian hàng vào bộ nhớ máy...');
 
-    // Stage 2: Download & parse core 3D GLB character/wardrobe models into local IndexedDB + RAM (12% -> 36%)
+    // Stage 2: Download & parse core 3D GLB character/wardrobe models in parallel into local IndexedDB + RAM (12% -> 36%)
     let modelDone = 0;
-    for (const item of CORE_3D_MODELS) {
-      emit(12 + (modelDone / CORE_3D_MODELS.length) * 24, item.label);
-      try {
-        await preloadSafeGLTF(item.url, item.fallback);
-      } catch {
-        // Non-fatal; useSafeGLTF handles graceful fallback
-      }
-      modelDone++;
-      emit(
-        12 + (modelDone / CORE_3D_MODELS.length) * 24,
-        modelDone < CORE_3D_MODELS.length
-          ? CORE_3D_MODELS[modelDone].label
-          : 'Đang tải trước kho Model 3D đồ vật & cửa hàng (LOD 0-1-2) về máy...'
-      );
-    }
+    await Promise.allSettled(
+      CORE_3D_MODELS.map(async (item) => {
+        try {
+          await preloadSafeGLTF(item.url, item.fallback);
+        } catch {
+          // Non-fatal; useSafeGLTF handles graceful fallback
+        }
+        modelDone++;
+        emit(
+          12 + (modelDone / CORE_3D_MODELS.length) * 24,
+          modelDone < CORE_3D_MODELS.length
+            ? item.label
+            : 'Đang tải trước kho Model 3D đồ vật & cửa hàng (LOD 0-1-2) về máy...'
+        );
+      })
+    );
 
     // Stage 3: Preload ALL 132 pre-generated 3D .glb LOD assets (LOD0/LOD1/LOD2) into Local IndexedDB (36% -> 58%)
     // Raw .glb binaries stay cached locally and only upload to GPU VRAM dynamically by distance!
@@ -179,7 +180,7 @@ export function preloadAllGameAssetsToLocalCache(
 
     const totalPosters = uniquePosterUrls.length;
     let completedPosters = 0;
-    const concurrency = 6;
+    const concurrency = 12;
     let cursor = 0;
 
     const worker = async () => {

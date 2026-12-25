@@ -1951,6 +1951,7 @@ export function WinMartInteractiveCheckoutLane({
 }) {
   const isCharacterView = useGameStore((s) => s.isCharacterView);
   const isMirrorMode = useGameStore((s) => s.isMirrorMode);
+  const isInCar = useGameStore((s) => s.carBoardingState !== 'outside');
   const checkoutPhase = useGameStore((s) => s.winMartCheckoutPhase);
   const basketItems = useGameStore((s) => s.winMartBasketItems);
   const scannedItems = useGameStore((s) => s.winMartScannedItems);
@@ -2589,7 +2590,7 @@ export function WinMartInteractiveCheckoutLane({
           initialTexture={cashierExpr.smile}
           rigRefs={cashierRigRef}
         />
-        {!isCharacterView && !isMirrorMode && (
+        {!isCharacterView && !isMirrorMode && !isInCar && (
           <Billboard position={[0, 1.88, 0]}>
             <Text fontSize={0.10} fontWeight={700} color="#fef08a" anchorX="center" anchorY="middle">
               {`Thu ngân Quầy ${displayNumber}`}
@@ -2607,7 +2608,7 @@ export function WinMartInteractiveCheckoutLane({
             initialTexture={queueExpr.neutral}
             rigRefs={queueNpcRigRef}
           />
-          {!isCharacterView && !isMirrorMode && (
+          {!isCharacterView && !isMirrorMode && !isInCar && (
             <Billboard position={[0, 1.88, 0]}>
               <Text fontSize={0.095} fontWeight={700} color="#f8fafc" anchorX="center" anchorY="middle">
                 Khách đang thanh toán

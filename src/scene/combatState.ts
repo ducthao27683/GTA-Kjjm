@@ -1,5 +1,25 @@
 export type PlayerCombatMove = 'punch' | 'kick' | 'slap' | 'knee' | 'shove' | 'yank' | 'pickup';
 
+/**
+ * Strict Combat Rule:
+ * Player may ONLY punch / kick Security Guards (`guard`, `baove`), Police (`police`, `linhcs`),
+ * or Gangsters / Thugs (`gangster`, `thug`, `dau_gau`).
+ * Ordinary mall shoppers, diners, couples, families, and shop staff are 100% protected from combat!
+ */
+export function isFightableNpcId(npcId: string | null | undefined): boolean {
+  if (!npcId) return false;
+  const lower = npcId.toLowerCase();
+  return (
+    lower.includes('guard') ||
+    lower.includes('baove') ||
+    lower.includes('police') ||
+    lower.includes('linhcs') ||
+    lower.includes('gangster') ||
+    lower.includes('thug') ||
+    lower.includes('dau_gau')
+  );
+}
+
 export interface NearbyMirrorNpcInfo {
   id: string;
   shopId: 'clothing' | 'canifa' | 'sports' | 'shoes';
@@ -35,6 +55,8 @@ export interface LiveCombatBus {
   /** Live world coordinates of the shop staff currently grabbing the player's bags */
   shopliftStaffX: number;
   shopliftStaffZ: number;
+  /** True whenever player is inside/on any vehicle (car, motorbike, kick scooter, skateboard, inline skates) */
+  vehicleLocked: boolean;
 }
 
 export const liveCombatBus: LiveCombatBus = {
@@ -54,7 +76,8 @@ export const liveCombatBus: LiveCombatBus = {
   nearbyPgX: 0,
   nearbyPgZ: 0,
   shopliftStaffX: 0,
-  shopliftStaffZ: 0
+  shopliftStaffZ: 0,
+  vehicleLocked: false
 };
 
 export function triggerPlayerCombatMove(
@@ -62,6 +85,9 @@ export function triggerPlayerCombatMove(
   targetNpcId: string | null,
   targetPos?: { x: number; z: number }
 ): boolean {
+  if (liveCombatBus.vehicleLocked) {
+    return false;
+  }
   const now = performance.now();
   const minCooldown = move === 'yank' ? 600 : move === 'pickup' ? 500 : 320;
   if (now - liveCombatBus.attackStartedAtMs < minCooldown) {

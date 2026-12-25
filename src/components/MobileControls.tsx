@@ -18,6 +18,11 @@ export function MobileControls() {
   const seatedFountainSeatId = useGameStore((s) => s.seatedFountainSeatId);
   const seatedBbqSeatId = useGameStore((s) => s.seatedBbqSeatId);
   const seatedSalonStationId = useGameStore((s) => s.seatedSalonStationId);
+  const seatedArcadeSeatId = useGameStore((s) => s.seatedArcadeSeatId);
+  const seatedFishSeatId = useGameStore((s) => s.seatedFishSeatId);
+  const isFishShooterOpen = useGameStore((s) => s.isFishShooterOpen);
+  const activeGunCabinetId = useGameStore((s) => s.activeGunCabinetId);
+  const activeClawZoneId = useGameStore((s) => s.activeClawZoneId);
   const bbqMenuOpen = useGameStore((s) => s.bbqMenuOpen);
   const restroomToiletStallId = useGameStore((s) => s.restroomToiletStallId);
   const restroomHandWashActive = useGameStore((s) => s.restroomHandWashActive);
@@ -55,6 +60,11 @@ export function MobileControls() {
     seatedFountainSeatId ||
     seatedBbqSeatId ||
     seatedSalonStationId ||
+    seatedArcadeSeatId ||
+    seatedFishSeatId ||
+    isFishShooterOpen ||
+    activeGunCabinetId ||
+    activeClawZoneId ||
     bbqMenuOpen ||
     restroomToiletStallId ||
     restroomHandWashActive ||

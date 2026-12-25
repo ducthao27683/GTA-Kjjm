@@ -19,8 +19,10 @@ import {
 } from './MallLodEngine';
 import {
   createLocalCachedProceduralTexture,
+  getSharedArchitecturalPanelSurfaceMap,
   markSharedGpuAsset
 } from './staticModelLocalCache';
+import { getSharedRoundedBoxGeo } from './roundedCushionGeo';
 
 export type Box = [x: number, y: number, z: number, width: number, height: number, depth: number];
 
@@ -38,30 +40,59 @@ export function mallTexture(width: number, height: number, paint: (ctx: CanvasRe
 
 export function createOakPanel() {
   const tex = createLocalCachedProceduralTexture(
-    'atrium_oak_panel_v1',
-    256,
+    'atrium_oak_panel_v2',
+    512,
     512,
     (ctx) => {
-      const base = ctx.createLinearGradient(0, 0, 256, 0);
-      base.addColorStop(0, '#9d693c');
-      base.addColorStop(0.45, '#cd9b65');
-      base.addColorStop(1, '#ae7847');
+      const base = ctx.createLinearGradient(0, 0, 512, 0);
+      base.addColorStop(0, '#85532c');
+      base.addColorStop(0.28, '#b98350');
+      base.addColorStop(0.54, '#cfa06c');
+      base.addColorStop(0.82, '#b37b49');
+      base.addColorStop(1, '#8c5830');
       ctx.fillStyle = base;
-      ctx.fillRect(0, 0, 256, 512);
-      for (let i = 0; i < 240; i++) {
-        const x = (i * 137.43) % 256;
-        ctx.strokeStyle = i % 3 === 0 ? '#f0c89742' : '#5b341829';
-        ctx.lineWidth = 0.45 + (i % 5) * 0.23;
+      ctx.fillRect(0, 0, 512, 512);
+
+      // Subtle vertical satin sheen variation across architectural veneer planks
+      for (let p = 0; p < 4; p++) {
+        const px = p * 128;
+        const plankGrad = ctx.createLinearGradient(px, 0, px + 128, 0);
+        plankGrad.addColorStop(0, 'rgba(42, 22, 10, 0.14)');
+        plankGrad.addColorStop(0.5, 'rgba(255, 232, 198, 0.08)');
+        plankGrad.addColorStop(1, 'rgba(48, 25, 11, 0.16)');
+        ctx.fillStyle = plankGrad;
+        ctx.fillRect(px, 0, 128, 512);
+        ctx.fillStyle = 'rgba(46, 24, 10, 0.42)';
+        ctx.fillRect(px, 0, 2, 512);
+        ctx.fillStyle = 'rgba(255, 226, 186, 0.18)';
+        ctx.fillRect(px + 2, 0, 1.5, 512);
+      }
+
+      // Organic cathedral oak grain fibers & fine dark pores
+      for (let i = 0; i < 420; i++) {
+        const x = (i * 173.43) % 512;
+        ctx.strokeStyle =
+          i % 4 === 0
+            ? 'rgba(248, 214, 168, 0.25)'
+            : i % 2 === 0
+              ? 'rgba(82, 44, 18, 0.22)'
+              : 'rgba(58, 30, 12, 0.15)';
+        ctx.lineWidth = 0.55 + (i % 5) * 0.28;
         ctx.beginPath();
         ctx.moveTo(x, 0);
-        ctx.bezierCurveTo(x + Math.sin(i) * 14, 160, x - Math.sin(i) * 10, 330, x + Math.sin(i) * 4, 512);
+        ctx.bezierCurveTo(
+          x + Math.sin(i * 0.7) * 22,
+          165,
+          x - Math.cos(i * 0.9) * 18,
+          340,
+          x + Math.sin(i * 1.1) * 8,
+          512
+        );
         ctx.stroke();
       }
-      ctx.fillStyle = '#5a3c2888';
-      ctx.fillRect(0, 0, 2, 512);
     },
     (t) => {
-      t.anisotropy = 4;
+      t.anisotropy = 8;
     }
   );
   return markSharedGpuAsset(tex);
@@ -69,35 +100,37 @@ export function createOakPanel() {
 
 export function createDarkPatternedStonePotTexture() {
   const tex = createLocalCachedProceduralTexture(
-    'atrium_stone_pot_v1',
+    'atrium_stone_pot_v2',
     512,
     256,
     (ctx) => {
       const bg = ctx.createLinearGradient(0, 0, 0, 256);
-      bg.addColorStop(0, '#2c3038');
-      bg.addColorStop(0.5, '#20232a');
-      bg.addColorStop(1, '#16181d');
+      bg.addColorStop(0, '#303540');
+      bg.addColorStop(0.48, '#21252d');
+      bg.addColorStop(1, '#13161b');
       ctx.fillStyle = bg;
       ctx.fillRect(0, 0, 512, 256);
 
-      for (let i = 0; i < 900; i++) {
+      for (let i = 0; i < 1200; i++) {
         const sx = (i * 73.7) % 512;
         const sy = (i * 41.3) % 256;
-        ctx.fillStyle = i % 2 === 0 ? 'rgba(96, 104, 118, 0.22)' : 'rgba(10, 12, 15, 0.32)';
-        ctx.fillRect(sx, sy, 2.2, 2.2);
+        ctx.fillStyle = i % 3 === 0 ? 'rgba(138, 148, 165, 0.20)' : 'rgba(8, 10, 14, 0.34)';
+        ctx.fillRect(sx, sy, 2.0, 2.0);
       }
 
       for (const by of [38, 66, 186, 214]) {
-        ctx.fillStyle = '#4e5563';
-        ctx.fillRect(0, by, 512, 4);
-        ctx.fillStyle = '#0e1014';
-        ctx.fillRect(0, by + 4, 512, 3);
+        ctx.fillStyle = '#5c6475';
+        ctx.fillRect(0, by, 512, 3.5);
+        ctx.fillStyle = '#8b95a844';
+        ctx.fillRect(0, by, 512, 1.2);
+        ctx.fillStyle = '#0b0d11';
+        ctx.fillRect(0, by + 3.5, 512, 3.2);
       }
 
       for (let x = 0; x < 512; x += 64) {
         const cx = x + 32;
         const cy = 126;
-        ctx.strokeStyle = '#626b7a';
+        ctx.strokeStyle = '#737e91';
         ctx.lineWidth = 3.2;
         ctx.beginPath();
         ctx.moveTo(cx, cy - 36);
@@ -107,13 +140,13 @@ export function createDarkPatternedStonePotTexture() {
         ctx.closePath();
         ctx.stroke();
 
-        ctx.strokeStyle = '#48505e';
+        ctx.strokeStyle = '#505969';
         ctx.lineWidth = 2.2;
         ctx.beginPath();
         ctx.arc(cx, cy, 13, 0, Math.PI * 2);
         ctx.stroke();
 
-        ctx.fillStyle = '#6b7485';
+        ctx.fillStyle = '#8792a6';
         ctx.beginPath();
         ctx.arc(cx, cy, 4.5, 0, Math.PI * 2);
         ctx.fill();
@@ -122,27 +155,64 @@ export function createDarkPatternedStonePotTexture() {
     (t) => {
       t.wrapS = THREE.RepeatWrapping;
       t.wrapT = THREE.ClampToEdgeWrapping;
-      t.anisotropy = 4;
+      t.anisotropy = 8;
     }
   );
   return markSharedGpuAsset(tex);
 }
 
 export function createRetailEnvironment() {
-  const env = mallTexture(512, 256, (ctx) => {
-    ctx.fillStyle = '#736c64';
-    ctx.fillRect(0, 0, 512, 256);
-    ctx.fillStyle = '#b3a89c';
-    ctx.fillRect(0, 0, 512, 62);
-    for (let x = 0; x < 512; x += 128) {
-      ctx.fillStyle = '#3a3837';
-      ctx.fillRect(x, 65, 128, 28);
-      ctx.fillStyle = '#fff0d5';
-      ctx.fillRect(x + 5, 63, 116, 6);
-      ctx.fillStyle = '#ebf5ff';
-      ctx.fillRect(x + 28, 17, 66, 25);
-      ctx.fillStyle = '#fffbeb';
-      for (let i = 0; i < 5; i++) ctx.fillRect(x + i * 22 + 10, 86, 5, 4);
+  // Lightweight 256x256 equirectangular interior reflection map for PMREMGenerator (60 FPS mobile target!)
+  const env = mallTexture(256, 256, (ctx) => {
+    const sky = ctx.createLinearGradient(0, 0, 0, 256);
+    sky.addColorStop(0.0, '#ddebf9');
+    sky.addColorStop(0.18, '#cfc4b6');
+    sky.addColorStop(0.38, '#7f756b');
+    sky.addColorStop(0.55, '#4b453f');
+    sky.addColorStop(0.78, '#322d29');
+    sky.addColorStop(1.0, '#1c1917');
+    ctx.fillStyle = sky;
+    ctx.fillRect(0, 0, 256, 256);
+
+    // 8 Architectural Atrium Bays: skylight diffusers + linear ceiling LED strips + dark Fresnel contrast bands
+    for (let x = 0; x < 256; x += 32) {
+      const bayGrad = ctx.createLinearGradient(x + 4, 6, x + 4, 44);
+      bayGrad.addColorStop(0, '#ffffff');
+      bayGrad.addColorStop(0.65, '#eef5fc');
+      bayGrad.addColorStop(1, '#d6e3f2');
+      ctx.fillStyle = bayGrad;
+      ctx.fillRect(x + 4, 8, 24, 32);
+
+      // Soft linear ceiling LED ribbon
+      const tubeGrad = ctx.createLinearGradient(x, 42, x, 58);
+      tubeGrad.addColorStop(0, 'rgba(255, 250, 238, 0.0)');
+      tubeGrad.addColorStop(0.5, 'rgba(255, 248, 232, 0.92)');
+      tubeGrad.addColorStop(1, 'rgba(255, 250, 238, 0.0)');
+      ctx.fillStyle = tubeGrad;
+      ctx.fillRect(x + 1, 42, 30, 16);
+
+      // Dark recessed coffer shadow band for realistic chrome, elevator & glass Fresnel edges
+      ctx.fillStyle = '#272422';
+      ctx.fillRect(x, 62, 32, 26);
+
+      // Warm champagne-gold mezzanine cove LED strip
+      ctx.fillStyle = '#ffe9c4';
+      ctx.fillRect(x + 2, 58, 28, 5);
+
+      // Lower boutique warm showcase window bounce
+      ctx.fillStyle = 'rgba(255, 226, 184, 0.46)';
+      ctx.fillRect(x + 3, 98, 26, 18);
+
+      // Soft recessed downlight specular pools
+      for (let i = 0; i < 3; i++) {
+        const cx = x + i * 10 + 6;
+        const cy = 78;
+        const rad = ctx.createRadialGradient(cx, cy, 0.5, cx, cy, 5);
+        rad.addColorStop(0, 'rgba(255, 253, 245, 0.95)');
+        rad.addColorStop(1, 'rgba(255, 247, 230, 0.0)');
+        ctx.fillStyle = rad;
+        ctx.fillRect(cx - 5, cy - 5, 10, 10);
+      }
     }
   });
   env.mapping = THREE.EquirectangularReflectionMapping;
@@ -180,18 +250,18 @@ export function ArchitectureBoxes({
     mesh.instanceMatrix.needsUpdate = true;
     mesh.computeBoundingSphere();
   }, [boxes]);
+  const beveledBoxGeo = useMemo(() => getSharedRoundedBoxGeo(1, 1, 1, 0.016, 0.016), []);
   return (
     <instancedMesh
       ref={ref}
-      args={[undefined, undefined, boxes.length]}
-      receiveShadow={opacity === 1 && !glow}
+      args={[beveledBoxGeo, undefined, boxes.length]}
     >
-      <boxGeometry />
       <meshStandardMaterial
         color={color}
         map={map}
         roughness={roughness}
         metalness={metalness}
+        envMapIntensity={opacity === 1 && !glow ? 0.85 : 0.35}
         transparent={opacity < 1}
         opacity={opacity}
         depthWrite={opacity === 1}
@@ -430,43 +500,63 @@ function addGypsumCofferBay(cx: number, cz: number, w: number, d: number) {
 }
 
 // 1) North & South 10m outer perimeter corridors (Z = ±58.0, width 10m)
-// Coffer bays centered at x = -50..+50 step 12.5 (w = 10.2 -> edges at x ± 5.1, z ± 2.1).
-// Place 3 round downlights cleanly centered inside each bay (clearance >= 2.1m from every LED strip!).
+// Dense crisp white round recessed LED downlights (center row + twin flanking rows) for even supermarket brightness!
 for (let x = -50.0; x <= 50.0; x += 12.5) {
   addGypsumCofferBay(x, -58.0, 10.2, 4.2);
   addGypsumCofferBay(x, 58.0, 10.2, 4.2);
-  for (const dx of [-2.8, 0.0, 2.8]) {
-    addRoundCeilingLight(x + dx, -58.0, 0.26);
-    addRoundCeilingLight(x + dx, 58.0, 0.26);
+  for (const dx of [-3.6, -1.2, 1.2, 3.6]) {
+    addRoundCeilingLight(x + dx, -58.0, 0.25);
+    addRoundCeilingLight(x + dx, 58.0, 0.25);
   }
+}
+for (let x = -54.0; x <= 54.0; x += 4.5) {
+  addRoundCeilingLight(x, -54.8, 0.22);
+  addRoundCeilingLight(x, -61.0, 0.22);
+  addRoundCeilingLight(x, 54.8, 0.22);
+  addRoundCeilingLight(x, 61.0, 0.22);
 }
 
 // 2) North & South 10m inter-shop horizontal corridors (Z = ±33.0, width 10m!)
-// Coffer bays centered at x = -48..+48 step 12.0 (w = 9.6 -> edges at x ± 4.8, z ± 2.1).
-// Place 3 round downlights cleanly centered inside each bay (clearance >= 2.1m from every LED strip!).
 for (let x = -48.0; x <= 48.0; x += 12.0) {
   addGypsumCofferBay(x, -33.0, 9.6, 4.2);
   addGypsumCofferBay(x, 33.0, 9.6, 4.2);
-  for (const dx of [-2.6, 0.0, 2.6]) {
+  for (const dx of [-3.4, -1.15, 1.15, 3.4]) {
     addRoundCeilingLight(x + dx, -33.0, 0.25);
     addRoundCeilingLight(x + dx, 33.0, 0.25);
   }
 }
+for (let x = -52.0; x <= 52.0; x += 4.0) {
+  addRoundCeilingLight(x, -30.0, 0.22);
+  addRoundCeilingLight(x, -36.0, 0.22);
+  addRoundCeilingLight(x, 30.0, 0.22);
+  addRoundCeilingLight(x, 36.0, 0.22);
+}
 
 // 3) West & East 10m perimeter walkways (X = ±58.0, width 10m)
-// Coffer bays centered at z = -44..+44 step 11.0 (w = 4.2, d = 9.0 -> edges at x ± 2.1, z ± 4.5).
-// Place 2 round downlights cleanly centered inside each bay + clear corner intersections.
 for (let z = -44.0; z <= 44.0; z += 11.0) {
   addGypsumCofferBay(-58.0, z, 4.2, 9.0);
   addGypsumCofferBay(58.0, z, 4.2, 9.0);
-  for (const dz of [-2.2, 2.2]) {
-    addRoundCeilingLight(-58.0, z + dz, 0.26);
-    addRoundCeilingLight(58.0, z + dz, 0.26);
+  for (const dz of [-3.0, 0.0, 3.0]) {
+    addRoundCeilingLight(-58.0, z + dz, 0.25);
+    addRoundCeilingLight(58.0, z + dz, 0.25);
   }
 }
+for (let z = -52.0; z <= 52.0; z += 4.5) {
+  addRoundCeilingLight(-54.8, z, 0.22);
+  addRoundCeilingLight(-61.0, z, 0.22);
+  addRoundCeilingLight(54.8, z, 0.22);
+  addRoundCeilingLight(61.0, z, 0.22);
+}
 for (const cz of [-58.0, -52.5, 52.5, 58.0]) {
-  addRoundCeilingLight(-58.0, cz, 0.26);
-  addRoundCeilingLight(58.0, cz, 0.26);
+  addRoundCeilingLight(-58.0, cz, 0.25);
+  addRoundCeilingLight(58.0, cz, 0.25);
+}
+
+// 3B) Additional Ceiling White Round LED Grid over North & South Outer Retail Zones (Z = ±45.5)
+for (let x = -48.0; x <= 48.0; x += 6.0) {
+  for (const rz of [-49.5, -45.5, -41.5, 41.5, 45.5, 49.5]) {
+    addRoundCeilingLight(x, rz, 0.23);
+  }
 }
 
 // 4) Hyundai Tucson Car Showcase Ceiling (X ∈ [-53.0, -28.0], Z ∈ [-13.0, +13.0])
@@ -531,10 +621,10 @@ addBalustradeEdge('x', 57.0, -57.0, 57.0, FLOOR3_Y, FLOOR3_H);
 addBalustradeEdge('z', -57.0, -57.0, 57.0, FLOOR3_Y, FLOOR3_H);
 addBalustradeEdge('z', 57.0, -57.0, 57.0, FLOOR3_Y, FLOOR3_H);
 
-// 4. Soaring Y = 16.2m Skylight Roof Steel Truss Grid spanning the open 126m × 126m atrium
+// 4. High Soaring Y = 18.2m Skylight Roof Steel Truss Grid (pushed well above Floor 2/3 flight space!)
 for (let t = -56; t <= 56; t += 8) {
-  skylightTrusses.push([0, 16.02, t, 126.0, 0.26, 0.18]);
-  skylightTrusses.push([t, 16.02, 0, 0.18, 0.26, 126.0]);
+  skylightTrusses.push([0, 18.02, t, 126.0, 0.26, 0.18]);
+  skylightTrusses.push([t, 18.02, 0, 0.18, 0.26, 126.0]);
 }
 
 // Separate Floor 2 vs Floor 3 balustrade arrays for Floor-Aware LOD (simplify opposite floor!)
@@ -1159,16 +1249,21 @@ function CorridorSconcePainting({ spec }: { spec: CorridorArtSpec }) {
         <planeGeometry args={[spec.width + 0.05, spec.height + 0.05]} />
         <meshStandardMaterial color="#f8f5ef" roughness={0.62} />
       </mesh>
-      {/* Illuminated art canvas */}
+      {/* Illuminated architectural print art canvas with subtle procedural roughness & bump */}
       <mesh position={[0, 0, 0.068]}>
         <planeGeometry args={[spec.width - 0.14, spec.height - 0.14]} />
         <meshStandardMaterial
           map={tex}
+          roughnessMap={getSharedArchitecturalPanelSurfaceMap()}
+          bumpMap={getSharedArchitecturalPanelSurfaceMap()}
+          bumpScale={0.0045}
           color="#ffffff"
           emissive="#fff6e0"
           emissiveMap={tex}
-          emissiveIntensity={0.28}
-          roughness={0.34}
+          emissiveIntensity={0.22}
+          roughness={0.38}
+          metalness={0.03}
+          envMapIntensity={0.75}
         />
       </mesh>
       {/* Warm brass picture-light wall sconce illuminating the painting from above */}
@@ -1197,7 +1292,7 @@ function CorridorSconcePainting({ spec }: { spec: CorridorArtSpec }) {
           <meshBasicMaterial
             color="#ffefc2"
             transparent
-            opacity={0.14}
+            opacity={0.065}
             depthWrite={false}
             blending={THREE.AdditiveBlending}
           />
@@ -1332,59 +1427,59 @@ export function AtriumArchitecture({
           >
             <boxGeometry args={[w, h, d]} />
             <meshStandardMaterial
-              color="#faf5ec"
-              emissive="#f6efe2"
-              emissiveIntensity={0.28}
-              roughness={0.56}
-              metalness={0}
+              color="#faf5ed"
+              emissive="#f5ecdd"
+              emissiveIntensity={0.25}
+              roughness={0.48}
+              metalness={0.02}
             />
           </mesh>
         ))}
-        {/* Floor 1 ceiling coffers, recessed LED channels & downlights: only detailed when standing on Floor 1! */}
+        {/* Floor 1 ceiling coffers, recessed LED channels & dense crisp white round LED downlights */}
         {activeFloor === 1 && (
           <>
-            <ArchitectureBoxes boxes={gypsumTrim} color="#ffffff" roughness={0.44} glow={0.18} />
-            <ArchitectureBoxes boxes={recessedLedStrips} color="#fff7e2" glow={2.35} />
-            <ArchitectureCeilingDiscs discs={roundLampBezels} color="#e5e7eb" roughness={0.32} metalness={0.45} />
-            <ArchitectureCeilingDiscs discs={roundLampLenses} color="#fffaf0" glow={2.65} />
+            <ArchitectureBoxes boxes={gypsumTrim} color="#ffffff" roughness={0.38} glow={0.16} />
+            <ArchitectureBoxes boxes={recessedLedStrips} color="#fff7e6" glow={2.35} />
+            <ArchitectureCeilingDiscs discs={roundLampBezels} color="#e2e8f0" roughness={0.28} metalness={0.55} />
+            <ArchitectureCeilingDiscs discs={roundLampLenses} color="#ffffff" glow={3.15} />
           </>
         )}
       </group>
       {/* Floor 2 void balustrade (visible from Floor 1 & Floor 2) */}
-      <ArchitectureBoxes boxes={floor2Oak} color="#ffffff" map={oakMap} roughness={0.54} />
-      <ArchitectureBoxes boxes={floor2Rail} color="#b8c2ce" metalness={0.82} roughness={0.22} />
-      <ArchitectureBoxes boxes={floor2Glass} color="#91b9b5" roughness={0.16} opacity={0.27} />
-      <ArchitectureBoxes boxes={floor2Cove} color="#ffd39d" glow={1.7} />
+      <ArchitectureBoxes boxes={floor2Oak} color="#ffffff" map={oakMap} roughness={0.44} />
+      <ArchitectureBoxes boxes={floor2Rail} color="#c5cfdb" metalness={0.88} roughness={0.18} />
+      <ArchitectureBoxes boxes={floor2Glass} color="#a3cbc7" roughness={0.10} opacity={0.28} />
+      <ArchitectureBoxes boxes={floor2Cove} color="#ffd59e" glow={1.95} />
 
       {/* Floor 3 upper gallery balustrade details: simplified on Floor 1, full detail when ascending to Floor 2! */}
       {activeFloor === 2 && (
         <>
-          <ArchitectureBoxes boxes={floor3Oak} color="#ffffff" map={oakMap} roughness={0.54} />
-          <ArchitectureBoxes boxes={floor3Rail} color="#b8c2ce" metalness={0.82} roughness={0.22} />
-          <ArchitectureBoxes boxes={floor3Glass} color="#91b9b5" roughness={0.16} opacity={0.27} />
-          <ArchitectureBoxes boxes={floor3Cove} color="#ffd39d" glow={1.7} />
+          <ArchitectureBoxes boxes={floor3Oak} color="#ffffff" map={oakMap} roughness={0.44} />
+          <ArchitectureBoxes boxes={floor3Rail} color="#c5cfdb" metalness={0.88} roughness={0.18} />
+          <ArchitectureBoxes boxes={floor3Glass} color="#a3cbc7" roughness={0.10} opacity={0.28} />
+          <ArchitectureBoxes boxes={floor3Cove} color="#ffd59e" glow={1.95} />
         </>
       )}
-      {lamps.length > 0 && <ArchitectureBoxes boxes={lamps} color="#fff2db" glow={2.2} />}
+      {lamps.length > 0 && <ArchitectureBoxes boxes={lamps} color="#fff2db" glow={2.4} />}
 
-      {/* 4. SOARING 16.2m SKYLIGHT & ARCHITECTURAL TRUSS ROOF OVER OPEN ATRIUM */}
+      {/* 4. HIGH SOARING 18.4m SKYLIGHT & SOFT WIDE-DIFFUSED CEILING BAYS (never glares on Floor 2/3 flying riders!) */}
       <group name="atrium-skylight-roof">
         {activeFloor === 2 && (
-          <ArchitectureBoxes boxes={skylightTrusses} color="#c7c0b6" metalness={0.25} roughness={0.44} />
+          <ArchitectureBoxes boxes={skylightTrusses} color="#cbc4ba" metalness={0.32} roughness={0.38} />
         )}
-        <mesh position={[0, 16.22, 0]}>
+        <mesh position={[0, 18.42, 0]}>
           <boxGeometry args={[126.8, 0.24, 126.8]} />
-          <meshStandardMaterial color="#f5f0e8" roughness={0.74} />
+          <meshStandardMaterial color="#f5f0e8" roughness={0.72} />
         </mesh>
-        {/* Translucent luminous sky-diffuser bays flooding the double-height concourses & central square */}
+        {/* Soft wide-diffused sky-diffuser bays placed high at Y=18.12m */}
         {([-40, -20, 0, 20, 40] as const).map((cz) => (
-          <mesh key={`sky-bay-${cz}`} position={[0, 15.92, cz]} rotation={[Math.PI / 2, 0, 0]}>
+          <mesh key={`sky-bay-${cz}`} position={[0, 18.12, cz]} rotation={[Math.PI / 2, 0, 0]}>
             <planeGeometry args={[104, 11.5]} />
             <meshStandardMaterial
               color="#fffdf8"
-              emissive="#fff7ea"
-              emissiveIntensity={0.72}
-              roughness={0.32}
+              emissive="#fff6e6"
+              emissiveIntensity={0.68}
+              roughness={0.38}
             />
           </mesh>
         ))}

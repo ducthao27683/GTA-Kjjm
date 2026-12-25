@@ -64,8 +64,8 @@
       "materialInfo": "Thun cá sấu Piqué cotton mềm mát, cổ dệt kem thanh lịch",
       "fitNote": "S (45–50kg) · M (51–57kg) · L (58–64kg)",
       "modelPath": "/models/items/cloth-blazer-cream.glb",
-      "thumbnail": "/assets/shops/uniqlo/cloth-blazer-cream.jpg",
-      "detailImage": "/assets/shops/uniqlo/cloth-blazer-cream.jpg"
+      "thumbnail": "/assets/Tang1/shops/uniqlo/cloth-blazer-cream.jpg",
+      "detailImage": "/assets/Tang1/shops/uniqlo/cloth-blazer-cream.jpg"
     },
     {
       "id": "cloth-blouse-rose",
@@ -87,8 +87,8 @@
       "materialInfo": "100% Cotton Supima mịn mát màu xanh da trời pastel",
       "fitNote": "S (45–50kg) · M (51–57kg) · L (58–64kg)",
       "modelPath": "/models/items/cloth-blouse-rose.glb",
-      "thumbnail": "/assets/shops/uniqlo/cloth-blouse-rose.jpg",
-      "detailImage": "/assets/shops/uniqlo/cloth-blouse-rose.jpg"
+      "thumbnail": "/assets/Tang1/shops/uniqlo/cloth-blouse-rose.jpg",
+      "detailImage": "/assets/Tang1/shops/uniqlo/cloth-blouse-rose.jpg"
     },
     {
       "id": "cloth-trousers-navy",
@@ -110,8 +110,8 @@
       "materialInfo": "Denim cotton cạp cao ống suông thẳng tôn dáng chân dài",
       "fitNote": "S (Eo 64cm) · M (Eo 68cm) · L (Eo 73cm)",
       "modelPath": "/models/items/cloth-trousers-navy.glb",
-      "thumbnail": "/assets/shops/uniqlo/cloth-trousers-navy.jpg",
-      "detailImage": "/assets/shops/uniqlo/cloth-trousers-navy.jpg"
+      "thumbnail": "/assets/Tang1/shops/uniqlo/cloth-trousers-navy.jpg",
+      "detailImage": "/assets/Tang1/shops/uniqlo/cloth-trousers-navy.jpg"
     },
     {
       "id": "cloth-skirt-beige",
@@ -132,8 +132,8 @@
       "materialInfo": "Kaki mềm phom chữ A vạt đắp kèm đai thắt eo bên hông",
       "fitNote": "S (Eo 64cm) · M (Eo 68cm) · L (Eo 73cm)",
       "modelPath": "/models/items/cloth-skirt-beige.glb",
-      "thumbnail": "/assets/shops/uniqlo/cloth-skirt-beige.jpg",
-      "detailImage": "/assets/shops/uniqlo/cloth-skirt-beige.jpg"
+      "thumbnail": "/assets/Tang1/shops/uniqlo/cloth-skirt-beige.jpg",
+      "detailImage": "/assets/Tang1/shops/uniqlo/cloth-skirt-beige.jpg"
     },
     {
       "id": "cloth-skirt-office-navy",
@@ -154,8 +154,8 @@
       "materialInfo": "Vải tuyết mưa đứng phom ít nhăn, xếp ly đều thanh lịch công sở",
       "fitNote": "S (Eo 64cm) · M (Eo 68cm) · L (Eo 73cm)",
       "modelPath": "",
-      "thumbnail": "/assets/shops/uniqlo/cloth-skirt-office-navy.jpg",
-      "detailImage": "/assets/shops/uniqlo/cloth-skirt-office-navy.jpg"
+      "thumbnail": "/assets/Tang1/shops/uniqlo/cloth-skirt-office-navy.jpg",
+      "detailImage": "/assets/Tang1/shops/uniqlo/cloth-skirt-office-navy.jpg"
     },
     {
       "id": "cloth-skirt-office-charcoal",
@@ -176,8 +176,8 @@
       "materialInfo": "Dáng midi qua gối suông mượt, chất liệu chống nhăn cao cấp Nhật Bản",
       "fitNote": "S (Eo 64cm) · M (Eo 68cm) · L (Eo 73cm)",
       "modelPath": "",
-      "thumbnail": "/assets/shops/uniqlo/cloth-skirt-office-charcoal.jpg",
-      "detailImage": "/assets/shops/uniqlo/cloth-skirt-office-charcoal.jpg"
+      "thumbnail": "/assets/Tang1/shops/uniqlo/cloth-skirt-office-charcoal.jpg",
+      "detailImage": "/assets/Tang1/shops/uniqlo/cloth-skirt-office-charcoal.jpg"
     },
     {
       "id": "cloth-set-office-ivory",
@@ -211,8 +211,8 @@
       "materialInfo": "Nguyên set công sở gồm Áo Polo Kem Sữa + Chân Váy Midi Xanh Than thanh lịch",
       "fitNote": "Thay trọn bộ Áo + Váy · S (45–50kg) · M (51–57kg) · L (58–64kg)",
       "modelPath": "",
-      "thumbnail": "/assets/shops/uniqlo/cloth-set-office-ivory.jpg",
-      "detailImage": "/assets/shops/uniqlo/cloth-set-office-ivory.jpg"
+      "thumbnail": "/assets/Tang1/shops/uniqlo/cloth-set-office-ivory.jpg",
+      "detailImage": "/assets/Tang1/shops/uniqlo/cloth-set-office-ivory.jpg"
     },
     {
       "id": "cloth-tee-skyblue-floral",
@@ -234,8 +234,8 @@
       "materialInfo": "Cotton UT xanh pastel in hoa hồng phấn nhẹ nhàng trước ngực",
       "fitNote": "S (45–50kg) · M (51–57kg) · L (58–64kg)",
       "modelPath": "/models/items/cloth-tee-skyblue-floral.glb",
-      "thumbnail": "/assets/shops/uniqlo/cloth-tee-skyblue-floral.jpg",
-      "detailImage": "/assets/shops/uniqlo/cloth-tee-skyblue-floral.jpg"
+      "thumbnail": "/assets/Tang1/shops/uniqlo/cloth-tee-skyblue-floral.jpg",
+      "detailImage": "/assets/Tang1/shops/uniqlo/cloth-tee-skyblue-floral.jpg"
     },
     {
       "id": "cloth-tee-blue-pocket",
@@ -257,8 +257,8 @@
       "materialInfo": "Thun dệt gân dọc thoáng mát, phom suông có túi ngực trái",
       "fitNote": "S (45–50kg) · M (51–57kg) · L (58–64kg)",
       "modelPath": "/models/items/cloth-tee-blue-pocket.glb",
-      "thumbnail": "/assets/shops/uniqlo/cloth-tee-blue-pocket.jpg",
-      "detailImage": "/assets/shops/uniqlo/cloth-tee-blue-pocket.jpg"
+      "thumbnail": "/assets/Tang1/shops/uniqlo/cloth-tee-blue-pocket.jpg",
+      "detailImage": "/assets/Tang1/shops/uniqlo/cloth-tee-blue-pocket.jpg"
     },
     {
       "id": "cloth-polo-mint-happy",
@@ -281,8 +281,8 @@
       "materialInfo": "Cotton xanh mint phối cổ bẻ trắng 3 cúc & hình thêu gấu HAPPY",
       "fitNote": "S (45–50kg) · M (51–57kg) · L (58–64kg)",
       "modelPath": "/models/items/cloth-polo-mint-happy.glb",
-      "thumbnail": "/assets/shops/uniqlo/cloth-polo-mint-happy.jpg",
-      "detailImage": "/assets/shops/uniqlo/cloth-polo-mint-happy.jpg"
+      "thumbnail": "/assets/Tang1/shops/uniqlo/cloth-polo-mint-happy.jpg",
+      "detailImage": "/assets/Tang1/shops/uniqlo/cloth-polo-mint-happy.jpg"
     },
     {
       "id": "cloth-polo-white-pink",
@@ -305,8 +305,8 @@
       "materialInfo": "Phom rộng trẻ trung phối gấu hồng phấn pastel & chữ thêu ngực",
       "fitNote": "S (45–52kg) · M (52–58kg) · L (58–65kg)",
       "modelPath": "/models/items/cloth-polo-white-pink.glb",
-      "thumbnail": "/assets/shops/uniqlo/cloth-polo-white-pink.jpg",
-      "detailImage": "/assets/shops/uniqlo/cloth-polo-white-pink.jpg"
+      "thumbnail": "/assets/Tang1/shops/uniqlo/cloth-polo-white-pink.jpg",
+      "detailImage": "/assets/Tang1/shops/uniqlo/cloth-polo-white-pink.jpg"
     },
     {
       "id": "cloth-trousers-office-beige",
@@ -327,8 +327,8 @@
       "materialInfo": "Vải xếp ly mềm mịn rủ thẳng, cạp cao tôn chiều cao",
       "fitNote": "S (Eo 64cm) · M (Eo 68cm) · L (Eo 73cm)",
       "modelPath": "",
-      "thumbnail": "/assets/shops/uniqlo/cloth-trousers-office-beige.jpg",
-      "detailImage": "/assets/shops/uniqlo/cloth-trousers-office-beige.jpg"
+      "thumbnail": "/assets/Tang1/shops/uniqlo/cloth-trousers-office-beige.jpg",
+      "detailImage": "/assets/Tang1/shops/uniqlo/cloth-trousers-office-beige.jpg"
     },
     {
       "id": "cloth-trousers-office-black",
@@ -349,8 +349,8 @@
       "materialInfo": "Smart Ankle Pants co giãn 2 chiều, phẳng phiu suốt ngày làm việc",
       "fitNote": "S (Eo 64cm) · M (Eo 68cm) · L (Eo 73cm)",
       "modelPath": "",
-      "thumbnail": "/assets/shops/uniqlo/cloth-trousers-office-black.jpg",
-      "detailImage": "/assets/shops/uniqlo/cloth-trousers-office-black.jpg"
+      "thumbnail": "/assets/Tang1/shops/uniqlo/cloth-trousers-office-black.jpg",
+      "detailImage": "/assets/Tang1/shops/uniqlo/cloth-trousers-office-black.jpg"
     },
     {
       "id": "cloth-set-forest-khaki",
@@ -385,8 +385,8 @@
       "materialInfo": "Trọn bộ Áo Polo Xanh Rừng Cổ Kem + Chân Váy Midi Kaki chuẩn Nhật",
       "fitNote": "Thay nguyên set Áo + Váy · S · M · L",
       "modelPath": "",
-      "thumbnail": "/assets/shops/uniqlo/cloth-set-forest-khaki.jpg",
-      "detailImage": "/assets/shops/uniqlo/cloth-set-forest-khaki.jpg"
+      "thumbnail": "/assets/Tang1/shops/uniqlo/cloth-set-forest-khaki.jpg",
+      "detailImage": "/assets/Tang1/shops/uniqlo/cloth-set-forest-khaki.jpg"
     },
     {
       "id": "cloth-set-sky-jeans",
@@ -420,8 +420,8 @@
       "materialInfo": "Trọn bộ Áo Thun Xanh Da Trời In Hoa + Quần Jeans Xanh Ống Suông trẻ trung",
       "fitNote": "Thay nguyên set Áo + Quần · S · M · L",
       "modelPath": "",
-      "thumbnail": "/assets/shops/uniqlo/cloth-set-sky-jeans.jpg",
-      "detailImage": "/assets/shops/uniqlo/cloth-set-sky-jeans.jpg"
+      "thumbnail": "/assets/Tang1/shops/uniqlo/cloth-set-sky-jeans.jpg",
+      "detailImage": "/assets/Tang1/shops/uniqlo/cloth-set-sky-jeans.jpg"
     },
     {
       "id": "cloth-set-office-rose",
@@ -455,8 +455,8 @@
       "materialInfo": "Trọn bộ Áo Polo Hồng Phấn thanh nhã phối Quần Âu Đen cạp cao tôn dáng",
       "fitNote": "Thay nguyên set Áo + Quần · S · M · L",
       "modelPath": "",
-      "thumbnail": "/assets/shops/uniqlo/cloth-set-office-rose.jpg",
-      "detailImage": "/assets/shops/uniqlo/cloth-set-office-rose.jpg"
+      "thumbnail": "/assets/Tang1/shops/uniqlo/cloth-set-office-rose.jpg",
+      "detailImage": "/assets/Tang1/shops/uniqlo/cloth-set-office-rose.jpg"
     },
     {
       "id": "jewelry-necklace-rosegold-diamond",
@@ -472,8 +472,8 @@
       "materialInfo": "Vàng hồng 18K Kim Tuấn Minh đính kim cương thiên nhiên giác cắt hoa sen",
       "fitNote": "Freesize (Dây 42cm có khóa điều chỉnh ôm thanh thoát xương quai xanh)",
       "modelPath": "",
-      "thumbnail": "/assets/shops/kimdung/jewelry-necklace-rosegold-diamond.jpg",
-      "detailImage": "/assets/shops/kimdung/jewelry-necklace-rosegold-diamond.jpg",
+      "thumbnail": "/assets/Tang1/shops/kimdung/jewelry-necklace-rosegold-diamond.jpg",
+      "detailImage": "/assets/Tang1/shops/kimdung/jewelry-necklace-rosegold-diamond.jpg",
       "groupId": "trang-suc",
       "groupLabel": "TRANG SỨC & KIM CƯƠNG"
     },
@@ -491,8 +491,8 @@
       "materialInfo": "Ngọc trai biển ánh xà cừ trắng kem tuyển chọn kèm khóa hoa vàng 24K",
       "fitNote": "Freesize (Chiều dài chuẩn 40cm tôn cổ kiêu sa)",
       "modelPath": "",
-      "thumbnail": "/assets/shops/kimdung/jewelry-necklace-pearl-royale.jpg",
-      "detailImage": "/assets/shops/kimdung/jewelry-necklace-pearl-royale.jpg",
+      "thumbnail": "/assets/Tang1/shops/kimdung/jewelry-necklace-pearl-royale.jpg",
+      "detailImage": "/assets/Tang1/shops/kimdung/jewelry-necklace-pearl-royale.jpg",
       "groupId": "trang-suc",
       "groupLabel": "TRANG SỨC & KIM CƯƠNG"
     },
@@ -510,8 +510,8 @@
       "materialInfo": "Vỏ mạ vàng hồng PVD mặt kính Sapphire xanh navy, dây da nâu thủ công",
       "fitNote": "Freesize nữ (Mặt 32mm thanh mảnh ôm cổ tay)",
       "modelPath": "",
-      "thumbnail": "/assets/shops/kimdung/watch-chronograph-rosegold-leather.jpg",
-      "detailImage": "/assets/shops/kimdung/watch-chronograph-rosegold-leather.jpg",
+      "thumbnail": "/assets/Tang1/shops/kimdung/watch-chronograph-rosegold-leather.jpg",
+      "detailImage": "/assets/Tang1/shops/kimdung/watch-chronograph-rosegold-leather.jpg",
       "groupId": "dong-ho",
       "groupLabel": "ĐỒNG HỒ CAO CẤP"
     },
@@ -529,8 +529,8 @@
       "materialInfo": "Dây kim loại mạ vàng 18K bóng gương, mặt số xanh ngọc lục bảo đính đá",
       "fitNote": "Freesize nữ (Mặt 28mm sang trọng dự tiệc & công sở)",
       "modelPath": "",
-      "thumbnail": "/assets/shops/kimdung/watch-emerald-gold-bracelet.jpg",
-      "detailImage": "/assets/shops/kimdung/watch-emerald-gold-bracelet.jpg",
+      "thumbnail": "/assets/Tang1/shops/kimdung/watch-emerald-gold-bracelet.jpg",
+      "detailImage": "/assets/Tang1/shops/kimdung/watch-emerald-gold-bracelet.jpg",
       "groupId": "dong-ho",
       "groupLabel": "ĐỒNG HỒ CAO CẤP"
     },
@@ -548,8 +548,8 @@
       "materialInfo": "Gọng Acetate Ý vân đồi mồi phối cầu kính Titan mạ vàng 18K chống UV400",
       "fitNote": "Freesize (Bản 14.2cm tôn dáng khuôn mặt trái xoan)",
       "modelPath": "",
-      "thumbnail": "/assets/shops/kimdung/eyewear-sunglasses-gold-tortoise.jpg",
-      "detailImage": "/assets/shops/kimdung/eyewear-sunglasses-gold-tortoise.jpg",
+      "thumbnail": "/assets/Tang1/shops/kimdung/eyewear-sunglasses-gold-tortoise.jpg",
+      "detailImage": "/assets/Tang1/shops/kimdung/eyewear-sunglasses-gold-tortoise.jpg",
       "groupId": "kinh-mat",
       "groupLabel": "KÍNH MẮT THỜI TRANG"
     },
@@ -567,8 +567,8 @@
       "materialInfo": "Phom mắt mèo thời thượng, càng kính khắc hoa văn mạ vàng hồng",
       "fitNote": "Freesize (Đệm mũi êm nhẹ không để lại vết hằn)",
       "modelPath": "",
-      "thumbnail": "/assets/shops/kimdung/eyewear-glasses-cateye-black.jpg",
-      "detailImage": "/assets/shops/kimdung/eyewear-glasses-cateye-black.jpg",
+      "thumbnail": "/assets/Tang1/shops/kimdung/eyewear-glasses-cateye-black.jpg",
+      "detailImage": "/assets/Tang1/shops/kimdung/eyewear-glasses-cateye-black.jpg",
       "groupId": "kinh-mat",
       "groupLabel": "KÍNH MẮT THỜI TRANG"
     },
@@ -594,8 +594,8 @@
       "materialInfo": "Da mềm kem ngà mũi nhọn tôn dáng, quai mảnh đính đá pha lê lấp lánh đi tiệc",
       "fitNote": "Gót thanh 4.5cm · Size chuẩn nữ 35–39",
       "modelPath": "",
-      "thumbnail": "/assets/shops/vascara/shoe_ivory_crystal_slingback.jpg",
-      "detailImage": "/assets/shops/vascara/shoe_ivory_crystal_slingback.jpg"
+      "thumbnail": "/assets/Tang1/shops/vascara/shoe_ivory_crystal_slingback.jpg",
+      "detailImage": "/assets/Tang1/shops/vascara/shoe_ivory_crystal_slingback.jpg"
     },
     {
       "id": "shoe-cream-wedge-sandal",
@@ -619,8 +619,8 @@
       "materialInfo": "Đế xuồng nhẹ 4cm êm chân, hai quai mảnh đính đá sáng tinh tế",
       "fitNote": "Dễ mang dạo phố & du lịch · Size 35–39",
       "modelPath": "",
-      "thumbnail": "/assets/shops/vascara/shoe_cream_wedge_sandal.jpg",
-      "detailImage": "/assets/shops/vascara/shoe_cream_wedge_sandal.jpg"
+      "thumbnail": "/assets/Tang1/shops/vascara/shoe_cream_wedge_sandal.jpg",
+      "detailImage": "/assets/Tang1/shops/vascara/shoe_cream_wedge_sandal.jpg"
     },
     {
       "id": "shoe-nude-block-pump",
@@ -644,8 +644,8 @@
       "materialInfo": "Da vân mềm màu kem nude tôn da kéo dài chân, gót vuông 5cm vững chắc công sở",
       "fitNote": "Lót đệm êm chống mỏi · Size 35–39",
       "modelPath": "",
-      "thumbnail": "/assets/shops/vascara/shoe_nude_block_pump.jpg",
-      "detailImage": "/assets/shops/vascara/shoe_nude_block_pump.jpg"
+      "thumbnail": "/assets/Tang1/shops/vascara/shoe_nude_block_pump.jpg",
+      "detailImage": "/assets/Tang1/shops/vascara/shoe_nude_block_pump.jpg"
     },
     {
       "id": "shoe-black-velvet-slingback",
@@ -669,8 +669,8 @@
       "materialInfo": "Chất nhung đen sang trọng phối dây mảnh đính đá bạc sắc sảo, gót nhọn 6cm",
       "fitNote": "Phù hợp dự tiệc & sự kiện · Size 35–39",
       "modelPath": "",
-      "thumbnail": "/assets/shops/vascara/shoe_black_velvet_slingback.jpg",
-      "detailImage": "/assets/shops/vascara/shoe_black_velvet_slingback.jpg"
+      "thumbnail": "/assets/Tang1/shops/vascara/shoe_black_velvet_slingback.jpg",
+      "detailImage": "/assets/Tang1/shops/vascara/shoe_black_velvet_slingback.jpg"
     },
     {
       "id": "shoe-white-pointed-pump",
@@ -694,8 +694,8 @@
       "materialInfo": "Da mềm trắng thanh lịch, gót loe nhẹ 6cm dễ đi phối đầm công sở và váy cưới",
       "fitNote": "Gót 6cm êm ái · Size 35–39",
       "modelPath": "",
-      "thumbnail": "/assets/shops/vascara/shoe_white_pointed_pump.jpg",
-      "detailImage": "/assets/shops/vascara/shoe_white_pointed_pump.jpg"
+      "thumbnail": "/assets/Tang1/shops/vascara/shoe_white_pointed_pump.jpg",
+      "detailImage": "/assets/Tang1/shops/vascara/shoe_white_pointed_pump.jpg"
     },
     {
       "id": "shoe-cream-buckle-mule",
@@ -719,8 +719,8 @@
       "materialInfo": "Dáng sục hở gót tiện xỏ, quai ngang kèm khóa tròn mạ vàng tinh tế",
       "fitNote": "Đế bệt 2.5cm thoải mái cả ngày · Size 35–39",
       "modelPath": "",
-      "thumbnail": "/assets/shops/vascara/shoe_cream_buckle_mule.jpg",
-      "detailImage": "/assets/shops/vascara/shoe_cream_buckle_mule.jpg"
+      "thumbnail": "/assets/Tang1/shops/vascara/shoe_cream_buckle_mule.jpg",
+      "detailImage": "/assets/Tang1/shops/vascara/shoe_cream_buckle_mule.jpg"
     },
     {
       "id": "shoe-brown-knit-mule",
@@ -744,8 +744,8 @@
       "materialInfo": "Quai bản to dệt gân nâu mềm ôm chân, gót vuông 5cm phong cách tối giản Hàn Quốc",
       "fitNote": "Mũi vuông hiện đại · Size 35–39",
       "modelPath": "",
-      "thumbnail": "/assets/shops/vascara/shoe_brown_knit_mule.jpg",
-      "detailImage": "/assets/shops/vascara/shoe_brown_knit_mule.jpg"
+      "thumbnail": "/assets/Tang1/shops/vascara/shoe_brown_knit_mule.jpg",
+      "detailImage": "/assets/Tang1/shops/vascara/shoe_brown_knit_mule.jpg"
     },
     {
       "id": "shoe-patent-black-slingback",
@@ -769,8 +769,8 @@
       "materialInfo": "Da bóng gương đen quyền lực, gót trụ viền kim loại thanh lịch công sở",
       "fitNote": "Gót trụ 5cm chắc chân · Size 35–39",
       "modelPath": "",
-      "thumbnail": "/assets/shops/vascara/shoe_patent_black_slingback.jpg",
-      "detailImage": "/assets/shops/vascara/shoe_patent_black_slingback.jpg"
+      "thumbnail": "/assets/Tang1/shops/vascara/shoe_patent_black_slingback.jpg",
+      "detailImage": "/assets/Tang1/shops/vascara/shoe_patent_black_slingback.jpg"
     },
     {
       "id": "shoe-ivory-bow-kitten",
@@ -794,8 +794,8 @@
       "materialInfo": "Phom mũi nhọn nữ tính đính nơ da chữ V ánh kim, gót kitten 4.5cm nhẹ nhàng",
       "fitNote": "Đệm lót mềm thoáng khí · Size 35–39",
       "modelPath": "",
-      "thumbnail": "/assets/shops/vascara/shoe_ivory_bow_kitten.jpg",
-      "detailImage": "/assets/shops/vascara/shoe_ivory_bow_kitten.jpg"
+      "thumbnail": "/assets/Tang1/shops/vascara/shoe_ivory_bow_kitten.jpg",
+      "detailImage": "/assets/Tang1/shops/vascara/shoe_ivory_bow_kitten.jpg"
     },
     {
       "id": "shoe-black-crystal-sandal",
@@ -819,8 +819,8 @@
       "materialInfo": "Sandal quai cổ chân thanh mảnh phối dây pha lê trắng bắt sáng nổi bật",
       "fitNote": "Gót trụ 6.5cm tôn dáng · Size 35–39",
       "modelPath": "",
-      "thumbnail": "/assets/shops/vascara/shoe_black_crystal_sandal.jpg",
-      "detailImage": "/assets/shops/vascara/shoe_black_crystal_sandal.jpg"
+      "thumbnail": "/assets/Tang1/shops/vascara/shoe_black_crystal_sandal.jpg",
+      "detailImage": "/assets/Tang1/shops/vascara/shoe_black_crystal_sandal.jpg"
     },
     {
       "id": "shoe-beige-flared-slingback",
@@ -844,8 +844,8 @@
       "materialInfo": "Da mềm màu be sáng thời thượng, mũi vuông nhẹ và gót loe 5cm vững chãi",
       "fitNote": "Dễ phối đầm và quần âu · Size 35–39",
       "modelPath": "",
-      "thumbnail": "/assets/shops/vascara/shoe_beige_flared_slingback.jpg",
-      "detailImage": "/assets/shops/vascara/shoe_beige_flared_slingback.jpg"
+      "thumbnail": "/assets/Tang1/shops/vascara/shoe_beige_flared_slingback.jpg",
+      "detailImage": "/assets/Tang1/shops/vascara/shoe_beige_flared_slingback.jpg"
     },
     {
       "id": "shoe-cream-maryjane-zstyle",
@@ -869,8 +869,8 @@
       "materialInfo": "Dáng Mary Jane cổ điển mũi vuông tiểu thư, quai cài khóa vàng gọn chân",
       "fitNote": "Gót vuông 3.5cm đi cả ngày · Size 35–39",
       "modelPath": "",
-      "thumbnail": "/assets/shops/vascara/shoe_cream_maryjane_zstyle.jpg",
-      "detailImage": "/assets/shops/vascara/shoe_cream_maryjane_zstyle.jpg"
+      "thumbnail": "/assets/Tang1/shops/vascara/shoe_cream_maryjane_zstyle.jpg",
+      "detailImage": "/assets/Tang1/shops/vascara/shoe_cream_maryjane_zstyle.jpg"
     },
     {
       "id": "shoe-cream-goldbar-maryjane",
@@ -894,8 +894,8 @@
       "materialInfo": "Da thật vân mịn kem sữa, điểm nhấn quai đôi và thanh kim loại vàng sang trọng",
       "fitNote": "Gót trụ 4.5cm công sở · Size 35–39",
       "modelPath": "",
-      "thumbnail": "/assets/shops/vascara/shoe_cream_goldbar_maryjane.jpg",
-      "detailImage": "/assets/shops/vascara/shoe_cream_goldbar_maryjane.jpg"
+      "thumbnail": "/assets/Tang1/shops/vascara/shoe_cream_goldbar_maryjane.jpg",
+      "detailImage": "/assets/Tang1/shops/vascara/shoe_cream_goldbar_maryjane.jpg"
     },
     {
       "id": "shoe-black-anklestrap-5cm",
@@ -919,8 +919,8 @@
       "materialInfo": "Da mờ mịn chống nhăn, quai cổ chân khóa nhỏ tôn cổ chân thanh mảnh",
       "fitNote": "Gót vuông 5cm chuẩn công sở · Size 35–39",
       "modelPath": "",
-      "thumbnail": "/assets/shops/vascara/shoe_black_anklestrap_5cm.jpg",
-      "detailImage": "/assets/shops/vascara/shoe_black_anklestrap_5cm.jpg"
+      "thumbnail": "/assets/Tang1/shops/vascara/shoe_black_anklestrap_5cm.jpg",
+      "detailImage": "/assets/Tang1/shops/vascara/shoe_black_anklestrap_5cm.jpg"
     },
     {
       "id": "shoe-pearl-bow-maryjane",
@@ -944,8 +944,8 @@
       "materialInfo": "Da ánh ngọc trai dịu dàng đính nơ mảnh giữa mũi giày, dây ngang cố định chắc chắn",
       "fitNote": "Gót 4.5cm phong cách tiểu thư · Size 35–39",
       "modelPath": "",
-      "thumbnail": "/assets/shops/vascara/shoe_pearl_bow_maryjane.jpg",
-      "detailImage": "/assets/shops/vascara/shoe_pearl_bow_maryjane.jpg"
+      "thumbnail": "/assets/Tang1/shops/vascara/shoe_pearl_bow_maryjane.jpg",
+      "detailImage": "/assets/Tang1/shops/vascara/shoe_pearl_bow_maryjane.jpg"
     },
     {
       "id": "boot-black-stiletto-buckle",
@@ -969,8 +969,8 @@
       "materialInfo": "Da bóng cao cấp cổ cao ôm mắt cá, quai ngang khóa kim loại bạc & gót nhọn 8.5cm",
       "fitNote": "Ưu đãi -40% từ 1.645.000đ · Size 35–39",
       "modelPath": "",
-      "thumbnail": "/assets/shops/vascara/boot_black_stiletto_buckle.jpg",
-      "detailImage": "/assets/shops/vascara/boot_black_stiletto_buckle.jpg"
+      "thumbnail": "/assets/Tang1/shops/vascara/boot_black_stiletto_buckle.jpg",
+      "detailImage": "/assets/Tang1/shops/vascara/boot_black_stiletto_buckle.jpg"
     },
     {
       "id": "boot-camel-pointed-heel",
@@ -994,8 +994,8 @@
       "materialInfo": "Da mờ mềm màu nâu lạc đà sang chảnh, cổ chữ V xẻ nhẹ tôn chân và gót loe thanh mảnh",
       "fitNote": "Ưu đãi -50% từ 1.345.000đ · Size 35–39",
       "modelPath": "",
-      "thumbnail": "/assets/shops/vascara/boot_camel_pointed_heel.jpg",
-      "detailImage": "/assets/shops/vascara/boot_camel_pointed_heel.jpg"
+      "thumbnail": "/assets/Tang1/shops/vascara/boot_camel_pointed_heel.jpg",
+      "detailImage": "/assets/Tang1/shops/vascara/boot_camel_pointed_heel.jpg"
     },
     {
       "id": "boot-cream-chelsea-lug",
@@ -1019,8 +1019,8 @@
       "materialInfo": "Đế cao su răng cưa 4.5cm cá tính chống trơn, chun co giãn hai bên hông kèm đai khóa cổ",
       "fitNote": "Ưu đãi -50% từ 1.365.000đ · Size 35–39",
       "modelPath": "",
-      "thumbnail": "/assets/shops/vascara/boot_cream_chelsea_lug.jpg",
-      "detailImage": "/assets/shops/vascara/boot_cream_chelsea_lug.jpg"
+      "thumbnail": "/assets/Tang1/shops/vascara/boot_cream_chelsea_lug.jpg",
+      "detailImage": "/assets/Tang1/shops/vascara/boot_cream_chelsea_lug.jpg"
     },
     {
       "id": "boot-chocolate-block-buckle",
@@ -1044,8 +1044,8 @@
       "materialInfo": "Da tổng hợp nâu ấm cổ thấp, điểm nhấn khóa oval mạ vàng bên hông và gót vân gỗ 6.5cm",
       "fitNote": "Ưu đãi -50% từ 1.345.000đ · Size 35–39",
       "modelPath": "",
-      "thumbnail": "/assets/shops/vascara/boot_chocolate_block_buckle.jpg",
-      "detailImage": "/assets/shops/vascara/boot_chocolate_block_buckle.jpg"
+      "thumbnail": "/assets/Tang1/shops/vascara/boot_chocolate_block_buckle.jpg",
+      "detailImage": "/assets/Tang1/shops/vascara/boot_chocolate_block_buckle.jpg"
     },
     {
       "id": "boot-silver-sock-heel",
@@ -1069,8 +1069,8 @@
       "materialInfo": "Chất da ánh bạc metallic nổi bật, cổ cao ôm sát cổ chân tôn dáng gót 7.5cm",
       "fitNote": "Ưu đãi -40% từ 1.645.000đ · Size 35–39",
       "modelPath": "",
-      "thumbnail": "/assets/shops/vascara/boot_silver_sock_heel.jpg",
-      "detailImage": "/assets/shops/vascara/boot_silver_sock_heel.jpg"
+      "thumbnail": "/assets/Tang1/shops/vascara/boot_silver_sock_heel.jpg",
+      "detailImage": "/assets/Tang1/shops/vascara/boot_silver_sock_heel.jpg"
     },
     {
       "id": "boot-black-sock-heel",
@@ -1094,8 +1094,8 @@
       "materialInfo": "Da mềm co giãn ôm chân thanh thoát, mũi nhọn cá tính phối khóa kéo trong tiện lợi",
       "fitNote": "Ưu đãi -40% từ 1.645.000đ · Size 35–39",
       "modelPath": "",
-      "thumbnail": "/assets/shops/vascara/boot_black_sock_heel.jpg",
-      "detailImage": "/assets/shops/vascara/boot_black_sock_heel.jpg"
+      "thumbnail": "/assets/Tang1/shops/vascara/boot_black_sock_heel.jpg",
+      "detailImage": "/assets/Tang1/shops/vascara/boot_black_sock_heel.jpg"
     },
     {
       "id": "boot-taupe-suede-chelsea",
@@ -1119,8 +1119,8 @@
       "materialInfo": "Da lộn xám taupe thời trang phối đế bánh mì đen tăng chiều cao 5cm mạnh mẽ",
       "fitNote": "Ưu đãi -40% từ 1.895.000đ · Size 35–39",
       "modelPath": "",
-      "thumbnail": "/assets/shops/vascara/boot_taupe_suede_chelsea.jpg",
-      "detailImage": "/assets/shops/vascara/boot_taupe_suede_chelsea.jpg"
+      "thumbnail": "/assets/Tang1/shops/vascara/boot_taupe_suede_chelsea.jpg",
+      "detailImage": "/assets/Tang1/shops/vascara/boot_taupe_suede_chelsea.jpg"
     },
     {
       "id": "boot-black-suede-chelsea",
@@ -1144,8 +1144,8 @@
       "materialInfo": "Da lộn đen tuyền cao cấp, đế chunky chống trượt cá tính dễ phối váy ngắn và jean",
       "fitNote": "Ưu đãi -40% từ 1.895.000đ · Size 35–39",
       "modelPath": "",
-      "thumbnail": "/assets/shops/vascara/boot_black_suede_chelsea.jpg",
-      "detailImage": "/assets/shops/vascara/boot_black_suede_chelsea.jpg"
+      "thumbnail": "/assets/Tang1/shops/vascara/boot_black_suede_chelsea.jpg",
+      "detailImage": "/assets/Tang1/shops/vascara/boot_black_suede_chelsea.jpg"
     },
     {
       "id": "bag-quilted-cream-flap",
@@ -1165,8 +1165,8 @@
       "materialInfo": "Da cừu chần trám kem ngà mềm mịn, nắp gập cổ điển phối dây xích luồn da mạ vàng",
       "fitNote": "Kích thước 23 × 15 × 7cm · Đeo vai hoặc đeo chéo",
       "modelPath": "",
-      "thumbnail": "/assets/shops/vascara/bag_quilted_cream.jpg",
-      "detailImage": "/assets/shops/vascara/bag_quilted_cream.jpg"
+      "thumbnail": "/assets/Tang1/shops/vascara/bag_quilted_cream.jpg",
+      "detailImage": "/assets/Tang1/shops/vascara/bag_quilted_cream.jpg"
     },
     {
       "id": "bag-quilted-crimson-flap",
@@ -1186,8 +1186,8 @@
       "materialInfo": "Da chần trám nổi màu đỏ ruby nổi bật, khóa xoay ánh kim cao cấp sang trọng dự tiệc",
       "fitNote": "Kích thước 23 × 15 × 7cm · Kèm dây xích vàng",
       "modelPath": "",
-      "thumbnail": "/assets/shops/vascara/bag_quilted_crimson.jpg",
-      "detailImage": "/assets/shops/vascara/bag_quilted_crimson.jpg"
+      "thumbnail": "/assets/Tang1/shops/vascara/bag_quilted_crimson.jpg",
+      "detailImage": "/assets/Tang1/shops/vascara/bag_quilted_crimson.jpg"
     },
     {
       "id": "bag-quilted-black-flap",
@@ -1207,8 +1207,8 @@
       "materialInfo": "Da đen bóng nhẹ chần ô quả trám chuẩn mực, khóa mạ vàng tinh tế dễ phối mọi trang phục",
       "fitNote": "Kích thước 23 × 15 × 7cm · Đựng vừa điện thoại & ví",
       "modelPath": "",
-      "thumbnail": "/assets/shops/vascara/bag_quilted_black.jpg",
-      "detailImage": "/assets/shops/vascara/bag_quilted_black.jpg"
+      "thumbnail": "/assets/Tang1/shops/vascara/bag_quilted_black.jpg",
+      "detailImage": "/assets/Tang1/shops/vascara/bag_quilted_black.jpg"
     },
     {
       "id": "bag-birkin-navy-tote",
@@ -1228,8 +1228,8 @@
       "materialInfo": "Da hạt Togo đứng phom màu xanh navy đẳng cấp, đai cài trước kèm ổ khóa kim loại bạc",
       "fitNote": "Kích thước 30 × 22 × 14cm · Đựng vừa iPad & tài liệu",
       "modelPath": "",
-      "thumbnail": "/assets/shops/vascara/bag_birkin_navy.jpg",
-      "detailImage": "/assets/shops/vascara/bag_birkin_navy.jpg"
+      "thumbnail": "/assets/Tang1/shops/vascara/bag_birkin_navy.jpg",
+      "detailImage": "/assets/Tang1/shops/vascara/bag_birkin_navy.jpg"
     },
     {
       "id": "bag-lady-blush-tote",
@@ -1249,8 +1249,8 @@
       "materialInfo": "Phom hộp tiểu thư chần họa tiết Cannage hồng phấn, quai xách đôi kèm charm chữ mạ vàng",
       "fitNote": "Kích thước 24 × 20 × 11cm · Kèm dây đeo vai",
       "modelPath": "",
-      "thumbnail": "/assets/shops/vascara/bag_lady_blush.jpg",
-      "detailImage": "/assets/shops/vascara/bag_lady_blush.jpg"
+      "thumbnail": "/assets/Tang1/shops/vascara/bag_lady_blush.jpg",
+      "detailImage": "/assets/Tang1/shops/vascara/bag_lady_blush.jpg"
     },
     {
       "id": "bag-capucines-pink-handle",
@@ -1270,8 +1270,8 @@
       "materialInfo": "Da Taurillon mềm mịn tông hồng phấn ngọt ngào, tay cầm đơn uốn vòm tinh tế",
       "fitNote": "Kích thước 26 × 18 × 9cm · Phù hợp dạo phố & tiệc nhẹ",
       "modelPath": "",
-      "thumbnail": "/assets/shops/vascara/bag_capucines_pink.jpg",
-      "detailImage": "/assets/shops/vascara/bag_capucines_pink.jpg"
+      "thumbnail": "/assets/Tang1/shops/vascara/bag_capucines_pink.jpg",
+      "detailImage": "/assets/Tang1/shops/vascara/bag_capucines_pink.jpg"
     },
     {
       "id": "bag-monogram-satchel",
@@ -1291,8 +1291,8 @@
       "materialInfo": "Canvas phủ họa tiết nâu cổ điển bền đẹp chống trầy, khóa cài bấm mạ vàng sang trọng",
       "fitNote": "Kích thước 25 × 19 × 7cm · Nhiều ngăn tiện dụng",
       "modelPath": "",
-      "thumbnail": "/assets/shops/vascara/bag_monogram_satchel.jpg",
-      "detailImage": "/assets/shops/vascara/bag_monogram_satchel.jpg"
+      "thumbnail": "/assets/Tang1/shops/vascara/bag_monogram_satchel.jpg",
+      "detailImage": "/assets/Tang1/shops/vascara/bag_monogram_satchel.jpg"
     },
     {
       "id": "bag-boy-black-chain",
@@ -1312,8 +1312,8 @@
       "materialInfo": "Da bê đen viền nổi mạnh mẽ phối dây xích bản to và khóa bấm đồng cổ",
       "fitNote": "Kích thước 25 × 15 × 8cm · Xách tay hoặc đeo vai",
       "modelPath": "",
-      "thumbnail": "/assets/shops/vascara/bag_boy_black.jpg",
-      "detailImage": "/assets/shops/vascara/bag_boy_black.jpg"
+      "thumbnail": "/assets/Tang1/shops/vascara/bag_boy_black.jpg",
+      "detailImage": "/assets/Tang1/shops/vascara/bag_boy_black.jpg"
     },
     {
       "id": "bag-chevron-wine-handle",
@@ -1333,8 +1333,8 @@
       "materialInfo": "Da vân mịn chần đường chữ V sắc sảo màu đỏ rượu vang, tay cầm trên phối khóa vàng",
       "fitNote": "Kích thước 27 × 18 × 10cm · Đẳng cấp quý cô",
       "modelPath": "",
-      "thumbnail": "/assets/shops/vascara/bag_chevron_wine.jpg",
-      "detailImage": "/assets/shops/vascara/bag_chevron_wine.jpg"
+      "thumbnail": "/assets/Tang1/shops/vascara/bag_chevron_wine.jpg",
+      "detailImage": "/assets/Tang1/shops/vascara/bag_chevron_wine.jpg"
     },
     {
       "id": "bag-office-cognac-tote",
@@ -1354,8 +1354,8 @@
       "materialInfo": "Da tổng hợp mềm đứng phom màu nâu bò thanh lịch, charm kim loại tròn nổi bật",
       "fitNote": "Kích thước 29 × 22 × 12cm · Phù hợp đi làm hằng ngày",
       "modelPath": "",
-      "thumbnail": "/assets/shops/vascara/bag_office_cognac.jpg",
-      "detailImage": "/assets/shops/vascara/bag_office_cognac.jpg"
+      "thumbnail": "/assets/Tang1/shops/vascara/bag_office_cognac.jpg",
+      "detailImage": "/assets/Tang1/shops/vascara/bag_office_cognac.jpg"
     },
     {
       "id": "bag-belted-cream-tote",
@@ -1375,8 +1375,8 @@
       "materialInfo": "Da vân mịn tông kem be trang nhã, dây đai ngang thân kèm khóa kim loại tinh tế",
       "fitNote": "Kích thước 30 × 23 × 13cm · Rộng rãi gọn gàng",
       "modelPath": "",
-      "thumbnail": "/assets/shops/vascara/bag_belted_cream.jpg",
-      "detailImage": "/assets/shops/vascara/bag_belted_cream.jpg"
+      "thumbnail": "/assets/Tang1/shops/vascara/bag_belted_cream.jpg",
+      "detailImage": "/assets/Tang1/shops/vascara/bag_belted_cream.jpg"
     },
     {
       "id": "bag-tote-royal-blue",
@@ -1396,8 +1396,8 @@
       "materialInfo": "Phom túi công sở hiện đại màu xanh hoàng gia phối thanh nẹp vàng ở quai đeo",
       "fitNote": "Kích thước 31 × 24 × 12cm · Kèm dây đeo chéo dài",
       "modelPath": "",
-      "thumbnail": "/assets/shops/vascara/bag_tote_royal_blue.jpg",
-      "detailImage": "/assets/shops/vascara/bag_tote_royal_blue.jpg"
+      "thumbnail": "/assets/Tang1/shops/vascara/bag_tote_royal_blue.jpg",
+      "detailImage": "/assets/Tang1/shops/vascara/bag_tote_royal_blue.jpg"
     },
     {
       "id": "bag-turquoise-bow-satchel",
@@ -1417,8 +1417,8 @@
       "materialInfo": "Phối hai tông xanh ngọc và kem sáng trẻ trung, đính nơ da và dây xích trang trí trước mặt",
       "fitNote": "Kích thước 27 × 19 × 11cm · Nổi bật dạo phố",
       "modelPath": "",
-      "thumbnail": "/assets/shops/vascara/bag_turquoise_bow.jpg",
-      "detailImage": "/assets/shops/vascara/bag_turquoise_bow.jpg"
+      "thumbnail": "/assets/Tang1/shops/vascara/bag_turquoise_bow.jpg",
+      "detailImage": "/assets/Tang1/shops/vascara/bag_turquoise_bow.jpg"
     },
     {
       "id": "bag-bucket-cyan-pleated",
@@ -1438,8 +1438,8 @@
       "materialInfo": "Da mềm dáng túi xô xếp ly duyên dáng, quai tròn chắc chắn dễ phối đầm mùa hè",
       "fitNote": "Kích thước 25 × 23 × 13cm · Nhẹ và tiện lợi",
       "modelPath": "",
-      "thumbnail": "/assets/shops/vascara/bag_bucket_cyan.jpg",
-      "detailImage": "/assets/shops/vascara/bag_bucket_cyan.jpg"
+      "thumbnail": "/assets/Tang1/shops/vascara/bag_bucket_cyan.jpg",
+      "detailImage": "/assets/Tang1/shops/vascara/bag_bucket_cyan.jpg"
     },
     {
       "id": "bag-straw-cream-bow",
@@ -1459,8 +1459,8 @@
       "materialInfo": "Sợi cói dệt tay 3 tầng kem - be - nâu tự nhiên, đính nơ vải bố bản lớn siêu xinh đi biển",
       "fitNote": "Kích thước 36 × 28 × 14cm · Đựng vừa khăn & mũ",
       "modelPath": "",
-      "thumbnail": "/assets/shops/vascara/bag_straw_cream_bow.jpg",
-      "detailImage": "/assets/shops/vascara/bag_straw_cream_bow.jpg"
+      "thumbnail": "/assets/Tang1/shops/vascara/bag_straw_cream_bow.jpg",
+      "detailImage": "/assets/Tang1/shops/vascara/bag_straw_cream_bow.jpg"
     },
     {
       "id": "bag-straw-orange-bow",
@@ -1480,8 +1480,8 @@
       "materialInfo": "Sợi cói đan dày màu cam mùa hè nổi bật phối nơ bản lớn kem sữa, quai tròn bọc sợi chắc chắn",
       "fitNote": "Kích thước 35 × 27 × 13cm · Bộ đôi hoàn hảo cùng mũ cói cam",
       "modelPath": "",
-      "thumbnail": "/assets/shops/vascara/bag_straw_orange_bow.jpg",
-      "detailImage": "/assets/shops/vascara/bag_straw_orange_bow.jpg"
+      "thumbnail": "/assets/Tang1/shops/vascara/bag_straw_orange_bow.jpg",
+      "detailImage": "/assets/Tang1/shops/vascara/bag_straw_orange_bow.jpg"
     },
     {
       "id": "hat-straw-cream-bow",
@@ -1501,8 +1501,8 @@
       "materialInfo": "Sợi cói dệt mịn màu kem sáng, vành chuông che nắng dịu dàng phối nơ vải bố lớn bản",
       "fitNote": "Freesize (vòng đầu 55–58cm · Phối đồng bộ túi cói kem)",
       "modelPath": "",
-      "thumbnail": "/assets/shops/vascara/hat_straw_cream_bow.jpg",
-      "detailImage": "/assets/shops/vascara/hat_straw_cream_bow.jpg"
+      "thumbnail": "/assets/Tang1/shops/vascara/hat_straw_cream_bow.jpg",
+      "detailImage": "/assets/Tang1/shops/vascara/hat_straw_cream_bow.jpg"
     },
     {
       "id": "hat-straw-orange-bow",
@@ -1522,8 +1522,8 @@
       "materialInfo": "Sợi cói đan nổi màu cam tươi trẻ trung, đai ruy băng kem kết nơ lớn cực bắt ảnh du lịch",
       "fitNote": "Freesize (vòng đầu 55–58cm · Phối đồng bộ túi cói cam)",
       "modelPath": "",
-      "thumbnail": "/assets/shops/vascara/hat_straw_orange_bow.jpg",
-      "detailImage": "/assets/shops/vascara/hat_straw_orange_bow.jpg"
+      "thumbnail": "/assets/Tang1/shops/vascara/hat_straw_orange_bow.jpg",
+      "detailImage": "/assets/Tang1/shops/vascara/hat_straw_orange_bow.jpg"
     },
     {
       "id": "hat-cap-white-triangle",
@@ -1543,8 +1543,8 @@
       "materialInfo": "Vải cotton twill dày giữ phom đẹp, gắn tag tam giác kim loại sang trọng trước trán",
       "fitNote": "Freesize · Có khóa cài chỉnh độ rộng phía sau",
       "modelPath": "",
-      "thumbnail": "/assets/shops/vascara/hat_cap_white_triangle.jpg",
-      "detailImage": "/assets/shops/vascara/hat_cap_white_triangle.jpg"
+      "thumbnail": "/assets/Tang1/shops/vascara/hat_cap_white_triangle.jpg",
+      "detailImage": "/assets/Tang1/shops/vascara/hat_cap_white_triangle.jpg"
     },
     {
       "id": "hat-cap-black-gold",
@@ -1564,8 +1564,8 @@
       "materialInfo": "Vải kaki đen năng động phối họa tiết biểu tượng ánh vàng sắc nét phong cách streetwear",
       "fitNote": "Freesize · Phom lưỡi trai cong tôn gọn gương mặt",
       "modelPath": "",
-      "thumbnail": "/assets/shops/vascara/hat_cap_black_gold.jpg",
-      "detailImage": "/assets/shops/vascara/hat_cap_black_gold.jpg"
+      "thumbnail": "/assets/Tang1/shops/vascara/hat_cap_black_gold.jpg",
+      "detailImage": "/assets/Tang1/shops/vascara/hat_cap_black_gold.jpg"
     },
     {
       "id": "hat-cap-black-matte",
@@ -1585,8 +1585,8 @@
       "materialInfo": "Cotton đen lì chống bám bụi, thêu chữ ton-sur-ton tinh tế phù hợp mọi outfit dạo phố",
       "fitNote": "Freesize · Thoáng khí nhẹ đầu",
       "modelPath": "",
-      "thumbnail": "/assets/shops/vascara/hat_cap_black_matte.jpg",
-      "detailImage": "/assets/shops/vascara/hat_cap_black_matte.jpg"
+      "thumbnail": "/assets/Tang1/shops/vascara/hat_cap_black_matte.jpg",
+      "detailImage": "/assets/Tang1/shops/vascara/hat_cap_black_matte.jpg"
     },
     {
       "id": "hat-cap-grey-sport",
@@ -1606,8 +1606,8 @@
       "materialInfo": "Vải cotton xám đá mềm thoáng thấm mồ hôi tốt, vành cong nhẹ che nắng hiệu quả",
       "fitNote": "Freesize · Phù hợp thể thao & dạo phố",
       "modelPath": "",
-      "thumbnail": "/assets/shops/vascara/hat_cap_grey_sport.jpg",
-      "detailImage": "/assets/shops/vascara/hat_cap_grey_sport.jpg"
+      "thumbnail": "/assets/Tang1/shops/vascara/hat_cap_grey_sport.jpg",
+      "detailImage": "/assets/Tang1/shops/vascara/hat_cap_grey_sport.jpg"
     },
     {
       "id": "hat-newsboy-cream-wool",
@@ -1627,8 +1627,8 @@
       "materialInfo": "Dạ len ép màu kem sữa mềm ấm, thiết kế 8 múi phồng kèm lưỡi trai ngắn thanh lịch kiểu Pháp",
       "fitNote": "Freesize (vòng đầu 55–58cm · Có dây rút ẩn bên trong)",
       "modelPath": "",
-      "thumbnail": "/assets/shops/vascara/hat_newsboy_cream_wool.jpg",
-      "detailImage": "/assets/shops/vascara/hat_newsboy_cream_wool.jpg"
+      "thumbnail": "/assets/Tang1/shops/vascara/hat_newsboy_cream_wool.jpg",
+      "detailImage": "/assets/Tang1/shops/vascara/hat_newsboy_cream_wool.jpg"
     },
     {
       "id": "hat-beret-black-french",
@@ -1648,8 +1648,8 @@
       "materialInfo": "Chất dạ len ép đứng dáng mềm mại, gắn ghim cài ánh bạc tinh tế tôn nét cổ điển Paris",
       "fitNote": "Freesize (vòng đầu 54–58cm)",
       "modelPath": "",
-      "thumbnail": "/assets/shops/vascara/hat_beret_black_french.jpg",
-      "detailImage": "/assets/shops/vascara/hat_beret_black_french.jpg"
+      "thumbnail": "/assets/Tang1/shops/vascara/hat_beret_black_french.jpg",
+      "detailImage": "/assets/Tang1/shops/vascara/hat_beret_black_french.jpg"
     },
     {
       "id": "hat-newsboy-brown-plaid",
@@ -1669,8 +1669,8 @@
       "materialInfo": "Vải dạ kẻ răng sói nâu trầm phong cách vintage thu đông, phom ôm gọn khuôn mặt",
       "fitNote": "Freesize (vòng đầu 55–58cm)",
       "modelPath": "",
-      "thumbnail": "/assets/shops/vascara/hat_newsboy_brown_plaid.jpg",
-      "detailImage": "/assets/shops/vascara/hat_newsboy_brown_plaid.jpg"
+      "thumbnail": "/assets/Tang1/shops/vascara/hat_newsboy_brown_plaid.jpg",
+      "detailImage": "/assets/Tang1/shops/vascara/hat_newsboy_brown_plaid.jpg"
     },
     {
       "id": "hat-newsboy-wine-knit",
@@ -1690,8 +1690,8 @@
       "materialInfo": "Len đan nổi màu đỏ rượu vang ấm áp, phom mũ tròn mềm mại làm sáng bừng làn da",
       "fitNote": "Freesize · Co giãn êm nhẹ không hằn trán",
       "modelPath": "",
-      "thumbnail": "/assets/shops/vascara/hat_newsboy_wine_knit.jpg",
-      "detailImage": "/assets/shops/vascara/hat_newsboy_wine_knit.jpg"
+      "thumbnail": "/assets/Tang1/shops/vascara/hat_newsboy_wine_knit.jpg",
+      "detailImage": "/assets/Tang1/shops/vascara/hat_newsboy_wine_knit.jpg"
     },
     {
       "id": "hat-newsboy-black-leather",
@@ -1711,8 +1711,8 @@
       "materialInfo": "Dạ đen sang trọng phối đai da bóng và hai cúc kim loại mạ đồng phong cách high-fashion",
       "fitNote": "Freesize · Cực tôn dáng khi phối boots cổ thấp",
       "modelPath": "",
-      "thumbnail": "/assets/shops/vascara/hat_newsboy_black_leather.jpg",
-      "detailImage": "/assets/shops/vascara/hat_newsboy_black_leather.jpg"
+      "thumbnail": "/assets/Tang1/shops/vascara/hat_newsboy_black_leather.jpg",
+      "detailImage": "/assets/Tang1/shops/vascara/hat_newsboy_black_leather.jpg"
     },
     {
       "id": "hat-visor-uv-pink",
@@ -1732,8 +1732,8 @@
       "materialInfo": "Vành rộng 13cm chống tia cực tím UPF50+, thiết kế nửa đầu thoáng tóc dễ cuộn gọn mang theo",
       "fitNote": "Freesize · Đính hoa nhỏ duyên dáng bên hông",
       "modelPath": "",
-      "thumbnail": "/assets/shops/vascara/hat_visor_uv_pink.jpg",
-      "detailImage": "/assets/shops/vascara/hat_visor_uv_pink.jpg"
+      "thumbnail": "/assets/Tang1/shops/vascara/hat_visor_uv_pink.jpg",
+      "detailImage": "/assets/Tang1/shops/vascara/hat_visor_uv_pink.jpg"
     },
     {
       "id": "hat-visor-uv-sand",
@@ -1753,8 +1753,8 @@
       "materialInfo": "Chất vải dệt thoáng mát chống nắng UPF50+, vành rộng uốn lượn mềm mại che kín gương mặt",
       "fitNote": "Freesize · Tiện buộc tóc đuôi ngựa khi đi biển",
       "modelPath": "",
-      "thumbnail": "/assets/shops/vascara/hat_visor_uv_sand.jpg",
-      "detailImage": "/assets/shops/vascara/hat_visor_uv_sand.jpg"
+      "thumbnail": "/assets/Tang1/shops/vascara/hat_visor_uv_sand.jpg",
+      "detailImage": "/assets/Tang1/shops/vascara/hat_visor_uv_sand.jpg"
     },
     {
       "id": "hat-visor-uv-navy",
@@ -1774,8 +1774,8 @@
       "materialInfo": "Vải chống tia UV màu xanh navy trang nhã, gấp gọn bỏ túi xách dễ dàng khi du lịch",
       "fitNote": "Freesize · Có dây chống gió tháo rời",
       "modelPath": "",
-      "thumbnail": "/assets/shops/vascara/hat_visor_uv_navy.jpg",
-      "detailImage": "/assets/shops/vascara/hat_visor_uv_navy.jpg"
+      "thumbnail": "/assets/Tang1/shops/vascara/hat_visor_uv_navy.jpg",
+      "detailImage": "/assets/Tang1/shops/vascara/hat_visor_uv_navy.jpg"
     },
     {
       "id": "cafe-phin-sua-da",
@@ -1796,10 +1796,10 @@
       "materialInfo": "100% hạt cà phê Robusta & Arabica pha phin truyền thống hòa quyện sữa đặc béo ngọt",
       "fitNote": "Biểu tượng Cà Phê Phin Việt Nam tại Highlands Coffee",
       "modelPath": "",
-      "thumbnail": "/assets/shops/highlands/cafe-phin-sua-da.jpg",
+      "thumbnail": "/assets/Tang1/shops/highlands/cafe-phin-sua-da.jpg",
       "groupId": "ca-phe-phin",
       "groupLabel": "CÀ PHÊ PHIN",
-      "detailImage": "/assets/shops/highlands/cafe-phin-sua-da.jpg"
+      "detailImage": "/assets/Tang1/shops/highlands/cafe-phin-sua-da.jpg"
     },
     {
       "id": "cafe-den-da",
@@ -1819,10 +1819,10 @@
       "materialInfo": "Cà phê phin nguyên chất đậm vị đắng nhẹ, hậu vị sô-cô-la thơm lừng",
       "fitNote": "Dành cho tín đồ cà phê đen đá đích thực",
       "modelPath": "",
-      "thumbnail": "/assets/shops/highlands/cafe-den-da.jpg",
+      "thumbnail": "/assets/Tang1/shops/highlands/cafe-den-da.jpg",
       "groupId": "ca-phe-phin",
       "groupLabel": "CÀ PHÊ PHIN",
-      "detailImage": "/assets/shops/highlands/cafe-den-da.jpg"
+      "detailImage": "/assets/Tang1/shops/highlands/cafe-den-da.jpg"
     },
     {
       "id": "cafe-bac-xiu",
@@ -1843,10 +1843,10 @@
       "materialInfo": "Sữa tươi béo mịn kết hợp chút cà phê phin thơm dịu nhẹ nhàng",
       "fitNote": "Ngọt ngào, thanh mát dễ uống mọi thời điểm",
       "modelPath": "",
-      "thumbnail": "/assets/shops/highlands/cafe-bac-xiu.jpg",
+      "thumbnail": "/assets/Tang1/shops/highlands/cafe-bac-xiu.jpg",
       "groupId": "ca-phe-phin",
       "groupLabel": "CÀ PHÊ PHIN",
-      "detailImage": "/assets/shops/highlands/cafe-bac-xiu.jpg"
+      "detailImage": "/assets/Tang1/shops/highlands/cafe-bac-xiu.jpg"
     },
     {
       "id": "cafe-phindi-hanh-nhan",
@@ -1867,10 +1867,10 @@
       "materialInfo": "Cà phê Phin thế hệ mới kết hợp hương hạnh nhân rang thơm bùi & thạch cà phê giòn",
       "fitNote": "Best-seller dòng PhinDi hiện đại",
       "modelPath": "",
-      "thumbnail": "/assets/shops/highlands/cafe-phindi-hanh-nhan.jpg",
+      "thumbnail": "/assets/Tang1/shops/highlands/cafe-phindi-hanh-nhan.jpg",
       "groupId": "phindi",
       "groupLabel": "PHINDI",
-      "detailImage": "/assets/shops/highlands/cafe-phindi-hanh-nhan.jpg"
+      "detailImage": "/assets/Tang1/shops/highlands/cafe-phindi-hanh-nhan.jpg"
     },
     {
       "id": "cafe-phindi-kem-sua",
@@ -1891,10 +1891,10 @@
       "materialInfo": "Cà phê phin êm mượt phủ lớp kem sữa mịn màng béo thơm",
       "fitNote": "Hài hòa giữa vị cà phê và kem sữa tươi",
       "modelPath": "",
-      "thumbnail": "/assets/shops/highlands/cafe-phindi-kem-sua.jpg",
+      "thumbnail": "/assets/Tang1/shops/highlands/cafe-phindi-kem-sua.jpg",
       "groupId": "phindi",
       "groupLabel": "PHINDI",
-      "detailImage": "/assets/shops/highlands/cafe-phindi-kem-sua.jpg"
+      "detailImage": "/assets/Tang1/shops/highlands/cafe-phindi-kem-sua.jpg"
     },
     {
       "id": "cafe-phindi-choco",
@@ -1915,10 +1915,10 @@
       "materialInfo": "Cà phê Phin hòa quyện sô-cô-la đậm đà quyến rũ",
       "fitNote": "Thơm béo vị cacao ngọt dịu",
       "modelPath": "",
-      "thumbnail": "/assets/shops/highlands/cafe-phindi-choco.jpg",
+      "thumbnail": "/assets/Tang1/shops/highlands/cafe-phindi-choco.jpg",
       "groupId": "phindi",
       "groupLabel": "PHINDI",
-      "detailImage": "/assets/shops/highlands/cafe-phindi-choco.jpg"
+      "detailImage": "/assets/Tang1/shops/highlands/cafe-phindi-choco.jpg"
     },
     {
       "id": "cafe-tra-sen-vang",
@@ -1939,10 +1939,10 @@
       "materialInfo": "Trà Ô Long thanh mát · Hạt sen bùi · Củ năng giòn · Lớp kem sữa béo mịn",
       "fitNote": "Món trà quốc dân nổi tiếng nhất tại Highlands Coffee",
       "modelPath": "",
-      "thumbnail": "/assets/shops/highlands/cafe-tra-sen-vang.jpg",
+      "thumbnail": "/assets/Tang1/shops/highlands/cafe-tra-sen-vang.jpg",
       "groupId": "tra-trai-cay",
       "groupLabel": "TRÀ TRÁI CÂY",
-      "detailImage": "/assets/shops/highlands/cafe-tra-sen-vang.jpg"
+      "detailImage": "/assets/Tang1/shops/highlands/cafe-tra-sen-vang.jpg"
     },
     {
       "id": "cafe-tra-thach-dao",
@@ -1963,10 +1963,10 @@
       "materialInfo": "Trà đen hương đào dịu ngọt · Miếng đào giòn mọng · Thạch đào thơm mát",
       "fitNote": "Giải nhiệt sảng khoái với hương đào tự nhiên",
       "modelPath": "",
-      "thumbnail": "/assets/shops/highlands/cafe-tra-thach-dao.jpg",
+      "thumbnail": "/assets/Tang1/shops/highlands/cafe-tra-thach-dao.jpg",
       "groupId": "tra-trai-cay",
       "groupLabel": "TRÀ TRÁI CÂY",
-      "detailImage": "/assets/shops/highlands/cafe-tra-thach-dao.jpg"
+      "detailImage": "/assets/Tang1/shops/highlands/cafe-tra-thach-dao.jpg"
     },
     {
       "id": "cafe-tra-thach-vai",
@@ -1987,10 +1987,10 @@
       "materialInfo": "Trà thanh mát quyện vị vải ngọt mọng & thạch vải giòn dai",
       "fitNote": "Hương vải chín thơm ngọt, mát lạnh",
       "modelPath": "",
-      "thumbnail": "/assets/shops/highlands/cafe-tra-thach-vai.jpg",
+      "thumbnail": "/assets/Tang1/shops/highlands/cafe-tra-thach-vai.jpg",
       "groupId": "tra-trai-cay",
       "groupLabel": "TRÀ TRÁI CÂY",
-      "detailImage": "/assets/shops/highlands/cafe-tra-thach-vai.jpg"
+      "detailImage": "/assets/Tang1/shops/highlands/cafe-tra-thach-vai.jpg"
     },
     {
       "id": "cafe-freeze-tra-xanh",
@@ -2011,10 +2011,10 @@
       "materialInfo": "Trà xanh cao nguyên đá xay mịn · Thạch trà xanh giòn · Kem tươi whipping béo ngậy",
       "fitNote": "Thức uống đá xay bán chạy số 1 Highlands Coffee",
       "modelPath": "",
-      "thumbnail": "/assets/shops/highlands/cafe-freeze-tra-xanh.jpg",
+      "thumbnail": "/assets/Tang1/shops/highlands/cafe-freeze-tra-xanh.jpg",
       "groupId": "freeze-da-xay",
       "groupLabel": "FREEZE ĐÁ XAY",
-      "detailImage": "/assets/shops/highlands/cafe-freeze-tra-xanh.jpg"
+      "detailImage": "/assets/Tang1/shops/highlands/cafe-freeze-tra-xanh.jpg"
     },
     {
       "id": "cafe-cookies-cream",
@@ -2035,10 +2035,10 @@
       "materialInfo": "Bánh quy sô-cô-la xay mịn cùng sữa tươi & lớp kem tươi mát lạnh",
       "fitNote": "Giòn thơm vị bánh Oreo kết hợp kem whipping",
       "modelPath": "",
-      "thumbnail": "/assets/shops/highlands/cafe-cookies-cream.jpg",
+      "thumbnail": "/assets/Tang1/shops/highlands/cafe-cookies-cream.jpg",
       "groupId": "freeze-da-xay",
       "groupLabel": "FREEZE ĐÁ XAY",
-      "detailImage": "/assets/shops/highlands/cafe-cookies-cream.jpg"
+      "detailImage": "/assets/Tang1/shops/highlands/cafe-cookies-cream.jpg"
     },
     {
       "id": "cafe-caramel-phin-freeze",
@@ -2059,10 +2059,10 @@
       "materialInfo": "Cà phê Phin xay lạnh cùng sốt caramel thơm lừng · Thạch cà phê · Kem tươi",
       "fitNote": "Hương vị caramel hòa quyện cà phê đá xay mát lạnh",
       "modelPath": "",
-      "thumbnail": "/assets/shops/highlands/cafe-caramel-phin-freeze.jpg",
+      "thumbnail": "/assets/Tang1/shops/highlands/cafe-caramel-phin-freeze.jpg",
       "groupId": "freeze-da-xay",
       "groupLabel": "FREEZE ĐÁ XAY",
-      "detailImage": "/assets/shops/highlands/cafe-caramel-phin-freeze.jpg"
+      "detailImage": "/assets/Tang1/shops/highlands/cafe-caramel-phin-freeze.jpg"
     },
     {
       "id": "cafe-banh-tiramisu",
@@ -2079,10 +2079,10 @@
       "materialInfo": "Phô mai Mascarpone mềm mịn · Lớp cacao đậm đà hương cà phê",
       "fitNote": "Hoàn hảo khi thưởng thức cùng Phin Sữa Đá",
       "modelPath": "",
-      "thumbnail": "/assets/shops/highlands/cafe-banh-tiramisu.jpg",
+      "thumbnail": "/assets/Tang1/shops/highlands/cafe-banh-tiramisu.jpg",
       "groupId": "banh-ngot",
       "groupLabel": "BÁNH NGỌT & BÁNH MÌ",
-      "detailImage": "/assets/shops/highlands/cafe-banh-tiramisu.jpg"
+      "detailImage": "/assets/Tang1/shops/highlands/cafe-banh-tiramisu.jpg"
     },
     {
       "id": "cafe-banh-pho-mai-chanh-day",
@@ -2099,10 +2099,10 @@
       "materialInfo": "Bánh phô mai nướng béo ngậy phủ sốt chanh dây chua ngọt thanh mát",
       "fitNote": "Bánh ngọt bán chạy nhất tại tủ bánh Highlands",
       "modelPath": "",
-      "thumbnail": "/assets/shops/highlands/cafe-banh-pho-mai-chanh-day.jpg",
+      "thumbnail": "/assets/Tang1/shops/highlands/cafe-banh-pho-mai-chanh-day.jpg",
       "groupId": "banh-ngot",
       "groupLabel": "BÁNH NGỌT & BÁNH MÌ",
-      "detailImage": "/assets/shops/highlands/cafe-banh-pho-mai-chanh-day.jpg"
+      "detailImage": "/assets/Tang1/shops/highlands/cafe-banh-pho-mai-chanh-day.jpg"
     },
     {
       "id": "cafe-banh-mi-que-pate",
@@ -2119,10 +2119,10 @@
       "materialInfo": "Bánh mì que nướng giòn rụm · Nhân patê béo thơm nóng hổi tại quầy",
       "fitNote": "Bữa nhẹ đặc trưng của Highlands Coffee",
       "modelPath": "",
-      "thumbnail": "/assets/shops/highlands/cafe-banh-mi-que-pate.jpg",
+      "thumbnail": "/assets/Tang1/shops/highlands/cafe-banh-mi-que-pate.jpg",
       "groupId": "banh-ngot",
       "groupLabel": "BÁNH NGỌT & BÁNH MÌ",
-      "detailImage": "/assets/shops/highlands/cafe-banh-mi-que-pate.jpg"
+      "detailImage": "/assets/Tang1/shops/highlands/cafe-banh-mi-que-pate.jpg"
     },
     {
       "id": "cafe-banh-mi-que-ga-phomai",
@@ -2139,10 +2139,10 @@
       "materialInfo": "Bánh mì que giòn tan · Gà xé đậm vị cùng sốt phô mai tan chảy",
       "fitNote": "Nướng nóng giòn ngay khi khách gọi món",
       "modelPath": "",
-      "thumbnail": "/assets/shops/highlands/cafe-banh-mi-que-ga-phomai.jpg",
+      "thumbnail": "/assets/Tang1/shops/highlands/cafe-banh-mi-que-ga-phomai.jpg",
       "groupId": "banh-ngot",
       "groupLabel": "BÁNH NGỌT & BÁNH MÌ",
-      "detailImage": "/assets/shops/highlands/cafe-banh-mi-que-ga-phomai.jpg"
+      "detailImage": "/assets/Tang1/shops/highlands/cafe-banh-mi-que-ga-phomai.jpg"
     },
     {
       "id": "canifa-puffer-ultra-air-black",
@@ -2165,8 +2165,8 @@
       "materialInfo": "Chần bông Ultra Air+ siêu nhẹ, siêu ấm, cản gió chống thấm nước (Giá gốc 894.000₫)",
       "fitNote": "Phom suông năng động · Đã bán 6.000+ · S · M · L · XL",
       "modelPath": "",
-      "thumbnail": "/assets/shops/canifa/canifa-puffer-ultra-air-black.jpg",
-      "detailImage": "/assets/shops/canifa/canifa-puffer-ultra-air-black.jpg"
+      "thumbnail": "/assets/Tang1/shops/canifa/canifa-puffer-ultra-air-black.jpg",
+      "detailImage": "/assets/Tang1/shops/canifa/canifa-puffer-ultra-air-black.jpg"
     },
     {
       "id": "canifa-sunblock-women-mint",
@@ -2188,8 +2188,8 @@
       "materialInfo": "Vải dệt mát lạnh thoáng khí chống tia UV UPF50+ · Cản 98% tia cực tím (Giá gốc 599.000₫)",
       "fitNote": "Best Seller 12.000+ lượt bán · S · M · L",
       "modelPath": "",
-      "thumbnail": "/assets/shops/canifa/canifa-sunblock-women-mint.jpg",
-      "detailImage": "/assets/shops/canifa/canifa-sunblock-women-mint.jpg"
+      "thumbnail": "/assets/Tang1/shops/canifa/canifa-sunblock-women-mint.jpg",
+      "detailImage": "/assets/Tang1/shops/canifa/canifa-sunblock-women-mint.jpg"
     },
     {
       "id": "canifa-sunblock-men-grey",
@@ -2212,8 +2212,8 @@
       "materialInfo": "Thoáng khí co giãn 4 chiều, khóa kéo tiện lợi chống nắng UPF50+ (Giá gốc 599.000₫)",
       "fitNote": "Phom thể thao nam · S · M · L · XL",
       "modelPath": "",
-      "thumbnail": "/assets/shops/canifa/canifa-sunblock-men-grey.jpg",
-      "detailImage": "/assets/shops/canifa/canifa-sunblock-men-grey.jpg"
+      "thumbnail": "/assets/Tang1/shops/canifa/canifa-sunblock-men-grey.jpg",
+      "detailImage": "/assets/Tang1/shops/canifa/canifa-sunblock-men-grey.jpg"
     },
     {
       "id": "canifa-polo-core-black",
@@ -2236,8 +2236,8 @@
       "materialInfo": "Dòng Core+ cải tiến 2026 · 15 bảng màu, thấm hút mồ hôi, phom chuẩn công sở (Giá gốc 399.000₫)",
       "fitNote": "Đã bán 7.200+ · S · M · L · XL",
       "modelPath": "",
-      "thumbnail": "/assets/shops/canifa/canifa-polo-core-black.jpg",
-      "detailImage": "/assets/shops/canifa/canifa-polo-core-black.jpg"
+      "thumbnail": "/assets/Tang1/shops/canifa/canifa-polo-core-black.jpg",
+      "detailImage": "/assets/Tang1/shops/canifa/canifa-polo-core-black.jpg"
     },
     {
       "id": "canifa-polo-core-navy",
@@ -2260,8 +2260,8 @@
       "materialInfo": "Cotton Piqué Core+ mềm mịn, ít nhăn, giữ dáng cổ bẻ cả ngày (Giá gốc 399.000₫)",
       "fitNote": "15 bảng màu Core+ · S · M · L · XL",
       "modelPath": "",
-      "thumbnail": "/assets/shops/canifa/canifa-polo-core-navy.jpg",
-      "detailImage": "/assets/shops/canifa/canifa-polo-core-navy.jpg"
+      "thumbnail": "/assets/Tang1/shops/canifa/canifa-polo-core-navy.jpg",
+      "detailImage": "/assets/Tang1/shops/canifa/canifa-polo-core-navy.jpg"
     },
     {
       "id": "canifa-polo-core-olive",
@@ -2284,8 +2284,8 @@
       "materialInfo": "Tông nâu rêu thanh lịch, chất cotton thoáng mát cải tiến 2026 (Giá gốc 399.000₫)",
       "fitNote": "Phom suông vừa vặn · S · M · L · XL",
       "modelPath": "",
-      "thumbnail": "/assets/shops/canifa/canifa-polo-core-olive.jpg",
-      "detailImage": "/assets/shops/canifa/canifa-polo-core-olive.jpg"
+      "thumbnail": "/assets/Tang1/shops/canifa/canifa-polo-core-olive.jpg",
+      "detailImage": "/assets/Tang1/shops/canifa/canifa-polo-core-olive.jpg"
     },
     {
       "id": "canifa-tee-basic-navy",
@@ -2307,8 +2307,8 @@
       "materialInfo": "100% Cotton Mỹ co giãn mềm mát, thấm hút vượt trội (Giá gốc 149.000₫)",
       "fitNote": "T-Shirt Basic · S · M · L · XL",
       "modelPath": "",
-      "thumbnail": "/assets/shops/canifa/canifa-tee-basic-navy.jpg",
-      "detailImage": "/assets/shops/canifa/canifa-tee-basic-navy.jpg"
+      "thumbnail": "/assets/Tang1/shops/canifa/canifa-tee-basic-navy.jpg",
+      "detailImage": "/assets/Tang1/shops/canifa/canifa-tee-basic-navy.jpg"
     },
     {
       "id": "canifa-tee-graphic-arizona",
@@ -2329,8 +2329,8 @@
       "materialInfo": "Cotton USA mềm mịn in chữ ARIZONA xanh ngọc năng động (BST Hè CANIFA)",
       "fitNote": "Form rộng trẻ trung · S · M · L",
       "modelPath": "",
-      "thumbnail": "/assets/shops/canifa/canifa-tee-graphic-arizona.jpg",
-      "detailImage": "/assets/shops/canifa/canifa-tee-graphic-arizona.jpg"
+      "thumbnail": "/assets/Tang1/shops/canifa/canifa-tee-graphic-arizona.jpg",
+      "detailImage": "/assets/Tang1/shops/canifa/canifa-tee-graphic-arizona.jpg"
     },
     {
       "id": "canifa-tee-navigator-orange",
@@ -2351,8 +2351,8 @@
       "materialInfo": "Cotton co giãn 2 chiều màu cam san hô nổi bật, thoáng mát mùa hè",
       "fitNote": "Form rộng năng động · S · M · L",
       "modelPath": "",
-      "thumbnail": "/assets/shops/canifa/canifa-tee-navigator-orange.jpg",
-      "detailImage": "/assets/shops/canifa/canifa-tee-navigator-orange.jpg"
+      "thumbnail": "/assets/Tang1/shops/canifa/canifa-tee-navigator-orange.jpg",
+      "detailImage": "/assets/Tang1/shops/canifa/canifa-tee-navigator-orange.jpg"
     },
     {
       "id": "canifa-knit-family-pink",
@@ -2373,8 +2373,8 @@
       "materialInfo": "Sợi len lông cừu Úc mềm mịn không xù lông · BST Gia Đình Hạnh Phúc CANIFA",
       "fitNote": "Len cổ tròn mềm ấm · S · M · L",
       "modelPath": "",
-      "thumbnail": "/assets/shops/canifa/canifa-knit-family-pink.jpg",
-      "detailImage": "/assets/shops/canifa/canifa-knit-family-pink.jpg"
+      "thumbnail": "/assets/Tang1/shops/canifa/canifa-knit-family-pink.jpg",
+      "detailImage": "/assets/Tang1/shops/canifa/canifa-knit-family-pink.jpg"
     },
     {
       "id": "canifa-knit-family-red",
@@ -2396,8 +2396,8 @@
       "materialInfo": "Áo len đỏ biểu tượng thương hiệu CANIFA dệt sợi Woolmark ấm áp & nổi bật",
       "fitNote": "BST Đỏ Gia Đình · S · M · L · XL",
       "modelPath": "",
-      "thumbnail": "/assets/shops/canifa/canifa-knit-family-red.jpg",
-      "detailImage": "/assets/shops/canifa/canifa-knit-family-red.jpg"
+      "thumbnail": "/assets/Tang1/shops/canifa/canifa-knit-family-red.jpg",
+      "detailImage": "/assets/Tang1/shops/canifa/canifa-knit-family-red.jpg"
     },
     {
       "id": "canifa-set-family-knit-cream",
@@ -2429,8 +2429,8 @@
       "materialInfo": "Nguyên set lookbook Gia Đình CANIFA: Áo len hồng phấn + Quần ống suông màu kem sữa",
       "fitNote": "Thay trọn bộ Áo + Quần · S · M · L",
       "modelPath": "",
-      "thumbnail": "/assets/shops/canifa/canifa-set-family-knit-cream.jpg",
-      "detailImage": "/assets/shops/canifa/canifa-set-family-knit-cream.jpg"
+      "thumbnail": "/assets/Tang1/shops/canifa/canifa-set-family-knit-cream.jpg",
+      "detailImage": "/assets/Tang1/shops/canifa/canifa-set-family-knit-cream.jpg"
     },
     {
       "id": "canifa-jeans-classic-indigo",
@@ -2452,8 +2452,8 @@
       "materialInfo": "Denim cotton bền màu co giãn nhẹ, cạp cao tôn dáng chuẩn Việt",
       "fitNote": "S (Eo 64cm) · M (Eo 68cm) · L (Eo 73cm)",
       "modelPath": "",
-      "thumbnail": "/assets/shops/canifa/canifa-jeans-classic-indigo.jpg",
-      "detailImage": "/assets/shops/canifa/canifa-jeans-classic-indigo.jpg"
+      "thumbnail": "/assets/Tang1/shops/canifa/canifa-jeans-classic-indigo.jpg",
+      "detailImage": "/assets/Tang1/shops/canifa/canifa-jeans-classic-indigo.jpg"
     },
     {
       "id": "canifa-skirt-blush-pleated",
@@ -2474,8 +2474,8 @@
       "materialInfo": "Chân váy kaki mềm nhún chun eo nhẹ, dễ phối cùng áo phông hoặc áo len",
       "fitNote": "S (Eo 64cm) · M (Eo 68cm) · L (Eo 73cm)",
       "modelPath": "",
-      "thumbnail": "/assets/shops/canifa/canifa-skirt-blush-pleated.jpg",
-      "detailImage": "/assets/shops/canifa/canifa-skirt-blush-pleated.jpg"
+      "thumbnail": "/assets/Tang1/shops/canifa/canifa-skirt-blush-pleated.jpg",
+      "detailImage": "/assets/Tang1/shops/canifa/canifa-skirt-blush-pleated.jpg"
     },
     {
       "id": "canifa-homewear-pink-set",
@@ -2507,8 +2507,8 @@
       "materialInfo": "Cotton mềm mại thoáng mát in hình gấu dễ thương cho bé gái & mặc nhà (Giá gốc 249.000₫)",
       "fitNote": "CANIFA HOMEWEAR · Sale -40% · S · M · L",
       "modelPath": "",
-      "thumbnail": "/assets/shops/canifa/canifa-homewear-pink-set.jpg",
-      "detailImage": "/assets/shops/canifa/canifa-homewear-pink-set.jpg"
+      "thumbnail": "/assets/Tang1/shops/canifa/canifa-homewear-pink-set.jpg",
+      "detailImage": "/assets/Tang1/shops/canifa/canifa-homewear-pink-set.jpg"
     },
     {
       "id": "canifa-kids-summer-blue-set",
@@ -2540,8 +2540,8 @@
       "materialInfo": "Bộ cotton co giãn thoáng khí in hình thể thao năng động cho bé (Giá gốc 299.000₫)",
       "fitNote": "Sale -40% · S · M · L",
       "modelPath": "",
-      "thumbnail": "/assets/shops/canifa/canifa-kids-summer-blue-set.jpg",
-      "detailImage": "/assets/shops/canifa/canifa-kids-summer-blue-set.jpg"
+      "thumbnail": "/assets/Tang1/shops/canifa/canifa-kids-summer-blue-set.jpg",
+      "detailImage": "/assets/Tang1/shops/canifa/canifa-kids-summer-blue-set.jpg"
     },
     {
       "id": "beauty-hair-wave-chestnut",
@@ -2561,8 +2561,8 @@
       "materialInfo": "Uốn sóng lơi Hàn Quốc kèm phủ bóng collagen nâu hạt dẻ tự nhiên, mềm mượt bay bổng",
       "fitNote": "Thử trực tiếp trước Gương Tròn To treo tường trong JR Beauty Salon",
       "modelPath": "",
-      "thumbnail": "/assets/shops/salon/beauty-hair-wave-chestnut.jpg",
-      "detailImage": "/assets/shops/salon/beauty-hair-wave-chestnut.jpg"
+      "thumbnail": "/assets/Tang1/shops/salon/beauty-hair-wave-chestnut.jpg",
+      "detailImage": "/assets/Tang1/shops/salon/beauty-hair-wave-chestnut.jpg"
     },
     {
       "id": "beauty-hair-layered-black",
@@ -2582,8 +2582,8 @@
       "materialInfo": "Tỉa layer ôm mặt duỗi hơi nước phục hồi bóng khỏe chuẩn salon Nhật",
       "fitNote": "Thử trực tiếp trước Gương Tròn To treo tường",
       "modelPath": "",
-      "thumbnail": "/assets/shops/salon/beauty-hair-layered-black.jpg",
-      "detailImage": "/assets/shops/salon/beauty-hair-layered-black.jpg"
+      "thumbnail": "/assets/Tang1/shops/salon/beauty-hair-layered-black.jpg",
+      "detailImage": "/assets/Tang1/shops/salon/beauty-hair-layered-black.jpg"
     },
     {
       "id": "beauty-hair-bob-milktea",
@@ -2603,8 +2603,8 @@
       "materialInfo": "Cắt Bob ngang cằm uốn cụp ôm gọn gương mặt kết hợp nhuộm nâu trà sữa cực trẻ trung",
       "fitNote": "Thử trực tiếp trước Gương Tròn To treo tường",
       "modelPath": "",
-      "thumbnail": "/assets/shops/salon/beauty-hair-bob-milktea.jpg",
-      "detailImage": "/assets/shops/salon/beauty-hair-bob-milktea.jpg"
+      "thumbnail": "/assets/Tang1/shops/salon/beauty-hair-bob-milktea.jpg",
+      "detailImage": "/assets/Tang1/shops/salon/beauty-hair-bob-milktea.jpg"
     },
     {
       "id": "beauty-hair-curls-honey",
@@ -2624,8 +2624,8 @@
       "materialInfo": "Uốn sóng nước bồng bềnh kiểu Pháp nhuộm vàng mật ong sáng da, giữ nếp bền 6 tháng",
       "fitNote": "Thử trực tiếp trước Gương Tròn To treo tường",
       "modelPath": "",
-      "thumbnail": "/assets/shops/salon/beauty-hair-curls-honey.jpg",
-      "detailImage": "/assets/shops/salon/beauty-hair-curls-honey.jpg"
+      "thumbnail": "/assets/Tang1/shops/salon/beauty-hair-curls-honey.jpg",
+      "detailImage": "/assets/Tang1/shops/salon/beauty-hair-curls-honey.jpg"
     },
     {
       "id": "beauty-hair-ponytail-wine",
@@ -2645,8 +2645,8 @@
       "materialInfo": "Nhuộm nâu đỏ rượu sang chảnh tạo kiểu đuôi ngựa cao năng động kèm uốn lọn đuôi",
       "fitNote": "Thử trực tiếp trước Gương Tròn To treo tường",
       "modelPath": "",
-      "thumbnail": "/assets/shops/salon/beauty-hair-ponytail-wine.jpg",
-      "detailImage": "/assets/shops/salon/beauty-hair-ponytail-wine.jpg"
+      "thumbnail": "/assets/Tang1/shops/salon/beauty-hair-ponytail-wine.jpg",
+      "detailImage": "/assets/Tang1/shops/salon/beauty-hair-ponytail-wine.jpg"
     },
     {
       "id": "beauty-hair-bun-platinum",
@@ -2666,8 +2666,8 @@
       "materialInfo": "Nhuộm bạch kim ánh khói thời thượng kết hợp búi thấp thanh lịch dự tiệc chuẩn sao Hàn",
       "fitNote": "Thử trực tiếp trước Gương Tròn To treo tường",
       "modelPath": "",
-      "thumbnail": "/assets/shops/salon/beauty-hair-bun-platinum.jpg",
-      "detailImage": "/assets/shops/salon/beauty-hair-bun-platinum.jpg"
+      "thumbnail": "/assets/Tang1/shops/salon/beauty-hair-bun-platinum.jpg",
+      "detailImage": "/assets/Tang1/shops/salon/beauty-hair-bun-platinum.jpg"
     },
     {
       "id": "beauty-skin-ceramide-cream",
@@ -2687,8 +2687,8 @@
       "materialInfo": "Kem dưỡng Ceramide 5 lớp + Collagen thủy phân cấp ẩm sâu giúp da căng bóng mịn màng",
       "fitNote": "Phù hợp mọi loại da · Dùng sáng & tối",
       "modelPath": "",
-      "thumbnail": "/assets/shops/salon/beauty-skin-ceramide-cream.jpg",
-      "detailImage": "/assets/shops/salon/beauty-skin-ceramide-cream.jpg"
+      "thumbnail": "/assets/Tang1/shops/salon/beauty-skin-ceramide-cream.jpg",
+      "detailImage": "/assets/Tang1/shops/salon/beauty-skin-ceramide-cream.jpg"
     },
     {
       "id": "beauty-skin-ha-serum",
@@ -2708,8 +2708,8 @@
       "materialInfo": "Tinh chất Vitamin B5 + HA đa phân tử làm dịu da tức thì, căng bóng tự nhiên",
       "fitNote": "Chai thủy tinh ống nhỏ giọt cao cấp",
       "modelPath": "",
-      "thumbnail": "/assets/shops/salon/beauty-skin-ha-serum.jpg",
-      "detailImage": "/assets/shops/salon/beauty-skin-ha-serum.jpg"
+      "thumbnail": "/assets/Tang1/shops/salon/beauty-skin-ha-serum.jpg",
+      "detailImage": "/assets/Tang1/shops/salon/beauty-skin-ha-serum.jpg"
     },
     {
       "id": "beauty-skin-pearl-mask",
@@ -2729,8 +2729,8 @@
       "materialInfo": "Đắp mặt nạ sợi tơ tằm tinh chất ngọc trai Niacinamide giúp bật tông da rạng rỡ",
       "fitNote": "Có thể thử hiệu ứng đắp mặt nạ trực tiếp trước gương!",
       "modelPath": "",
-      "thumbnail": "/assets/shops/salon/beauty-skin-pearl-mask.jpg",
-      "detailImage": "/assets/shops/salon/beauty-skin-pearl-mask.jpg"
+      "thumbnail": "/assets/Tang1/shops/salon/beauty-skin-pearl-mask.jpg",
+      "detailImage": "/assets/Tang1/shops/salon/beauty-skin-pearl-mask.jpg"
     },
     {
       "id": "beauty-skin-matcha-clay",
@@ -2750,8 +2750,8 @@
       "materialInfo": "Đất sét Kaolin Nhật Bản kết hợp chiết xuất trà xanh Matcha se khít lỗ chân lông & làm dịu da",
       "fitNote": "Có thể thử hiệu ứng đắp mặt nạ trà xanh trước gương!",
       "modelPath": "",
-      "thumbnail": "/assets/shops/salon/beauty-skin-matcha-clay.jpg",
-      "detailImage": "/assets/shops/salon/beauty-skin-matcha-clay.jpg"
+      "thumbnail": "/assets/Tang1/shops/salon/beauty-skin-matcha-clay.jpg",
+      "detailImage": "/assets/Tang1/shops/salon/beauty-skin-matcha-clay.jpg"
     },
     {
       "id": "beauty-skin-sunscreen-toneup",
@@ -2770,8 +2770,8 @@
       "materialInfo": "Chống nắng phổ rộng màng lọc thế hệ mới, nâng tông hồng tự nhiên không bết dính",
       "fitNote": "Kháng nước & mồ hôi suốt 8 giờ",
       "modelPath": "",
-      "thumbnail": "/assets/shops/salon/beauty-skin-sunscreen-toneup.jpg",
-      "detailImage": "/assets/shops/salon/beauty-skin-sunscreen-toneup.jpg"
+      "thumbnail": "/assets/Tang1/shops/salon/beauty-skin-sunscreen-toneup.jpg",
+      "detailImage": "/assets/Tang1/shops/salon/beauty-skin-sunscreen-toneup.jpg"
     },
     {
       "id": "beauty-skin-retinol-elixir",
@@ -2791,8 +2791,8 @@
       "materialInfo": "Tinh chất vàng 24K kết hợp Retinol 0.5% mịn da, mờ thâm và chống lão hóa chuyên sâu",
       "fitNote": "Dòng cao cấp tại JR Beauty Salon",
       "modelPath": "",
-      "thumbnail": "/assets/shops/salon/beauty-skin-retinol-elixir.jpg",
-      "detailImage": "/assets/shops/salon/beauty-skin-retinol-elixir.jpg"
+      "thumbnail": "/assets/Tang1/shops/salon/beauty-skin-retinol-elixir.jpg",
+      "detailImage": "/assets/Tang1/shops/salon/beauty-skin-retinol-elixir.jpg"
     },
     {
       "id": "beauty-nails-wine-red",
@@ -2813,8 +2813,8 @@
       "materialInfo": "Sơn gel Hàn Quốc bóng gương tone đỏ rượu vang tôn da trắng sáng, bền màu 4 tuần",
       "fitNote": "Gồm cắt da, dưỡng biểu bì và sơn gel đèn UV",
       "modelPath": "",
-      "thumbnail": "/assets/shops/salon/beauty-nails-wine-red.jpg",
-      "detailImage": "/assets/shops/salon/beauty-nails-wine-red.jpg"
+      "thumbnail": "/assets/Tang1/shops/salon/beauty-nails-wine-red.jpg",
+      "detailImage": "/assets/Tang1/shops/salon/beauty-nails-wine-red.jpg"
     },
     {
       "id": "beauty-nails-ombre-pink",
@@ -2835,8 +2835,8 @@
       "materialInfo": "Hiệu ứng loang Ombre hồng thạch trong trẻo kết hợp đính đá pha lê cực tiểu thư",
       "fitNote": "Gồm tạo phom móng hạnh nhân + phủ gel bóng cứng",
       "modelPath": "",
-      "thumbnail": "/assets/shops/salon/beauty-nails-ombre-pink.jpg",
-      "detailImage": "/assets/shops/salon/beauty-nails-ombre-pink.jpg"
+      "thumbnail": "/assets/Tang1/shops/salon/beauty-nails-ombre-pink.jpg",
+      "detailImage": "/assets/Tang1/shops/salon/beauty-nails-ombre-pink.jpg"
     },
     {
       "id": "beauty-nails-french-white",
@@ -2857,8 +2857,8 @@
       "materialInfo": "Nền thạch hồng nude vẽ viền French đầu móng trắng tinh khôi thanh lịch chuẩn quý cô",
       "fitNote": "Phù hợp đi làm, dạo phố & dự tiệc",
       "modelPath": "",
-      "thumbnail": "/assets/shops/salon/beauty-nails-french-white.jpg",
-      "detailImage": "/assets/shops/salon/beauty-nails-french-white.jpg"
+      "thumbnail": "/assets/Tang1/shops/salon/beauty-nails-french-white.jpg",
+      "detailImage": "/assets/Tang1/shops/salon/beauty-nails-french-white.jpg"
     },
     {
       "id": "beauty-nails-cateye-gold",
@@ -2879,8 +2879,8 @@
       "materialInfo": "Sơn gel mắt mèo nam châm bắt sáng lấp lánh ánh vàng Champagne sang trọng",
       "fitNote": "Hiệu ứng chuyển ánh sáng 3D cực cuốn hút",
       "modelPath": "",
-      "thumbnail": "/assets/shops/salon/beauty-nails-cateye-gold.jpg",
-      "detailImage": "/assets/shops/salon/beauty-nails-cateye-gold.jpg"
+      "thumbnail": "/assets/Tang1/shops/salon/beauty-nails-cateye-gold.jpg",
+      "detailImage": "/assets/Tang1/shops/salon/beauty-nails-cateye-gold.jpg"
     },
     {
       "id": "beauty-nails-pastel-sage",
@@ -2901,8 +2901,8 @@
       "materialInfo": "Tông xanh bơ pastel nhẹ nhàng tươi mát chuẩn xu hướng nail Seoul 2026",
       "fitNote": "Kèm dưỡng dầu cuticle hương hoa trà",
       "modelPath": "",
-      "thumbnail": "/assets/shops/salon/beauty-nails-pastel-sage.jpg",
-      "detailImage": "/assets/shops/salon/beauty-nails-pastel-sage.jpg"
+      "thumbnail": "/assets/Tang1/shops/salon/beauty-nails-pastel-sage.jpg",
+      "detailImage": "/assets/Tang1/shops/salon/beauty-nails-pastel-sage.jpg"
     },
     {
       "id": "beauty-nails-glitter-lavender",
@@ -2923,8 +2923,8 @@
       "materialInfo": "Sơn gel tím oải hương phủ nhũ kim tuyến mịn lấp lánh dịu dàng nữ tính",
       "fitNote": "Gồm sơn dưỡng cứng móng & massage tay chân",
       "modelPath": "",
-      "thumbnail": "/assets/shops/salon/beauty-nails-glitter-lavender.jpg",
-      "detailImage": "/assets/shops/salon/beauty-nails-glitter-lavender.jpg"
+      "thumbnail": "/assets/Tang1/shops/salon/beauty-nails-glitter-lavender.jpg",
+      "detailImage": "/assets/Tang1/shops/salon/beauty-nails-glitter-lavender.jpg"
     },
     {
       "id": "hat-uniqlo-uv-widebrim",
@@ -2944,8 +2944,8 @@
       "materialInfo": "Chất liệu giấy bện thoáng nhẹ kết hợp công nghệ chống tia UV UPF50+, gấp gọn tiện mang du lịch",
       "fitNote": "Freesize (vành rộng 11cm che nắng tối ưu)",
       "modelPath": "",
-      "thumbnail": "/assets/shops/uniqlo/hat-uniqlo-uv-widebrim.jpg",
-      "detailImage": "/assets/shops/uniqlo/hat-uniqlo-uv-widebrim.jpg"
+      "thumbnail": "/assets/Tang1/shops/uniqlo/hat-uniqlo-uv-widebrim.jpg",
+      "detailImage": "/assets/Tang1/shops/uniqlo/hat-uniqlo-uv-widebrim.jpg"
     },
     {
       "id": "hat-canifa-bucket-cream",
@@ -2965,8 +2965,8 @@
       "materialInfo": "100% Cotton Kaki dệt chéo mềm thoáng khí, đường may chỉ nổi tinh tế dễ phối đồ dạo phố",
       "fitNote": "Freesize (vòng đầu 55–58cm)",
       "modelPath": "",
-      "thumbnail": "/assets/shops/canifa/hat-canifa-bucket-cream.jpg",
-      "detailImage": "/assets/shops/canifa/hat-canifa-bucket-cream.jpg"
+      "thumbnail": "/assets/Tang1/shops/canifa/hat-canifa-bucket-cream.jpg",
+      "detailImage": "/assets/Tang1/shops/canifa/hat-canifa-bucket-cream.jpg"
     }
   ]
 }

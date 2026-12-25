@@ -187,7 +187,7 @@ export function VinFastDealershipModal() {
                     className={`vf-color-btn ${selected ? 'selected' : ''}`}
                   >
                     <img
-                      src={`/assets/shops/vinfast/vf-${sp.id}.jpg`}
+                      src={`/assets/Tang1/shops/vinfast/vf-${sp.id}.jpg`}
                       alt={sp.modelName}
                       loading="lazy"
                       className="w-11 h-11 rounded-lg object-cover border border-white/25 shrink-0"

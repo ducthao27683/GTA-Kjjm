@@ -49,7 +49,7 @@ export const SALON_HAIRCUT_CATALOG: SalonCatalogOption[] = [
     priceVnd: 450_000,
     colorHex: '#2b1e17',
     hairStyle3D: 'long_wave',
-    photoUrl: '/assets/shops/salon/beauty-hair-wave-chestnut.jpg'
+    photoUrl: '/assets/Tang1/shops/salon/beauty-hair-wave-chestnut.jpg'
   },
   {
     id: 'salon-hc-chic-bob',
@@ -59,7 +59,7 @@ export const SALON_HAIRCUT_CATALOG: SalonCatalogOption[] = [
     priceVnd: 380_000,
     colorHex: '#261b15',
     hairStyle3D: 'chic_bob',
-    photoUrl: '/assets/shops/salon/beauty-hair-bob-milktea.jpg'
+    photoUrl: '/assets/Tang1/shops/salon/beauty-hair-bob-milktea.jpg'
   },
   {
     id: 'salon-hc-french-curls',
@@ -69,7 +69,7 @@ export const SALON_HAIRCUT_CATALOG: SalonCatalogOption[] = [
     priceVnd: 520_000,
     colorHex: '#3b2418',
     hairStyle3D: 'french_curls',
-    photoUrl: '/assets/shops/salon/beauty-hair-curls-honey.jpg'
+    photoUrl: '/assets/Tang1/shops/salon/beauty-hair-curls-honey.jpg'
   },
   {
     id: 'salon-hc-high-ponytail',
@@ -79,7 +79,7 @@ export const SALON_HAIRCUT_CATALOG: SalonCatalogOption[] = [
     priceVnd: 350_000,
     colorHex: '#221814',
     hairStyle3D: 'high_ponytail',
-    photoUrl: '/assets/shops/salon/beauty-hair-ponytail-wine.jpg'
+    photoUrl: '/assets/Tang1/shops/salon/beauty-hair-ponytail-wine.jpg'
   },
   {
     id: 'salon-hc-korean-bun',
@@ -89,7 +89,7 @@ export const SALON_HAIRCUT_CATALOG: SalonCatalogOption[] = [
     priceVnd: 420_000,
     colorHex: '#2d201a',
     hairStyle3D: 'korean_bun',
-    photoUrl: '/assets/shops/salon/beauty-hair-bun-platinum.jpg'
+    photoUrl: '/assets/Tang1/shops/salon/beauty-hair-bun-platinum.jpg'
   }
 ];
 
@@ -101,7 +101,7 @@ export const SALON_DYE_CATALOG: SalonCatalogOption[] = [
     description: 'Phủ bóng đen tuyền tự nhiên, óng ả chuẩn Á Đông',
     priceVnd: 550_000,
     colorHex: '#1b1817',
-    photoUrl: '/assets/shops/salon/beauty-hair-layered-black.jpg'
+    photoUrl: '/assets/Tang1/shops/salon/beauty-hair-layered-black.jpg'
   },
   {
     id: 'salon-dye-chestnut',
@@ -110,7 +110,7 @@ export const SALON_DYE_CATALOG: SalonCatalogOption[] = [
     description: 'Sắc nâu hạt dẻ dịu nhẹ, nâng tông da sáng rạng rỡ',
     priceVnd: 650_000,
     colorHex: '#6e4228',
-    photoUrl: '/assets/shops/salon/beauty-hair-wave-chestnut.jpg'
+    photoUrl: '/assets/Tang1/shops/salon/beauty-hair-wave-chestnut.jpg'
   },
   {
     id: 'salon-dye-caramel',
@@ -119,7 +119,7 @@ export const SALON_DYE_CATALOG: SalonCatalogOption[] = [
     description: 'Tông nâu mật ong pha ánh caramel hiện đại cực hút mắt',
     priceVnd: 750_000,
     colorHex: '#a56734',
-    photoUrl: '/assets/shops/salon/beauty-hair-curls-honey.jpg'
+    photoUrl: '/assets/Tang1/shops/salon/beauty-hair-curls-honey.jpg'
   },
   {
     id: 'salon-dye-burgundy',
@@ -128,7 +128,7 @@ export const SALON_DYE_CATALOG: SalonCatalogOption[] = [
     description: 'Ánh đỏ rượu vang sang trọng, nổi bật dưới ánh đèn',
     priceVnd: 820_000,
     colorHex: '#7f1d34',
-    photoUrl: '/assets/shops/salon/beauty-hair-ponytail-wine.jpg'
+    photoUrl: '/assets/Tang1/shops/salon/beauty-hair-ponytail-wine.jpg'
   },
   {
     id: 'salon-dye-rosepink',
@@ -137,7 +137,7 @@ export const SALON_DYE_CATALOG: SalonCatalogOption[] = [
     description: 'Hồng khói pastel trendy cá tính đậm chất fashionista',
     priceVnd: 920_000,
     colorHex: '#e48bb0',
-    photoUrl: '/assets/shops/salon/beauty-hair-bob-milktea.jpg'
+    photoUrl: '/assets/Tang1/shops/salon/beauty-hair-bob-milktea.jpg'
   },
   {
     id: 'salon-dye-platinum',
@@ -146,7 +146,7 @@ export const SALON_DYE_CATALOG: SalonCatalogOption[] = [
     description: 'Bạch kim ánh khói chuẩn sao quốc tế, sáng bật tông',
     priceVnd: 980_000,
     colorHex: '#e7d5a8',
-    photoUrl: '/assets/shops/salon/beauty-hair-bun-platinum.jpg'
+    photoUrl: '/assets/Tang1/shops/salon/beauty-hair-bun-platinum.jpg'
   },
   {
     id: 'salon-dye-ashblue',
@@ -155,7 +155,7 @@ export const SALON_DYE_CATALOG: SalonCatalogOption[] = [
     description: 'Sắc xanh dương khói lạnh cực ngầu và thời thượng',
     priceVnd: 890_000,
     colorHex: '#3b6a9c',
-    photoUrl: '/assets/shops/salon/beauty-hair-layered-black.jpg'
+    photoUrl: '/assets/Tang1/shops/salon/beauty-hair-layered-black.jpg'
   },
   {
     id: 'salon-dye-lavender',
@@ -164,7 +164,7 @@ export const SALON_DYE_CATALOG: SalonCatalogOption[] = [
     description: 'Ánh tím lavender khói nhẹ nhàng đầy mê hoặc',
     priceVnd: 880_000,
     colorHex: '#8b63b8',
-    photoUrl: '/assets/shops/salon/beauty-hair-bob-milktea.jpg'
+    photoUrl: '/assets/Tang1/shops/salon/beauty-hair-bob-milktea.jpg'
   }
 ];
 
@@ -177,7 +177,7 @@ export const SALON_MAKEUP_CATALOG: SalonCatalogOption[] = [
     priceVnd: 480_000,
     colorHex: '#f48fb1',
     accentHex: '#e57373',
-    photoUrl: '/assets/shops/salon/beauty-skin-sunscreen-toneup.jpg'
+    photoUrl: '/assets/Tang1/shops/salon/beauty-skin-sunscreen-toneup.jpg'
   },
   {
     id: 'salon-mk-glam',
@@ -187,7 +187,7 @@ export const SALON_MAKEUP_CATALOG: SalonCatalogOption[] = [
     priceVnd: 650_000,
     colorHex: '#d32f2f',
     accentHex: '#c98a5b',
-    photoUrl: '/assets/shops/salon/beauty-skin-retinol-elixir.jpg'
+    photoUrl: '/assets/Tang1/shops/salon/beauty-skin-retinol-elixir.jpg'
   },
   {
     id: 'salon-mk-peach',
@@ -197,7 +197,7 @@ export const SALON_MAKEUP_CATALOG: SalonCatalogOption[] = [
     priceVnd: 520_000,
     colorHex: '#ff8a65',
     accentHex: '#ffb74d',
-    photoUrl: '/assets/shops/salon/beauty-skin-ceramide-cream.jpg'
+    photoUrl: '/assets/Tang1/shops/salon/beauty-skin-ceramide-cream.jpg'
   },
   {
     id: 'salon-mk-party',
@@ -207,7 +207,7 @@ export const SALON_MAKEUP_CATALOG: SalonCatalogOption[] = [
     priceVnd: 780_000,
     colorHex: '#ad1457',
     accentHex: '#f5d07a',
-    photoUrl: '/assets/shops/salon/beauty-skin-ha-serum.jpg'
+    photoUrl: '/assets/Tang1/shops/salon/beauty-skin-ha-serum.jpg'
   }
 ];
 
@@ -219,7 +219,7 @@ export const SALON_MANICURE_CATALOG: SalonCatalogOption[] = [
     description: 'Sơn gel bóng gương 3 lớp bền màu, tôn da tay trắng mịn',
     priceVnd: 260_000,
     colorHex: '#be123c',
-    photoUrl: '/assets/shops/salon/beauty-nails-wine-red.jpg'
+    photoUrl: '/assets/Tang1/shops/salon/beauty-nails-wine-red.jpg'
   },
   {
     id: 'salon-mn-ombre',
@@ -228,7 +228,7 @@ export const SALON_MANICURE_CATALOG: SalonCatalogOption[] = [
     description: 'Loang màu hồng phấn chuyển sắc trắng sữa nữ tính nhẹ nhàng',
     priceVnd: 320_000,
     colorHex: '#f9a8d4',
-    photoUrl: '/assets/shops/salon/beauty-nails-ombre-pink.jpg'
+    photoUrl: '/assets/Tang1/shops/salon/beauty-nails-ombre-pink.jpg'
   },
   {
     id: 'salon-mn-diamond',
@@ -237,7 +237,7 @@ export const SALON_MANICURE_CATALOG: SalonCatalogOption[] = [
     description: 'Nền nude ánh nhũ đính đá pha lê lấp lánh nổi bật',
     priceVnd: 450_000,
     colorHex: '#f5d07a',
-    photoUrl: '/assets/shops/salon/beauty-nails-cateye-gold.jpg'
+    photoUrl: '/assets/Tang1/shops/salon/beauty-nails-cateye-gold.jpg'
   },
   {
     id: 'salon-mn-french',
@@ -246,7 +246,7 @@ export const SALON_MANICURE_CATALOG: SalonCatalogOption[] = [
     description: 'Đầu móng trắng tinh khôi thanh lịch chuẩn quý cô',
     priceVnd: 290_000,
     colorHex: '#f8fafc',
-    photoUrl: '/assets/shops/salon/beauty-nails-french-white.jpg'
+    photoUrl: '/assets/Tang1/shops/salon/beauty-nails-french-white.jpg'
   }
 ];
 
@@ -258,7 +258,7 @@ export const SALON_PEDICURE_CATALOG: SalonCatalogOption[] = [
     description: 'Thư giãn ngâm chân thảo mộc ấm áp, cắt da và sơn gel đỏ đô',
     priceVnd: 340_000,
     colorHex: '#9f1239',
-    photoUrl: '/assets/shops/salon/beauty-nails-wine-red.jpg'
+    photoUrl: '/assets/Tang1/shops/salon/beauty-nails-wine-red.jpg'
   },
   {
     id: 'salon-pd-pearl',
@@ -267,7 +267,7 @@ export const SALON_PEDICURE_CATALOG: SalonCatalogOption[] = [
     description: 'Sơn gel trắng ngọc trai điểm xuyết hạt đá tinh tế sang trọng',
     priceVnd: 420_000,
     colorHex: '#f1f5f9',
-    photoUrl: '/assets/shops/salon/beauty-nails-french-white.jpg'
+    photoUrl: '/assets/Tang1/shops/salon/beauty-nails-french-white.jpg'
   },
   {
     id: 'salon-pd-rose',
@@ -276,7 +276,7 @@ export const SALON_PEDICURE_CATALOG: SalonCatalogOption[] = [
     description: 'Tẩy tế bào chết hoa hồng, mát xa chân và sơn gel hồng san hô',
     priceVnd: 490_000,
     colorHex: '#fb7185',
-    photoUrl: '/assets/shops/salon/beauty-nails-ombre-pink.jpg'
+    photoUrl: '/assets/Tang1/shops/salon/beauty-nails-ombre-pink.jpg'
   },
   {
     id: 'salon-pd-gold',
@@ -285,7 +285,7 @@ export const SALON_PEDICURE_CATALOG: SalonCatalogOption[] = [
     description: 'Màu vàng nhũ ánh kim nhẹ nhàng, sạch sẽ và sang chảnh',
     priceVnd: 380_000,
     colorHex: '#d4af37',
-    photoUrl: '/assets/shops/salon/beauty-nails-cateye-gold.jpg'
+    photoUrl: '/assets/Tang1/shops/salon/beauty-nails-cateye-gold.jpg'
   }
 ];
 

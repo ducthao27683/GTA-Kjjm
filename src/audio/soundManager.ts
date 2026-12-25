@@ -1,7 +1,7 @@
 // Procedural Web Audio API SFX + Local-Cached MP3 Game Soundtrack + Vietnamese Voice Engine
 import { fetchBinaryWithLocalCache } from '../scene/staticModelLocalCache';
 
-export const GAME_BGM_TRACK_URL = '/assets/aistudio/Morning_on_the_Veranda_15a4a5d6.mp3';
+export const GAME_BGM_TRACK_URL = '/assets/Tang1/aistudio/Morning_on_the_Veranda_15a4a5d6.mp3';
 
 type VoiceArchetype =
   | 'child_boy'
@@ -1111,10 +1111,10 @@ class MallSoundManager {
   private lastCarEngineSpeed = -1;
   private lastCarEngineRevving = false;
 
-  public playFootstep(isLeftFoot: boolean): void {
+  public playFootstep(isLeftFoot: boolean, isBoot = false): void {
     if (this.muted || (typeof document !== 'undefined' && document.hidden)) return;
     const nowMs = performance.now();
-    if (nowMs - this.lastFootstepMs < 120) return;
+    if (nowMs - this.lastFootstepMs < 115) return;
     this.lastFootstepMs = nowMs;
     const ctx = this.ensureContext();
     if (!ctx || !this.masterGain) return;
@@ -1127,43 +1127,62 @@ class MallSoundManager {
     }
 
     const now = ctx.currentTime;
+    const jitter = 0.96 + Math.random() * 0.08;
 
-    // 1. Soft platform foam heel thud (135 Hz -> 58 Hz)
+    // 1. Grounded heel-strike low thud on polished mall tile (clear & physical under BGM)
     const thudOsc = ctx.createOscillator();
     const thudGain = ctx.createGain();
     thudOsc.type = 'triangle';
-    const baseHz = isLeftFoot ? 132 : 140;
+    const baseHz = (isLeftFoot ? 128 : 138) * (isBoot ? 0.92 : 1.0) * jitter;
     thudOsc.frequency.setValueAtTime(baseHz, now);
-    thudOsc.frequency.exponentialRampToValueAtTime(56, now + 0.052);
+    thudOsc.frequency.exponentialRampToValueAtTime(52, now + 0.058);
 
     thudGain.gain.setValueAtTime(0.001, now);
-    thudGain.gain.linearRampToValueAtTime(0.115, now + 0.005);
-    thudGain.gain.exponentialRampToValueAtTime(0.0008, now + 0.058);
+    thudGain.gain.linearRampToValueAtTime(isBoot ? 0.24 : 0.19, now + 0.005);
+    thudGain.gain.exponentialRampToValueAtTime(0.0008, now + 0.068);
 
     thudOsc.connect(thudGain);
     thudGain.connect(this.masterGain);
     thudOsc.start(now);
-    thudOsc.stop(now + 0.065);
+    thudOsc.stop(now + 0.072);
 
-    // 2. Subtle tile contact click transient
+    // 2. Crisp marble-tile shoe sole tap & high-frequency heel click
     if (this.noiseBuffer) {
       const noiseSrc = ctx.createBufferSource();
       noiseSrc.buffer = this.noiseBuffer;
 
       const bp = ctx.createBiquadFilter();
       bp.type = 'bandpass';
-      bp.frequency.setValueAtTime(isLeftFoot ? 880 : 960, now);
-      bp.Q.setValueAtTime(2.2, now);
+      bp.frequency.setValueAtTime((isLeftFoot ? 920 : 1040) * jitter, now);
+      bp.Q.setValueAtTime(2.0, now);
 
       const clickGain = ctx.createGain();
-      clickGain.gain.setValueAtTime(0.068, now);
-      clickGain.gain.exponentialRampToValueAtTime(0.001, now + 0.042);
+      clickGain.gain.setValueAtTime(isBoot ? 0.18 : 0.145, now);
+      clickGain.gain.exponentialRampToValueAtTime(0.001, now + 0.048);
 
       noiseSrc.connect(bp);
       bp.connect(clickGain);
       clickGain.connect(this.masterGain);
       noiseSrc.start(now);
-      noiseSrc.stop(now + 0.05);
+      noiseSrc.stop(now + 0.055);
+
+      // Subtle crisp high-end heel tap (especially audible for leather boots / hard soles)
+      const tapSrc = ctx.createBufferSource();
+      tapSrc.buffer = this.noiseBuffer;
+      const hp = ctx.createBiquadFilter();
+      hp.type = 'bandpass';
+      hp.frequency.setValueAtTime((isBoot ? 2250 : 1850) * jitter, now);
+      hp.Q.setValueAtTime(3.0, now);
+
+      const tapGain = ctx.createGain();
+      tapGain.gain.setValueAtTime(isBoot ? 0.125 : 0.085, now);
+      tapGain.gain.exponentialRampToValueAtTime(0.0008, now + 0.028);
+
+      tapSrc.connect(hp);
+      hp.connect(tapGain);
+      tapGain.connect(this.masterGain);
+      tapSrc.start(now);
+      tapSrc.stop(now + 0.032);
     }
   }
 

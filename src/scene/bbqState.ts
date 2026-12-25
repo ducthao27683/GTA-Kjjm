@@ -77,7 +77,7 @@ export const BBQ_MENU_ITEMS: BbqMenuItem[] = [
     category: 'meat',
     color: '#b4232c',
     accent: '#f8d7da',
-    photoUrl: '/assets/shops/bbq/bbq-wagyu-ribeye.jpg',
+    photoUrl: '/assets/Tang1/shops/bbq/bbq-wagyu-ribeye.jpg',
     badge: 'BEST SELLER'
   },
   {
@@ -89,7 +89,7 @@ export const BBQ_MENU_ITEMS: BbqMenuItem[] = [
     category: 'meat',
     color: '#c0392b',
     accent: '#fdebd0',
-    photoUrl: '/assets/shops/bbq/bbq-karubi.jpg',
+    photoUrl: '/assets/Tang1/shops/bbq/bbq-karubi.jpg',
     badge: 'HOT'
   },
   {
@@ -101,7 +101,7 @@ export const BBQ_MENU_ITEMS: BbqMenuItem[] = [
     category: 'meat',
     color: '#922b21',
     accent: '#f5cba7',
-    photoUrl: '/assets/shops/bbq/bbq-galbi.jpg'
+    photoUrl: '/assets/Tang1/shops/bbq/bbq-galbi.jpg'
   },
   {
     id: 'bbq-pork-belly',
@@ -112,7 +112,7 @@ export const BBQ_MENU_ITEMS: BbqMenuItem[] = [
     category: 'meat',
     color: '#d35400',
     accent: '#fad7a0',
-    photoUrl: '/assets/shops/bbq/bbq-pork-belly.jpg'
+    photoUrl: '/assets/Tang1/shops/bbq/bbq-pork-belly.jpg'
   },
   {
     id: 'bbq-seafood-platter',
@@ -123,7 +123,7 @@ export const BBQ_MENU_ITEMS: BbqMenuItem[] = [
     category: 'combo',
     color: '#e67e22',
     accent: '#fef9e7',
-    photoUrl: '/assets/shops/bbq/bbq-seafood-platter.jpg'
+    photoUrl: '/assets/Tang1/shops/bbq/bbq-seafood-platter.jpg'
   },
   {
     id: 'bbq-buffet-premium',
@@ -134,7 +134,7 @@ export const BBQ_MENU_ITEMS: BbqMenuItem[] = [
     category: 'combo',
     color: '#b91c1c',
     accent: '#fef08a',
-    photoUrl: '/assets/shops/bbq/bbq-buffet-premium.jpg',
+    photoUrl: '/assets/Tang1/shops/bbq/bbq-buffet-premium.jpg',
     badge: 'VIP BUFFET'
   },
   {
@@ -146,7 +146,7 @@ export const BBQ_MENU_ITEMS: BbqMenuItem[] = [
     category: 'side',
     color: '#dc2626',
     accent: '#fed7aa',
-    photoUrl: '/assets/shops/bbq/bbq-kimchi-soup.jpg'
+    photoUrl: '/assets/Tang1/shops/bbq/bbq-kimchi-soup.jpg'
   },
   {
     id: 'bbq-bibimbap',
@@ -157,7 +157,7 @@ export const BBQ_MENU_ITEMS: BbqMenuItem[] = [
     category: 'side',
     color: '#ca8a04',
     accent: '#fef3c7',
-    photoUrl: '/assets/shops/bbq/bbq-bibimbap.jpg'
+    photoUrl: '/assets/Tang1/shops/bbq/bbq-bibimbap.jpg'
   },
   {
     id: 'bbq-soju-peach',
@@ -168,7 +168,7 @@ export const BBQ_MENU_ITEMS: BbqMenuItem[] = [
     category: 'drink',
     color: '#16a34a',
     accent: '#bbf7d0',
-    photoUrl: '/assets/shops/bbq/bbq-soju-peach.jpg'
+    photoUrl: '/assets/Tang1/shops/bbq/bbq-soju-peach.jpg'
   },
   {
     id: 'bbq-peach-tea',
@@ -179,7 +179,7 @@ export const BBQ_MENU_ITEMS: BbqMenuItem[] = [
     category: 'drink',
     color: '#ea580c',
     accent: '#ffedd5',
-    photoUrl: '/assets/shops/bbq/bbq-peach-tea.jpg'
+    photoUrl: '/assets/Tang1/shops/bbq/bbq-peach-tea.jpg'
   },
   {
     id: 'bbq-draft-beer',
@@ -190,7 +190,7 @@ export const BBQ_MENU_ITEMS: BbqMenuItem[] = [
     category: 'drink',
     color: '#d97706',
     accent: '#fef3c7',
-    photoUrl: '/assets/shops/bbq/bbq-draft-beer.jpg'
+    photoUrl: '/assets/Tang1/shops/bbq/bbq-draft-beer.jpg'
   }
 ];
 

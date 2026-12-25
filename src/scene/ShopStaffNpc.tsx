@@ -7,6 +7,7 @@ import { soundManager } from '../audio/soundManager';
 import {
   detectShopAtPosition,
   getShopConfig,
+  isNpcSuppressedAt,
   LIVE_NPC_COLLIDERS,
   resolveObstacleCollision
 } from './mallLayout';
@@ -25,6 +26,35 @@ import {
   type ChibiExpression,
   type ChibiRigRefs
 } from './ChibiAvatar';
+import {
+  getSharedFeatheredGaussianGlowTexture,
+  sampleMallLampShadowAndLight
+} from './MallCinematicShopLighting';
+
+let sharedStaffShadowTex: THREE.CanvasTexture | null = null;
+function getSharedStaffShadowTexture(): THREE.CanvasTexture {
+  if (sharedStaffShadowTex) return sharedStaffShadowTex;
+  const size = 64;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    const half = size * 0.5;
+    const g = ctx.createRadialGradient(half, half, 1.5, half, half, half);
+    g.addColorStop(0.0, 'rgba(10, 12, 20, 0.78)');
+    g.addColorStop(0.45, 'rgba(12, 15, 24, 0.36)');
+    g.addColorStop(0.80, 'rgba(14, 18, 28, 0.08)');
+    g.addColorStop(1.0, 'rgba(14, 18, 28, 0.0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, size, size);
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.NoColorSpace;
+  sharedStaffShadowTex = tex;
+  void getSharedFeatheredGaussianGlowTexture;
+  return tex;
+}
 
 export const STAFF_INTERACT_RADIUS = 2.4;
 const STAFF_INTERACT_RADIUS_SQ = STAFF_INTERACT_RADIUS * STAFF_INTERACT_RADIUS;
@@ -203,6 +233,21 @@ function StaffMemberInstance({ npc, index }: { npc: NpcMetadata; index: number }
     const [px, , pz] = store.playerPosition;
     const [homeX, , homeZ] = npc.position;
     const anim = animRef.current;
+
+    if (isNpcSuppressedAt(anim.x, anim.z, npc.shopId)) {
+      if (grp.visible) grp.visible = false;
+      LIVE_NPC_COLLIDERS.delete(npc.id);
+      return;
+    }
+    if (!grp.visible) {
+      grp.visible = true;
+      LIVE_NPC_COLLIDERS.set(npc.id, {
+        x: anim.x,
+        z: anim.z,
+        radius: 0.31,
+        isStaff: true
+      });
+    }
 
     const dx = px - anim.x;
     const dz = pz - anim.z;
@@ -487,14 +532,14 @@ function StaffMemberInstance({ npc, index }: { npc: NpcMetadata; index: number }
       anim.patrolStepIdx = (anim.patrolStepIdx + 1) % 12;
       anim.activity = nextAct;
       if (nextAct === 'shop_patrol') {
-        // Pick a smooth local aisle waypoint strictly inside the shop's walkable bounds around her station
+        // Pick a wider, lively local aisle waypoint strictly inside the shop's walkable bounds
         const fwdX = Math.sin(npc.rotationY);
         const fwdZ = Math.cos(npc.rotationY);
         const sideX = Math.cos(npc.rotationY);
         const sideZ = -Math.sin(npc.rotationY);
         const sideSign = anim.patrolStepIdx % 2 === 0 ? 1 : -1;
-        const sideSpan = 0.85 + (anim.patrolStepIdx % 3) * 0.42;
-        const fwdSpan = anim.patrolStepIdx % 3 === 1 ? 0.65 : 0.22;
+        const sideSpan = 1.35 + (anim.patrolStepIdx % 3) * 0.65;
+        const fwdSpan = anim.patrolStepIdx % 3 === 1 ? 1.45 : 0.55;
         const rawTx = homeX + sideX * sideSign * sideSpan + fwdX * fwdSpan;
         const rawTz = homeZ + sideZ * sideSign * sideSpan + fwdZ * fwdSpan;
         const margin = 1.15;
@@ -509,9 +554,9 @@ function StaffMemberInstance({ npc, index }: { npc: NpcMetadata; index: number }
         const [safeTx, safeTz] = resolveObstacleCollision(clampedX, clampedZ, 0.34);
         anim.patrolTargetX = safeTx;
         anim.patrolTargetZ = safeTz;
-        anim.nextActivityAt = t + 4.8 + Math.random() * 2.2;
+        anim.nextActivityAt = t + 3.8 + Math.random() * 1.8;
       } else {
-        anim.nextActivityAt = t + 3.4 + Math.random() * 2.2;
+        anim.nextActivityAt = t + 2.4 + Math.random() * 1.6;
       }
     }
 
@@ -864,7 +909,38 @@ function StaffMemberInstance({ npc, index }: { npc: NpcMetadata; index: number }
         rig.faceMat.needsUpdate = true;
       }
     }
+
+    // 4. Dynamic lamp-driven projected ground shadow under shop lights
+    if (shadowMeshRef.current && shadowMatRef.current) {
+      const lampSample = sampleMallLampShadowAndLight(anim.x, 0, anim.z);
+      const cosR = Math.cos(-anim.rotY);
+      const sinR = Math.sin(-anim.rotY);
+      const localOffX = lampSample.offsetX * cosR - lampSample.offsetZ * sinR;
+      const localOffZ = lampSample.offsetX * sinR + lampSample.offsetZ * cosR;
+      shadowMeshRef.current.position.set(localOffX, 0.026, localOffZ);
+      shadowMeshRef.current.rotation.set(
+        -Math.PI / 2,
+        0,
+        lampSample.lampConeStrength > 0.08 ? -(lampSample.angleY - anim.rotY) : 0
+      );
+      shadowMeshRef.current.scale.set(1.0, lampSample.stretch, 1.0);
+      shadowMatRef.current.opacity = lampSample.shadowOpacity * 0.86;
+    }
   });
+
+  const shadowMeshRef = useRef<THREE.Mesh | null>(null);
+  const shadowMatRef = useRef<THREE.MeshBasicMaterial | null>(null);
+  const staffShadowTex = useMemo(() => getSharedStaffShadowTexture(), []);
+
+  useEffect(() => {
+    if (!groupRef.current) return;
+    groupRef.current.traverse((obj) => {
+      if ((obj as THREE.Mesh).isMesh && obj !== shadowMeshRef.current) {
+        obj.castShadow = true;
+        obj.receiveShadow = true;
+      }
+    });
+  }, []);
 
   const showStaffLabel = !isCharacterView && !isMirrorMode && !isInCar;
 
@@ -885,6 +961,24 @@ function StaffMemberInstance({ npc, index }: { npc: NpcMetadata; index: number }
         store.setActiveNpcDialog(npc);
       }}
     >
+      <mesh
+        ref={shadowMeshRef}
+        position={[0, 0.026, 0]}
+        rotation={[-Math.PI / 2, 0, 0]}
+        renderOrder={5}
+      >
+        <planeGeometry args={[0.76, 0.76]} />
+        <meshBasicMaterial
+          ref={shadowMatRef}
+          map={staffShadowTex}
+          transparent
+          opacity={0.44}
+          depthWrite={false}
+          polygonOffset
+          polygonOffsetFactor={-5}
+          polygonOffsetUnits={-5}
+        />
+      </mesh>
       <ChibiAvatar
         palette={palette}
         pose="standing"
@@ -1038,8 +1132,8 @@ export function ShopStaffNpc() {
       }
     }
 
-    // 2. While seated/boarding/exiting the car, staff NEVER talk to the car or trigger nearbyNpc!
-    if (store.carBoardingState !== 'outside') {
+    // 2. While seated/boarding/exiting the car or using any mirror, staff NEVER trigger nearbyNpc!
+    if (store.carBoardingState !== 'outside' || store.isMirrorMode || store.isSportMirrorMode) {
       if (store.nearbyNpc !== null) store.setNearbyNpc(null);
       if (store.activeNpcDialog !== null) store.setActiveNpcDialog(null);
       return;
@@ -1068,10 +1162,12 @@ export function ShopStaffNpc() {
     }
   });
 
+  const isInCar = useGameStore((s) => s.carBoardingState !== 'outside');
+
   if (!staffNpcs.length) return null;
 
   return (
-    <group name="aeonShopStaffNpcs">
+    <group name="aeonShopStaffNpcs" visible={!isInCar}>
       {poolSlotIds.map((npcId, slotIdx) => {
         if (!npcId) return null;
         const npc = staffById.get(npcId);

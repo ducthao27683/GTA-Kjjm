@@ -5,6 +5,8 @@ import { livePlayerTransform } from './characterRefinement';
 import { liveCarState } from './carState';
 import { useGameStore } from '../store/useGameStore';
 import { liveRestroomState } from './restroomState';
+import { liveLodCameraState } from './MallLodEngine';
+import { liveVillaState } from './villaApartmentState';
 
 interface OcclusionCandidate {
   mesh: THREE.Mesh;
@@ -18,10 +20,17 @@ interface OcclusionCandidate {
   isOverheadCeiling: boolean;
   /** True specifically for the high atrium skylight roof */
   isSkylightRoof: boolean;
+  /** Shared peer meshes belonging to the same self-contained cabinet/table/prop unit Group */
+  unitPeers: THREE.Mesh[];
+  /** Attached trims, moldings, baseboards, wall slats/art, and objects sitting on top of this occluder */
+  dependents: THREE.Mesh[];
 }
 
+const CONTAINER_GROUP_NAME_RE =
+  /^(aeonMallWorld|floor4-luxury-residences|villa-apartment-3d-stage|villa-dark-window-void|villa-attached-floor4-corridor|mall-ceiling|winmart-ceiling|floor2-ceiling-slab|atrium-skylight-roof|mall-perimeter)/i;
+
 const EXEMPT_NAME_RE =
-  /(player|mall-shopper-|mall-family-|shop-staff-|tucsonPg|tucsonSuit|vinfastSales|vf-pg-|mirror|droppedKey|droppedVinFast|wc-stall-privacy|wc-divider-wall|wc-toilet|chair|stool|bench|sofa|banquette|throne|ottoman|massage-chair|sculptedMassageChair|sport-treadmill|sport-multi-gym|sport-gym|treadmill|multi-gym|closeUpProductTextureEasel)/i;
+  /(player|protagonist-|mobile-streamed-npc-crowd|streamed-npc-|npc-contact-blob-shadow|billiards|mall-shopper-|mall-family-|shop-staff-|tucsonPg|tucsonSuit|vinfastSales|vf-pg-|mirror|droppedKey|droppedVinFast|wc-stall-privacy|wc-divider-wall|wc-toilet|chair|stool|bench|sofa|banquette|throne|ottoman|massage-chair|sculptedMassageChair|sport-treadmill|sport-multi-gym|sport-gym|treadmill|multi-gym|closeUpProductTextureEasel)/i;
 
 const DYNAMIC_ANCESTOR_RE =
   /^(hyundai|tucson|vinfast-scooter|massage-chair|door|sliding-door|shoplift)/i;
@@ -52,6 +61,24 @@ function hasDynamicAncestor(obj: THREE.Object3D): boolean {
     if (cur.name && DYNAMIC_ANCESTOR_RE.test(cur.name)) {
       return true;
     }
+    cur = cur.parent;
+  }
+  return false;
+}
+
+function getNearestFloorDeckY(y: number): number {
+  if (y >= 30.0) return 36.0;
+  if (y >= 13.0) return 18.2;
+  if (y >= 3.4) return 5.87;
+  return 0.0;
+}
+
+function isHeldByPlayer(obj: THREE.Object3D): boolean {
+  const heldRoot = liveVillaState.heldItem?.mesh ?? null;
+  if (!heldRoot) return false;
+  let cur: THREE.Object3D | null = obj;
+  while (cur) {
+    if (cur === heldRoot) return true;
     cur = cur.parent;
   }
   return false;
@@ -89,9 +116,11 @@ export function CameraOcclusionController() {
   const { scene, camera } = useThree();
 
   const candidatesRef = useRef<OcclusionCandidate[]>([]);
+  const meshToCandidateRef = useRef<Map<THREE.Mesh, OcclusionCandidate>>(new Map());
   const hiddenUntilRef = useRef<Map<THREE.Mesh, number>>(new Map());
   const lastIndexAtRef = useRef<number>(-10);
   const lastSceneChildCountRef = useRef<number>(-1);
+  const lastFloorSigRef = useRef<string>('');
   const frameCounterRef = useRef<number>(0);
 
   // Pre-allocated math scratchpads (zero GC in useFrame)
@@ -121,6 +150,7 @@ export function CameraOcclusionController() {
     nearMeshes: [] as THREE.Mesh[],
     hits: [] as THREE.Intersection[],
     hitSet: new Set<THREE.Mesh>(),
+    expandQueue: [] as THREE.Mesh[],
   });
 
   // Guarantee every hidden mesh is restored if controller unmounts
@@ -136,6 +166,7 @@ export function CameraOcclusionController() {
 
   const rebuildIndex = () => {
     const list: OcclusionCandidate[] = [];
+    const meshMap = new Map<THREE.Mesh, OcclusionCandidate>();
     const tmpBox = scratchRef.current.tmpBox;
 
     scene.traverse((obj) => {
@@ -159,34 +190,226 @@ export function CameraOcclusionController() {
       const sizeZ = tmpBox.max.z - tmpBox.min.z;
 
       const flags = getOverheadCeilingFlags(mesh);
+
+      // NEVER hide horizontal floors, roads, carpets, rugs, or floor slabs on Floor 1 (Y=0), Floor 2 (Y=5.87), Floor 4 (Y=18.2), or Villa Apartment (Y=36.0)!
+      const isAnyDeckFloor =
+        sizeY <= 0.34 &&
+        (tmpBox.max.y <= 0.28 ||
+          Math.abs(tmpBox.max.y - 5.87) <= 0.36 ||
+          Math.abs(tmpBox.max.y - 18.2) <= 0.36 ||
+          Math.abs(tmpBox.max.y - 36.0) <= 0.36);
+      if (!flags.isCeiling && isAnyDeckFloor) return;
+
       const isFlatOverheadDeck =
         tmpBox.min.y >= 3.8 &&
+        tmpBox.max.y <= 17.5 &&
         sizeY <= 1.25 &&
         Math.max(sizeX, sizeZ) >= 3.6;
       const isOverheadCeiling = flags.isCeiling || isFlatOverheadDeck;
-
-      // NEVER hide Ground Floor floors, roads, carpets, rugs, parking markings, or low decks
-      if (!isOverheadCeiling && tmpBox.max.y <= 0.24 && sizeY <= 0.28) return;
 
       // NEVER hide huge skyboxes or outer horizon backdrops (but ALWAYS keep overhead ceiling slabs & skylight roof!)
       const sphere = new THREE.Sphere();
       tmpBox.getBoundingSphere(sphere);
       if (!isOverheadCeiling && sphere.radius > 95) return;
 
-      // Skip ultra-tiny floor/ground decals
-      if (!isOverheadCeiling && sizeX < 0.04 && sizeY < 0.04 && sizeZ < 0.04) return;
+      // Include fine trims, moldings, knobs & tabletop props (>= 6mm in at least one dimension)
+      if (!isOverheadCeiling && sizeX < 0.006 && sizeY < 0.006 && sizeZ < 0.006) return;
 
-      list.push({
+      const cand: OcclusionCandidate = {
         mesh,
         sphere,
         box: tmpBox.clone(),
         isDynamic: hasDynamicAncestor(mesh),
         isOverheadCeiling,
         isSkylightRoof: flags.isSkylight,
-      });
+        unitPeers: [],
+        dependents: [],
+      };
+      list.push(cand);
+      meshMap.set(mesh, cand);
     });
 
+    // 1. Group atomic furniture/cabinet/table/prop Unit Groups so all handles, doors, legs & trims of a unit hide together
+    const groupStats = new Map<
+      THREE.Object3D,
+      { box: THREE.Box3; meshes: THREE.Mesh[] }
+    >();
+    for (let i = 0; i < list.length; i++) {
+      const c = list[i];
+      if (c.isOverheadCeiling) continue;
+      let cur: THREE.Object3D | null = c.mesh.parent;
+      while (cur && cur !== scene) {
+        if (cur.name && CONTAINER_GROUP_NAME_RE.test(cur.name)) break;
+        let st = groupStats.get(cur);
+        if (!st) {
+          st = { box: c.box.clone(), meshes: [c.mesh] };
+          groupStats.set(cur, st);
+        } else {
+          st.box.union(c.box);
+          st.meshes.push(c.mesh);
+        }
+        cur = cur.parent;
+      }
+    }
+
+    for (let i = 0; i < list.length; i++) {
+      const c = list[i];
+      if (c.isOverheadCeiling) continue;
+      let bestPeers: THREE.Mesh[] | null = null;
+      let cur: THREE.Object3D | null = c.mesh.parent;
+      while (cur && cur !== scene) {
+        if (cur.name && CONTAINER_GROUP_NAME_RE.test(cur.name)) break;
+        const st = groupStats.get(cur);
+        if (!st) break;
+        const gx = st.box.max.x - st.box.min.x;
+        const gy = st.box.max.y - st.box.min.y;
+        const gz = st.box.max.z - st.box.min.z;
+        // Self-contained furniture/prop unit (cabinet, wardrobe, table, vanity, island, planter, dish, lamp, etc.)
+        if (st.meshes.length <= 64 && Math.max(gx, gz) <= 3.55 && gy <= 3.15) {
+          bestPeers = st.meshes;
+        } else {
+          break;
+        }
+        cur = cur.parent;
+      }
+      if (bestPeers && bestPeers.length > 1) {
+        c.unitPeers = bestPeers;
+      }
+    }
+
+    // 2. Build Spatial Attachment & Tabletop Support Dependency Graph:
+    //    - Wall hides -> attached baseboards ("phào kẻ"), crown moldings, fluted slats ("họa tiết"), wall art, sconces, switches & wall-hung cabinets hide!
+    //    - Table / Cabinet / Counter hides -> attached trims AND all objects sitting on top of it ("những đồ vật để trên nó") hide!
+    const n = list.length;
+    const deckYs = new Float32Array(n);
+    const spansX = new Float32Array(n);
+    const spansY = new Float32Array(n);
+    const spansZ = new Float32Array(n);
+    const isWallArr = new Uint8Array(n);
+
+    for (let i = 0; i < n; i++) {
+      const b = list[i].box;
+      const sx = b.max.x - b.min.x;
+      const sy = b.max.y - b.min.y;
+      const sz = b.max.z - b.min.z;
+      spansX[i] = sx;
+      spansY[i] = sy;
+      spansZ[i] = sz;
+      deckYs[i] = getNearestFloorDeckY(b.min.y);
+      if (
+        !list[i].isOverheadCeiling &&
+        sy >= 0.62 &&
+        Math.max(sx, sz) >= 0.36 &&
+        Math.min(sx, sz) <= 0.62
+      ) {
+        isWallArr[i] = 1;
+      }
+    }
+
+    for (let i = 0; i < n; i++) {
+      const a = list[i];
+      if (a.isOverheadCeiling) continue;
+      const boxA = a.box;
+      const sxA = spansX[i];
+      const syA = spansY[i];
+      const szA = spansZ[i];
+      const maxSpanA = Math.max(sxA, szA);
+      const minSpanA = Math.min(sxA, szA);
+      const deckA = deckYs[i];
+      const wallA = isWallArr[i] === 1;
+      const surfaceA =
+        !wallA &&
+        boxA.max.y - deckA >= 0.22 &&
+        boxA.max.y - deckA <= 2.48 &&
+        maxSpanA <= 6.8 &&
+        minSpanA >= 0.16 &&
+        syA >= 0.04;
+
+      if (!wallA && !surfaceA) continue;
+
+      const xAlignedA = sxA > szA * 1.6;
+      const zAlignedA = szA > sxA * 1.6;
+
+      for (let j = 0; j < n; j++) {
+        if (i === j) continue;
+        const b = list[j];
+        if (b.isOverheadCeiling) continue;
+        if (Math.abs(deckYs[j] - deckA) > 1.5) continue;
+        if (a.unitPeers.length > 0 && a.unitPeers === b.unitPeers) continue;
+
+        const boxB = b.box;
+        const sxB = spansX[j];
+        const szB = spansZ[j];
+        const maxSpanB = Math.max(sxB, szB);
+
+        if (wallA) {
+          // Do not cascade into perpendicular structural walls or walls longer than this segment
+          if (isWallArr[j] === 1) {
+            const xAlignedB = sxB > szB * 1.6;
+            const zAlignedB = szB > sxB * 1.6;
+            if ((xAlignedA && zAlignedB) || (zAlignedA && xAlignedB)) continue;
+            if (maxSpanB > maxSpanA + 0.55) continue;
+          }
+          if (maxSpanB > maxSpanA + 1.05) continue;
+
+          // Allow slightly wider flush margin for upper wall-hung cabinets/TVs/ACs mounted high on the wall
+          const isHighWallFixture = boxB.min.y >= deckA + 1.02 && Math.min(sxB, szB) <= 0.68;
+          const padFlush = isHighWallFixture ? 0.46 : 0.23;
+          const padAlong = 0.14;
+          const padX = zAlignedA ? padFlush : padAlong;
+          const padZ = xAlignedA ? padFlush : padAlong;
+
+          if (
+            boxB.max.y >= boxA.min.y - 0.16 &&
+            boxB.min.y <= boxA.max.y + 0.28 &&
+            boxB.max.x >= boxA.min.x - padX &&
+            boxB.min.x <= boxA.max.x + padX &&
+            boxB.max.z >= boxA.min.z - padZ &&
+            boxB.min.z <= boxA.max.z + padZ &&
+            boxB.min.x >= boxA.min.x - padX - 0.18 &&
+            boxB.max.x <= boxA.max.x + padX + 0.18 &&
+            boxB.min.z >= boxA.min.z - padZ - 0.18 &&
+            boxB.max.z <= boxA.max.z + padZ + 0.18
+          ) {
+            a.dependents.push(b.mesh);
+          }
+        } else if (surfaceA) {
+          // Never pull a structural wall down when hiding a table/cabinet
+          if (isWallArr[j] === 1 && spansY[j] > syA + 0.55) continue;
+
+          const cxB = (boxB.min.x + boxB.max.x) * 0.5;
+          const czB = (boxB.min.z + boxB.max.z) * 0.5;
+
+          // (a) Attached trim / molding / handle / panel directly framing this cabinet or table
+          const isAttachedTrim =
+            boxB.min.x >= boxA.min.x - 0.13 &&
+            boxB.max.x <= boxA.max.x + 0.13 &&
+            boxB.min.z >= boxA.min.z - 0.13 &&
+            boxB.max.z <= boxA.max.z + 0.13 &&
+            boxB.min.y >= boxA.min.y - 0.12 &&
+            boxB.max.y <= boxA.max.y + 0.14;
+
+          // (b) Objects placed ON TOP OF (or on shelves inside) this cabinet, table, counter, desk, or nightstand
+          const isRestingOnTop =
+            cxB >= boxA.min.x - 0.14 &&
+            cxB <= boxA.max.x + 0.14 &&
+            czB >= boxA.min.z - 0.14 &&
+            czB <= boxA.max.z + 0.14 &&
+            sxB <= sxA + 0.44 &&
+            szB <= szA + 0.44 &&
+            boxB.min.y >= boxA.min.y + 0.06 &&
+            boxB.min.y <= boxA.max.y + 0.38 &&
+            boxB.max.y <= boxA.max.y + 1.48;
+
+          if (isAttachedTrim || isRestingOnTop) {
+            a.dependents.push(b.mesh);
+          }
+        }
+      }
+    }
+
     candidatesRef.current = list;
+    meshToCandidateRef.current = meshMap;
   };
 
   useFrame((state) => {
@@ -197,15 +420,18 @@ export function CameraOcclusionController() {
     // Wait 0.7s after startup so Frame 0..30 render smoothly and controls unlock immediately
     if (now < 0.7) return;
 
-    // Lazily build/refresh static architecture index every 6.0s or when root children change (debounced)
+    // Rebuild static architecture index ONLY when floor, apartment stage, held/placed item, or root scene hierarchy changes
+    const floorSig = `${liveLodCameraState.committedFloor}_${liveVillaState.activeApartmentCode ?? 'none'}_${liveVillaState.roomStreamStage}_${liveVillaState.heldItem?.id ?? 'none'}`;
     if (
       candidatesRef.current.length === 0 ||
-      now - lastIndexAtRef.current > 6.0 ||
-      (scene.children.length !== lastSceneChildCountRef.current && now - lastIndexAtRef.current > 0.9)
+      floorSig !== lastFloorSigRef.current ||
+      (scene.children.length !== lastSceneChildCountRef.current && now - lastIndexAtRef.current > 0.9) ||
+      (!liveVillaState.activeApartmentCode && now - lastIndexAtRef.current > 18.0)
     ) {
       rebuildIndex();
       lastIndexAtRef.current = now;
       lastSceneChildCountRef.current = scene.children.length;
+      lastFloorSigRef.current = floorSig;
     }
 
     const gameState = useGameStore.getState();
@@ -452,7 +678,45 @@ export function CameraOcclusionController() {
       }
     }
 
-    // Step 3: Hide all currently blocking meshes with 170ms anti-flicker grace window
+    // Step 2B: Expand hitSet to include all Unit-Group peers, attached trims/moldings ("họa tiết, phào kẻ"),
+    // and objects resting on top ("những đồ vật để trên nó") across 2 transitive hops!
+    if (hitSet.size > 0) {
+      const meshMap = meshToCandidateRef.current;
+      const queue = sc.expandQueue;
+      queue.length = 0;
+      for (const m of hitSet) {
+        queue.push(m);
+      }
+      // First pass: unit peers + direct dependents; Second pass: unit peers + stacked dependents of newly added meshes
+      let startIdx = 0;
+      for (let hop = 0; hop < 2; hop++) {
+        const endIdx = queue.length;
+        for (let q = startIdx; q < endIdx; q++) {
+          const cand = meshMap.get(queue[q]);
+          if (!cand) continue;
+          const peers = cand.unitPeers;
+          for (let k = 0; k < peers.length; k++) {
+            const pm = peers[k];
+            if (!hitSet.has(pm) && !isHeldByPlayer(pm)) {
+              hitSet.add(pm);
+              queue.push(pm);
+            }
+          }
+          const deps = cand.dependents;
+          for (let k = 0; k < deps.length; k++) {
+            const dm = deps[k];
+            if (!hitSet.has(dm) && !isHeldByPlayer(dm)) {
+              hitSet.add(dm);
+              queue.push(dm);
+            }
+          }
+        }
+        startIdx = endIdx;
+        if (startIdx >= queue.length) break;
+      }
+    }
+
+    // Step 3: Hide all currently blocking meshes (and their attached trims/tabletop props) with 170ms anti-flicker grace window
     const holdUntil = now + 0.17;
     for (const mesh of hitSet) {
       if (mesh.visible) {

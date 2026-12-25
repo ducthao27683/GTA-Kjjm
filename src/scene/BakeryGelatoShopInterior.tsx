@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { useFrame } from '@react-three/fiber';
 import { Text } from '@react-three/drei';
 import { useGameStore } from '../store/useGameStore';
+import { BlenderVrmNpcModel } from './BlenderVrmNpcModel';
 import {
   ChibiAvatar,
   resolveChibiPalette,
@@ -24,6 +25,7 @@ import {
   type BakeryTableSpec
 } from './bakeryDiningState';
 import { BakeryOrderMesh3D } from './BakeryOrderMesh3D';
+import { BakeryBreadGlbProp } from './Tang1FoodDrinkGlbProps';
 import { liveCombatBus } from './combatState';
 import { soundManager } from '../audio/soundManager';
 import { getSharedRoundedBoxGeo } from './roundedCushionGeo';
@@ -723,16 +725,16 @@ function BakeryStaffAndShoppers() {
   return (
     <group name="bakery-gelato-npcs">
       <group ref={staffGelatoRef} position={[-20.5, 0, -26.38]}>
-        <ChibiAvatar palette={staffGelatoPalette} initialTexture={exprGelato.smile} rigRefs={staffGelatoRig} isStaff />
+        <BlenderVrmNpcModel url="/models/npcs/npc17.glb" mode="cashier" seed={7201} heldProp="none" />
       </group>
       <group ref={staffBreadRef} position={[-25.45, 0, -19.6]} rotation={[0, Math.PI / 2, 0]}>
-        <ChibiAvatar palette={staffBreadPalette} initialTexture={exprBread.smile} rigRefs={staffBreadRig} isStaff />
+        <BlenderVrmNpcModel url="/models/npcs/npc18.glb" mode="cashier" seed={7202} heldProp="none" />
       </group>
       <group ref={shopper1Ref} position={[-21.2, 0, -23.62]} rotation={[0, Math.PI, 0]}>
-        <ChibiAvatar palette={shopper1Palette} initialTexture={exprShopper1.smile} rigRefs={shopper1Rig} />
+        <BlenderVrmNpcModel url="/models/npcs/npc19.glb" mode="standing" seed={7203} heldProp="drink" />
       </group>
       <group ref={shopper2Ref} position={[-24.45, 0, -19.8]} rotation={[0, -Math.PI / 2, 0]}>
-        <ChibiAvatar palette={shopper2Palette} initialTexture={exprShopper2.smile} rigRefs={shopper2Rig} />
+        <BlenderVrmNpcModel url="/models/npcs/npc20.glb" mode="standing" seed={7204} heldProp="box" />
       </group>
     </group>
   );
@@ -1494,10 +1496,12 @@ export function BakeryGelatoShopInterior() {
                 <meshStandardMaterial color="#cbd5e1" metalness={0.85} roughness={0.22} />
               </mesh>
               {([-0.55, -0.18, 0.18, 0.55] as number[]).map((bz, bi) => (
-                <mesh key={bi} position={[0.03, 0.07, bz]} scale={[0.9, 0.65, 1.2]}>
-                  <sphereGeometry args={[0.11, 10, 8]} />
-                  <meshStandardMaterial color="#d97706" roughness={0.68} />
-                </mesh>
+                <BakeryBreadGlbProp
+                  key={bi}
+                  position={[0.02, 0.016, bz]}
+                  rotation={[0, Math.PI / 2 + (bi % 2 === 0 ? 0.08 : -0.08), 0]}
+                  scale={0.94}
+                />
               ))}
             </group>
           ))}
@@ -1584,88 +1588,28 @@ export function BakeryGelatoShopInterior() {
                 <boxGeometry args={[0.04, 0.015, 4.65]} />
                 <meshStandardMaterial color="#fffbeb" emissive="#fcd34d" emissiveIntensity={2.0} toneMapped={false} />
               </mesh>
-              {/* Artisan Breads & Pastries arranged neatly on wooden boards & parchment */}
-              {([-1.9, -1.15, -0.4, 0.35, 1.1, 1.85] as number[]).map((pz, pIdx) => {
-                const kind = (tIdx + pIdx) % 5;
-                return (
-                  <group key={pIdx} position={[0.06, 0.02, pz]}>
-                    {/* Parchment / oak serving tray */}
-                    <mesh>
-                      <boxGeometry args={[0.66, 0.02, 0.58]} />
-                      <meshStandardMaterial color="#f5ebe0" roughness={0.78} />
-                    </mesh>
-                    {kind === 0 && (
-                      /* Golden Pork-Floss Buns (Bánh Mì Chà Bông Floss) */
-                      <>
-                        {[-0.14, 0.14].map((oz, k) => (
-                          <mesh key={k} position={[0, 0.08, oz]} scale={[1.4, 0.75, 0.85]} castShadow>
-                            <sphereGeometry args={[0.13, 12, 10]} />
-                            <meshStandardMaterial color="#e09a38" roughness={0.74} />
-                          </mesh>
-                        ))}
-                      </>
-                    )}
-                    {kind === 1 && (
-                      /* Split Cream Buns (Japchae / Bơ tỏi / Rose) */
-                      <>
-                        {[-0.14, 0.14].map((oz, k) => (
-                          <group key={k} position={[0, 0.08, oz]}>
-                            <mesh scale={[1.35, 0.75, 0.85]}>
-                              <sphereGeometry args={[0.125, 12, 10]} />
-                              <meshStandardMaterial color="#cf7b2d" roughness={0.62} />
-                            </mesh>
-                            <mesh position={[0, 0.04, 0]}>
-                              <boxGeometry args={[0.24, 0.045, 0.05]} />
-                              <meshStandardMaterial color={k === 0 ? '#fef3c7' : '#fb923c'} roughness={0.5} />
-                            </mesh>
-                          </group>
-                        ))}
-                      </>
-                    )}
-                    {kind === 2 && (
-                      /* Golden Caramelized Egg Tarts (25K) */
-                      <>
-                        {([-0.14, 0.14] as number[]).flatMap((ox) =>
-                          ([-0.13, 0.13] as number[]).map((oz) => (
-                            <group key={`${ox}_${oz}`} position={[ox, 0.05, oz]}>
-                              <mesh>
-                                <cylinderGeometry args={[0.085, 0.065, 0.065, 12]} />
-                                <meshStandardMaterial color="#d4933b" roughness={0.65} />
-                              </mesh>
-                              <mesh position={[0, 0.032, 0]}>
-                                <cylinderGeometry args={[0.072, 0.072, 0.014, 12]} />
-                                <meshStandardMaterial color="#facc15" roughness={0.35} />
-                              </mesh>
-                            </group>
-                          ))
-                        )}
-                      </>
-                    )}
-                    {kind === 3 && (
-                      /* Crispy Coffee Roti Dome Buns & Butter Salt Croissants */
-                      <>
-                        {[-0.14, 0.14].map((oz, k) => (
-                          <mesh key={k} position={[0, 0.085, oz]} scale={[1.15, 0.72, 1.0]}>
-                            <sphereGeometry args={[0.135, 12, 10]} />
-                            <meshStandardMaterial color={k === 0 ? '#854d1e' : '#d97706'} roughness={0.68} />
-                          </mesh>
-                        ))}
-                      </>
-                    )}
-                    {kind === 4 && (
-                      /* Crusty French Baguettes */
-                      <>
-                        {[-0.14, 0, 0.14].map((ox, k) => (
-                          <mesh key={k} position={[ox, 0.065, 0]} rotation={[Math.PI / 2, 0, 0]}>
-                            <capsuleGeometry args={[0.052, 0.38, 6, 10]} />
-                            <meshStandardMaterial color="#c97a2c" roughness={0.72} />
-                          </mesh>
-                        ))}
-                      </>
-                    )}
-                  </group>
-                );
-              })}
+              {/* Artisan Breads (3D banh_my.glb) arranged neatly on wooden boards & parchment */}
+              {([-1.9, -1.15, -0.4, 0.35, 1.1, 1.85] as number[]).map((pz, pIdx) => (
+                <group key={pIdx} position={[0.06, 0.02, pz]}>
+                  {/* Parchment / oak serving tray */}
+                  <mesh receiveShadow>
+                    <boxGeometry args={[0.66, 0.02, 0.58]} />
+                    <meshStandardMaterial color="#f5ebe0" roughness={0.78} />
+                  </mesh>
+                  {([-0.15, 0.15] as const).map((oz, k) => (
+                    <BakeryBreadGlbProp
+                      key={k}
+                      position={[k === 0 ? -0.03 : 0.03, 0.012, oz]}
+                      rotation={[
+                        0,
+                        ((tIdx + pIdx + k) % 3 - 1) * 0.28 + (pIdx % 2 === 0 ? 0 : Math.PI * 0.5),
+                        0
+                      ]}
+                      scale={0.96 + ((tIdx + k) % 2) * 0.08}
+                    />
+                  ))}
+                </group>
+              ))}
             </group>
           ))}
           {/* Outer crystal glass cabinet enclosure */}
@@ -1788,17 +1732,18 @@ export function BakeryGelatoShopInterior() {
           <boxGeometry args={[3.48, 0.075, 2.22]} />
           <meshStandardMaterial color="#fcfaf7" roughness={0.18} metalness={0.05} />
         </mesh>
-        {/* Glass Pastry Cloche Domes over Croissants & Brioche */}
+        {/* Glass Pastry Cloche Domes over Artisan 3D Bánh Mỳ */}
         {([-1.05, 1.05] as number[]).map((dx, di) => (
           <group key={di} position={[dx, 0.99, 0.22]}>
-            <mesh>
+            <mesh receiveShadow>
               <cylinderGeometry args={[0.38, 0.40, 0.04, 24]} />
               <meshStandardMaterial color="#c88d55" roughness={0.45} />
             </mesh>
-            <mesh position={[0, 0.11, 0]} scale={[1.3, 0.72, 0.9]}>
-              <sphereGeometry args={[0.16, 12, 10]} />
-              <meshStandardMaterial color={di === 0 ? '#d97706' : '#f472b6'} roughness={0.55} />
-            </mesh>
+            <BakeryBreadGlbProp
+              position={[0, 0.022, 0]}
+              rotation={[0, di === 0 ? 0.32 : -0.35, 0]}
+              scale={1.15}
+            />
             <mesh position={[0, 0.18, 0]}>
               <sphereGeometry args={[0.34, 20, 14, 0, Math.PI * 2, 0, Math.PI * 0.5]} />
               <meshPhysicalMaterial color="#ffffff" transparent opacity={0.3} roughness={0.08} />

@@ -2,7 +2,9 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import { MeshReflectorMaterial, Text } from '@react-three/drei';
 import * as THREE from 'three';
-import { LayeredZoneGroup, useZoneLodTier } from './MallLodEngine';
+import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
+import { getSharedCompressedGLTFLoader } from './gltfCompressionRuntime';
+import { LayeredZoneGroup } from './MallLodEngine';
 import {
   KICK_SCOOTER_PALETTES,
   liveSportGymState,
@@ -16,19 +18,263 @@ import {
   type PatinColorId,
   type SportCatalogCategory
 } from './sportGearState';
-import {
-  ChibiAvatar,
-  resolveChibiPalette,
-  useChibiExpressionTextures,
-  type ChibiRigRefs
-} from './ChibiAvatar';
+import { createRetailLightConeAlphaTexture } from './ShopLightingAndMaterials';
+import { BlenderVrmNpcModel } from './BlenderVrmNpcModel';
+import { stepNpcSafeLocomotion, type NpcLocomotionState } from './npcRules';
 import { useGameStore } from '../store/useGameStore';
-import { getSharedRoundedBoxGeo } from './roundedCushionGeo';
+import {
+  getSharedBrushedMetalWearMap,
+  getSharedCarbonWearMap,
+  getSharedMatteCushionGrainMap,
+  getSharedRoundedBoxGeo
+} from './roundedCushionGeo';
+import { BlenderMannequinModel } from './BlenderMannequinModel';
 import { LIVE_NPC_COLLIDERS } from './mallLayout';
 import { livePlayerTransform } from './characterRefinement';
 import { KnockableShopFixture } from './KnockableShopFixture';
 import { PHOTO_ASSETS, getSharedPhotoTexture } from './mallTextures';
 import { ShopSignboardBackPanel, ShopZoneInfoPlaque } from './ShopSignboardBackPanel';
+
+const SPORT_SALES_NPC1_URL = '/models/npcs/sport_sales_npc1.glb?v=2';
+
+interface SportNpc1BoneEntry {
+  bone: THREE.Object3D;
+  restQuat: THREE.Quaternion;
+  restPos: THREE.Vector3;
+}
+
+const _npc1TmpEuler = new THREE.Euler();
+const _npc1TmpQuat = new THREE.Quaternion();
+
+function applyNpc1BoneDelta(
+  entry: SportNpc1BoneEntry | undefined,
+  rx: number,
+  ry: number,
+  rz: number
+) {
+  if (!entry) return;
+  _npc1TmpEuler.set(rx, ry, rz, 'XYZ');
+  _npc1TmpQuat.setFromEuler(_npc1TmpEuler);
+  entry.bone.quaternion.copy(entry.restQuat).multiply(_npc1TmpQuat);
+}
+
+/**
+ * Blender-converted VRM->GLB 3D Sales Staff NPC with full 141-bone procedural walk,
+ * welcoming idle, gentle greeting wave, breathing & hair/skirt sway inside the Sport Shop.
+ */
+function SportSalesNpc1Model({
+  walkWeightRef,
+  walkPhaseRef,
+  greetWeightRef
+}: {
+  walkWeightRef: React.MutableRefObject<number>;
+  walkPhaseRef: React.MutableRefObject<number>;
+  greetWeightRef: React.MutableRefObject<number>;
+}) {
+  const [modelScene, setModelScene] = useState<THREE.Object3D | null>(null);
+  const bonesRef = useRef<Record<string, SportNpc1BoneEntry>>({});
+  const hairBonesRef = useRef<SportNpc1BoneEntry[]>([]);
+  const skirtBonesRef = useRef<SportNpc1BoneEntry[]>([]);
+
+  useEffect(() => {
+    let cancelled = false;
+    const loader = getSharedCompressedGLTFLoader();
+
+    loader.load(
+      SPORT_SALES_NPC1_URL,
+      (gltf) => {
+        if (cancelled) return;
+        const cloned = SkeletonUtils.clone(gltf.scene);
+        const boneMap: Record<string, SportNpc1BoneEntry> = {};
+        const hairBones: SportNpc1BoneEntry[] = [];
+        const skirtBones: SportNpc1BoneEntry[] = [];
+
+        cloned.traverse((obj) => {
+          if (obj.name.startsWith('J_Bip_')) {
+            boneMap[obj.name] = {
+              bone: obj,
+              restQuat: obj.quaternion.clone(),
+              restPos: obj.position.clone()
+            };
+          } else if (obj.name.startsWith('J_Sec_Hair') && !obj.name.endsWith('_end')) {
+            hairBones.push({
+              bone: obj,
+              restQuat: obj.quaternion.clone(),
+              restPos: obj.position.clone()
+            });
+          } else if (obj.name.includes('Skirt') && !obj.name.endsWith('_end')) {
+            skirtBones.push({
+              bone: obj,
+              restQuat: obj.quaternion.clone(),
+              restPos: obj.position.clone()
+            });
+          }
+
+          const mesh = obj as THREE.Mesh;
+          if (!mesh.isMesh) return;
+          mesh.castShadow = true;
+          mesh.receiveShadow = true;
+          mesh.frustumCulled = false;
+
+          const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+          for (const mat of mats) {
+            if (!mat) continue;
+            const stdMat = mat as THREE.MeshStandardMaterial;
+            const nl = (mat.name || '').toLowerCase();
+            if ('envMapIntensity' in stdMat) {
+              stdMat.envMapIntensity = 0.82;
+            }
+            const isOverlay =
+              nl.includes('eyeiris') ||
+              nl.includes('eyehighlight') ||
+              nl.includes('facebrow') ||
+              nl.includes('faceeyeline');
+            if (isOverlay) {
+              stdMat.transparent = true;
+              stdMat.depthWrite = false;
+              stdMat.polygonOffset = true;
+              stdMat.polygonOffsetFactor = -1;
+              stdMat.polygonOffsetUnits = -1;
+            } else {
+              stdMat.transparent = false;
+              stdMat.depthWrite = true;
+              stdMat.alphaTest = 0.5;
+            }
+            stdMat.needsUpdate = true;
+          }
+        });
+
+        bonesRef.current = boneMap;
+        hairBonesRef.current = hairBones;
+        skirtBonesRef.current = skirtBones;
+        setModelScene(cloned);
+      },
+      undefined,
+      (err) => {
+        if (!cancelled) {
+          console.warn('[SportSalesNpc1Model] Failed to load sport_sales_npc1.glb:', err);
+        }
+      }
+    );
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useFrame(({ clock }) => {
+    const b = bonesRef.current;
+    if (!b.J_Bip_C_Hips) return;
+
+    const t = clock.getElapsedTime();
+    const walkW = walkWeightRef.current;
+    const walkP = walkPhaseRef.current;
+    const greetW = greetWeightRef.current;
+
+    const breath = Math.sin(t * 2.1);
+    const sway = Math.sin(t * 1.05);
+    const stride = Math.sin(walkP);
+    const strideCos = Math.cos(walkP);
+
+    // 1. Hips: subtle natural step bounce & gentle feminine hip sway
+    const hips = b.J_Bip_C_Hips;
+    hips.bone.position.set(
+      hips.restPos.x,
+      hips.restPos.y + Math.abs(stride) * 0.022 * walkW + breath * 0.004 * (1 - walkW),
+      hips.restPos.z
+    );
+    applyNpc1BoneDelta(
+      hips,
+      0.015 * walkW,
+      stride * 0.055 * walkW + sway * 0.018 * (1 - walkW),
+      stride * 0.032 * walkW
+    );
+
+    // 2. Spine, Chest, Neck & Head: natural breathing, counter-twist during walk & friendly nod
+    applyNpc1BoneDelta(b.J_Bip_C_Spine, breath * 0.014, -stride * 0.035 * walkW, -stride * 0.018 * walkW);
+    applyNpc1BoneDelta(b.J_Bip_C_Chest, breath * 0.018 + greetW * 0.04, -stride * 0.03 * walkW, 0);
+    applyNpc1BoneDelta(b.J_Bip_C_UpperChest, breath * 0.012, 0, 0);
+    applyNpc1BoneDelta(
+      b.J_Bip_C_Neck,
+      0.02 * greetW + Math.sin(t * 1.4) * 0.02,
+      Math.sin(t * 0.65) * 0.10 * (1 - greetW),
+      0
+    );
+    applyNpc1BoneDelta(
+      b.J_Bip_C_Head,
+      Math.sin(t * 1.8) * 0.035 * greetW + Math.sin(t * 0.9) * 0.02,
+      Math.sin(t * 0.65) * 0.16 * (1 - greetW),
+      Math.sin(t * 0.8) * 0.035
+    );
+
+    // 3. Legs & Feet: crisp anatomical walking gait (rotX < 0 swings thigh forward +Z; rotX > 0 bends knee back -Z)
+    const lThigh = -stride * 0.34 * walkW;
+    const rThigh = stride * 0.34 * walkW;
+    const lKnee = Math.max(0, Math.sin(walkP + 0.72)) * 0.48 * walkW;
+    const rKnee = Math.max(0, -Math.sin(walkP + 0.72)) * 0.48 * walkW;
+    applyNpc1BoneDelta(b.J_Bip_L_UpperLeg, lThigh, 0, 0.025 * (1 - walkW));
+    applyNpc1BoneDelta(b.J_Bip_R_UpperLeg, rThigh, 0, -0.025 * (1 - walkW));
+    applyNpc1BoneDelta(b.J_Bip_L_LowerLeg, lKnee, 0, 0);
+    applyNpc1BoneDelta(b.J_Bip_R_LowerLeg, rKnee, 0, 0);
+    applyNpc1BoneDelta(b.J_Bip_L_Foot, -lKnee * 0.35 - lThigh * 0.25, 0, 0);
+    applyNpc1BoneDelta(b.J_Bip_R_Foot, -rKnee * 0.35 - rThigh * 0.25, 0, 0);
+
+    // 4. Shoulders & Arms: cleanly lowered from T-pose (L rotZ < 0, R rotZ > 0) + natural walk swing & friendly greeting wave
+    applyNpc1BoneDelta(b.J_Bip_L_Shoulder, 0, 0, -0.09);
+    applyNpc1BoneDelta(b.J_Bip_R_Shoulder, 0, 0, 0.09 - greetW * 0.08);
+
+    // Left arm: relaxed downward beside hip (~70 deg) + opposite leg walk swing
+    applyNpc1BoneDelta(
+      b.J_Bip_L_UpperArm,
+      0.06,
+      -0.14 - stride * 0.24 * walkW,
+      -1.22 + breath * 0.022
+    );
+    applyNpc1BoneDelta(
+      b.J_Bip_L_LowerArm,
+      0.0,
+      -0.28 - Math.max(0, stride) * 0.24 * walkW,
+      -0.04
+    );
+    applyNpc1BoneDelta(b.J_Bip_L_Hand, 0.05, -0.06, 0.08);
+
+    // Right arm: relaxed downward + walk swing, smoothly raises into a polite welcoming wave when shopper approaches
+    const wavePulse = Math.sin(t * 5.2) * 0.20 * greetW;
+    const rArmDropZ = THREE.MathUtils.lerp(1.22 - breath * 0.022, 0.58, greetW);
+    const rArmFwdY = THREE.MathUtils.lerp(0.14 + stride * 0.24 * walkW, 0.52, greetW);
+    const rForearmBendY = THREE.MathUtils.lerp(
+      0.28 + Math.max(0, -stride) * 0.24 * walkW,
+      1.05 + wavePulse * 0.35,
+      greetW
+    );
+    applyNpc1BoneDelta(b.J_Bip_R_UpperArm, 0.06 - greetW * 0.12, rArmFwdY, rArmDropZ);
+    applyNpc1BoneDelta(b.J_Bip_R_LowerArm, 0.0, rForearmBendY, 0.04 + wavePulse);
+    applyNpc1BoneDelta(b.J_Bip_R_Hand, 0.05, 0.06, -0.08 + wavePulse * 0.9);
+
+    // 5. Soft natural finger curl so hands never look stiff
+    for (const prefix of ['L', 'R'] as const) {
+      const s = prefix === 'L' ? -1 : 1;
+      const openWave = prefix === 'R' ? 1 - greetW * 0.72 : 1;
+      for (const finger of ['Index', 'Middle', 'Ring', 'Little'] as const) {
+        applyNpc1BoneDelta(b[`J_Bip_${prefix}_${finger}1`], 0, 0, s * 0.22 * openWave);
+        applyNpc1BoneDelta(b[`J_Bip_${prefix}_${finger}2`], 0, 0, s * 0.30 * openWave);
+        applyNpc1BoneDelta(b[`J_Bip_${prefix}_${finger}3`], 0, 0, s * 0.18 * openWave);
+      }
+    }
+
+    // 6. Gentle secondary hair & skirt bounce during movement
+    const secBounce = strideCos * 0.055 * walkW + sway * 0.016;
+    for (let i = 0; i < hairBonesRef.current.length; i++) {
+      applyNpc1BoneDelta(hairBonesRef.current[i], secBounce * 0.75, 0, secBounce * 0.35);
+    }
+    for (let i = 0; i < skirtBonesRef.current.length; i++) {
+      applyNpc1BoneDelta(skirtBonesRef.current[i], stride * 0.08 * walkW, 0, 0);
+    }
+  });
+
+  if (!modelScene) return null;
+  return <primitive object={modelScene} />;
+}
 
 /**
  * Rich illustrated Sport Shop Poster textures inspired directly by the user's 9 sports reference photos
@@ -513,7 +759,7 @@ function createTreadmillBeltTexture(): THREE.CanvasTexture {
   return tex;
 }
 
-/** Creates a hollow C-shaped circular counter extrusion with an open North (-Z) exit doorway so staff never clip! */
+/** Creates a hollow C-shaped circular counter extrusion with smooth rounded bevels & open North (-Z) exit doorway! */
 function createSportHollowCRing(
   innerR: number,
   outerR: number,
@@ -536,7 +782,16 @@ function createSportHollowCRing(
     shape.lineTo(Math.cos(a) * innerR, Math.sin(a) * innerR);
   }
   shape.closePath();
-  const geo = new THREE.ExtrudeGeometry(shape, { depth: height, bevelEnabled: false, curveSegments: 1 });
+  const bevel = Math.min(0.016, height * 0.28);
+  const geo = new THREE.ExtrudeGeometry(shape, {
+    depth: Math.max(0.01, height - bevel * 2),
+    bevelEnabled: true,
+    bevelThickness: bevel,
+    bevelSize: Math.min(0.014, (outerR - innerR) * 0.12),
+    bevelSegments: 4,
+    curveSegments: 1
+  });
+  geo.translate(0, 0, bevel);
   geo.rotateX(-Math.PI / 2);
   geo.computeVertexNormals();
   return geo;
@@ -744,20 +999,17 @@ function InteractiveTreadmillStation() {
         }
       }}
     >
-      {/* Anti-vibration rubber gym floor mat */}
-      <mesh position={[0, 0.015, 0]} receiveShadow>
-        <boxGeometry args={[1.08, 0.03, 1.98]} />
+      {/* Anti-vibration rubber gym floor mat (rounded edges) */}
+      <mesh position={[0, 0.015, 0]} geometry={getSharedRoundedBoxGeo(1.08, 0.03, 1.98, 0.04, 0.008)} receiveShadow>
         <meshStandardMaterial color="#1e293b" roughness={0.9} />
       </mesh>
       {/* Main heavy-duty steel treadmill deck chassis */}
-      <mesh position={[0, 0.11, -0.02]} castShadow receiveShadow>
-        <boxGeometry args={[0.84, 0.14, 1.72]} />
+      <mesh position={[0, 0.11, -0.02]} geometry={getSharedRoundedBoxGeo(0.84, 0.14, 1.72, 0.032, 0.014)} castShadow receiveShadow>
         <meshStandardMaterial color="#334155" metalness={0.55} roughness={0.38} />
       </mesh>
       {/* Brushed aluminum left & right footrest side rails */}
       {([-0.37, 0.37] as const).map((rx, i) => (
-        <mesh key={i} position={[rx, 0.185, -0.06]} castShadow>
-          <boxGeometry args={[0.09, 0.024, 1.48]} />
+        <mesh key={i} position={[rx, 0.185, -0.06]} geometry={getSharedRoundedBoxGeo(0.09, 0.024, 1.48, 0.012, 0.005)} castShadow>
           <meshStandardMaterial color="#cbd5e1" metalness={0.78} roughness={0.28} />
         </mesh>
       ))}
@@ -771,8 +1023,7 @@ function InteractiveTreadmillStation() {
         <meshStandardMaterial color="#94a3b8" metalness={0.85} roughness={0.24} />
       </mesh>
       {/* Front motor hood cover */}
-      <mesh position={[0, 0.21, 0.72]} castShadow>
-        <boxGeometry args={[0.82, 0.16, 0.32]} />
+      <mesh position={[0, 0.21, 0.72]} geometry={getSharedRoundedBoxGeo(0.82, 0.16, 0.32, 0.036, 0.018)} castShadow>
         <meshPhysicalMaterial color="#1e293b" roughness={0.32} clearcoat={0.4} />
       </mesh>
       {/* Animated scrolling textured running belt */}
@@ -788,8 +1039,7 @@ function InteractiveTreadmillStation() {
       {/* Dual angled metallic silver upright columns */}
       {([-0.38, 0.38] as const).map((ux, ui) => (
         <group key={ui} position={[ux, 0.72, 0.62]}>
-          <mesh rotation={[-0.14, 0, 0]} castShadow>
-            <boxGeometry args={[0.064, 1.18, 0.082]} />
+          <mesh rotation={[-0.14, 0, 0]} geometry={getSharedRoundedBoxGeo(0.064, 1.18, 0.082, 0.016, 0.008)} castShadow>
             <meshStandardMaterial color="#cbd5e1" metalness={0.82} roughness={0.22} />
           </mesh>
           {/* Ergonomic side safety handrail bar */}
@@ -799,16 +1049,14 @@ function InteractiveTreadmillStation() {
           </mesh>
         </group>
       ))}
-      {/* Ultra-Slim Tablet-Style Console Dashboard Head — razor-thin profile + 100% flicker-free OLED */}
+      {/* Ultra-Slim Tablet-Style Console Dashboard Head — rounded corners + 100% flicker-free OLED */}
       <group position={[0, 1.28, 0.56]} rotation={[0.40, 0, 0]}>
-        {/* Slim main console panel (depth only 0.068m!) */}
-        <mesh>
-          <boxGeometry args={[0.80, 0.25, 0.068]} />
+        {/* Slim main console panel */}
+        <mesh geometry={getSharedRoundedBoxGeo(0.80, 0.25, 0.068, 0.028, 0.012)}>
           <meshStandardMaterial color="#1e293b" roughness={0.34} metalness={0.36} />
         </mesh>
         {/* Slim anodized LCD bezel frame (-Z face at z = -0.042) */}
-        <mesh position={[0, 0.036, -0.038]}>
-          <boxGeometry args={[0.50, 0.158, 0.010]} />
+        <mesh position={[0, 0.036, -0.038]} geometry={getSharedRoundedBoxGeo(0.50, 0.158, 0.010, 0.014, 0.003)}>
           <meshStandardMaterial color="#0b1220" roughness={0.40} metalness={0.25} />
         </mesh>
         {/* 100% Flicker-Free Self-Lit OLED Telemetry Screen */}
@@ -823,17 +1071,14 @@ function InteractiveTreadmillStation() {
           />
         </mesh>
         {/* Slim tactile control buttons */}
-        <mesh position={[-0.18, -0.084, -0.039]}>
-          <boxGeometry args={[0.095, 0.034, 0.012]} />
+        <mesh position={[-0.18, -0.084, -0.039]} geometry={getSharedRoundedBoxGeo(0.095, 0.034, 0.012, 0.008, 0.003)}>
           <meshBasicMaterial color="#22c55e" toneMapped={false} />
         </mesh>
-        <mesh position={[0.18, -0.084, -0.039]}>
-          <boxGeometry args={[0.095, 0.034, 0.012]} />
+        <mesh position={[0.18, -0.084, -0.039]} geometry={getSharedRoundedBoxGeo(0.095, 0.034, 0.012, 0.008, 0.003)}>
           <meshBasicMaterial color="#ef4444" toneMapped={false} />
         </mesh>
         {/* Red magnetic safety clip */}
-        <mesh position={[0, -0.086, -0.040]}>
-          <boxGeometry args={[0.046, 0.030, 0.014]} />
+        <mesh position={[0, -0.086, -0.040]} geometry={getSharedRoundedBoxGeo(0.046, 0.030, 0.014, 0.006, 0.003)}>
           <meshStandardMaterial color="#ef4444" roughness={0.35} />
         </mesh>
       </group>
@@ -961,23 +1206,20 @@ function InteractiveMultiGymStation() {
         }
       }}
     >
-      {/* Heavy-duty black rubber gym mat */}
-      <mesh position={[0, 0.015, 0.12]} receiveShadow>
-        <boxGeometry args={[2.15, 0.03, 2.15]} />
+      {/* Heavy-duty black rubber gym mat (rounded corners) */}
+      <mesh position={[0, 0.015, 0.12]} geometry={getSharedRoundedBoxGeo(2.15, 0.03, 2.15, 0.05, 0.008)} receiveShadow>
         <meshStandardMaterial color="#1f2937" roughness={0.9} />
       </mesh>
 
-      {/* Dual heavy graphite-steel Smith / Power Rack uprights + base feet */}
+      {/* Dual heavy graphite-steel Smith / Power Rack uprights + base feet (rounded tubing edges) */}
       {([-0.68, 0.68] as const).map((ux, i) => (
         <group key={i}>
           {/* Floor steel rail */}
-          <mesh position={[ux, 0.06, -0.05]} castShadow>
-            <boxGeometry args={[0.09, 0.08, 1.36]} />
+          <mesh position={[ux, 0.06, -0.05]} geometry={getSharedRoundedBoxGeo(0.09, 0.08, 1.36, 0.016, 0.008)} castShadow>
             <meshStandardMaterial color="#334155" metalness={0.72} roughness={0.3} />
           </mesh>
           {/* Front vertical column */}
-          <mesh position={[ux, 1.14, 0.02]} castShadow>
-            <boxGeometry args={[0.075, 2.2, 0.075]} />
+          <mesh position={[ux, 1.14, 0.02]} geometry={getSharedRoundedBoxGeo(0.075, 2.2, 0.075, 0.016, 0.008)} castShadow>
             <meshStandardMaterial color="#475569" metalness={0.76} roughness={0.28} />
           </mesh>
           {/* Chrome guide rail beside column */}
@@ -986,24 +1228,20 @@ function InteractiveMultiGymStation() {
             <meshStandardMaterial color="#e2e8f0" metalness={0.92} roughness={0.14} />
           </mesh>
           {/* Rear vertical frame post */}
-          <mesh position={[ux * 0.72, 1.14, -0.62]} castShadow>
-            <boxGeometry args={[0.065, 2.2, 0.065]} />
+          <mesh position={[ux * 0.72, 1.14, -0.62]} geometry={getSharedRoundedBoxGeo(0.065, 2.2, 0.065, 0.014, 0.007)} castShadow>
             <meshStandardMaterial color="#334155" metalness={0.74} roughness={0.3} />
           </mesh>
           {/* Side top tie beam */}
-          <mesh position={[ux * 0.84, 2.2, -0.30]} castShadow>
-            <boxGeometry args={[0.07, 0.07, 0.74]} />
+          <mesh position={[ux * 0.84, 2.2, -0.30]} geometry={getSharedRoundedBoxGeo(0.07, 0.07, 0.74, 0.014, 0.007)} castShadow>
             <meshStandardMaterial color="#475569" metalness={0.74} roughness={0.28} />
           </mesh>
         </group>
       ))}
       {/* Overhead Crossbar + Extended Lat-Pulldown Boom */}
-      <mesh position={[0, 2.22, 0.02]} castShadow>
-        <boxGeometry args={[1.46, 0.08, 0.09]} />
+      <mesh position={[0, 2.22, 0.02]} geometry={getSharedRoundedBoxGeo(1.46, 0.08, 0.09, 0.018, 0.008)} castShadow>
         <meshStandardMaterial color="#dc2626" metalness={0.55} roughness={0.32} />
       </mesh>
-      <mesh position={[0, 2.22, -0.20]} castShadow>
-        <boxGeometry args={[0.10, 0.08, 0.94]} />
+      <mesh position={[0, 2.22, -0.20]} geometry={getSharedRoundedBoxGeo(0.10, 0.08, 0.94, 0.018, 0.008)} castShadow>
         <meshStandardMaterial color="#334155" metalness={0.75} roughness={0.28} />
       </mesh>
       {/* Front & Rear cable pulley wheels */}
@@ -1040,18 +1278,16 @@ function InteractiveMultiGymStation() {
             <meshStandardMaterial color="#cbd5e1" metalness={0.9} roughness={0.18} />
           </mesh>
         ))}
-        {/* Base static weight blocks */}
+        {/* Base static weight blocks (beveled edges) */}
         {[0, 1, 2].map((b) => (
-          <mesh key={b} position={[0, 0.10 + b * 0.075, -0.58]} castShadow>
-            <boxGeometry args={[0.38, 0.062, 0.14]} />
+          <mesh key={b} position={[0, 0.10 + b * 0.075, -0.58]} geometry={getSharedRoundedBoxGeo(0.38, 0.062, 0.14, 0.014, 0.007)} castShadow>
             <meshStandardMaterial color="#18181b" roughness={0.62} />
           </mesh>
         ))}
         {/* Moving lifted weight stack */}
         <group ref={weightStackMovRef} position={[0, 0.38, -0.58]}>
           {[0, 1, 2, 3, 4].map((b) => (
-            <mesh key={b} position={[0, b * 0.075, 0]} castShadow>
-              <boxGeometry args={[0.38, 0.062, 0.14]} />
+            <mesh key={b} position={[0, b * 0.075, 0]} geometry={getSharedRoundedBoxGeo(0.38, 0.062, 0.14, 0.014, 0.007)} castShadow>
               <meshStandardMaterial color={b === 4 ? '#dc2626' : '#27272a'} roughness={0.55} />
             </mesh>
           ))}
@@ -1100,52 +1336,62 @@ function InteractiveMultiGymStation() {
         ))}
       </group>
 
-      {/* Padded Weight Bench ("Ghế băng tập tạ") — elongated continuous leather seat cushion so sitting NEVER touches metal bars! */}
+      {/* Padded Weight Bench ("Ghế băng tập tạ") — rounded tubing + matte cushion-grain leatherette pads */}
       <group ref={benchGroupRef} position={[0, 0, 0.28]} name="sport-gym-bench">
         {/* Heavy steel bench spine, floor stabilizer T-feet & vertical riser posts */}
-        <mesh position={[0, 0.24, 0.14]} castShadow>
-          <boxGeometry args={[0.10, 0.08, 1.38]} />
+        <mesh position={[0, 0.24, 0.14]} geometry={getSharedRoundedBoxGeo(0.10, 0.08, 1.38, 0.016, 0.008)} castShadow>
           <meshStandardMaterial color="#334155" metalness={0.72} roughness={0.32} />
         </mesh>
         {([-0.46, 0.70] as const).map((fz, fi) => (
           <group key={`bench-foot-${fi}`} position={[0, 0, fz]}>
-            <mesh position={[0, 0.04, 0]} castShadow>
-              <boxGeometry args={[0.46, 0.06, 0.10]} />
+            <mesh position={[0, 0.04, 0]} geometry={getSharedRoundedBoxGeo(0.46, 0.06, 0.10, 0.014, 0.007)} castShadow>
               <meshStandardMaterial color="#1e293b" metalness={0.68} roughness={0.34} />
             </mesh>
-            <mesh position={[0, 0.23, 0]} castShadow>
-              <boxGeometry args={[0.08, 0.36, 0.08]} />
+            <mesh position={[0, 0.23, 0]} geometry={getSharedRoundedBoxGeo(0.08, 0.36, 0.08, 0.014, 0.007)} castShadow>
               <meshStandardMaterial color="#334155" metalness={0.72} roughness={0.32} />
             </mesh>
           </group>
         ))}
-        <mesh position={[0, 0.33, 0.08]} castShadow>
-          <boxGeometry args={[0.08, 0.18, 0.08]} />
+        <mesh position={[0, 0.33, 0.08]} geometry={getSharedRoundedBoxGeo(0.08, 0.18, 0.08, 0.014, 0.007)} castShadow>
           <meshStandardMaterial color="#334155" metalness={0.72} roughness={0.32} />
         </mesh>
-        {/* Main rounded cushioned black-leather backrest pad (spans bench-local z = -0.56..+0.28, top Y = 0.4825m) */}
+        {/* Main rounded cushioned matte-grain leatherette backrest pad */}
         <mesh
           geometry={getSharedRoundedBoxGeo(0.38, 0.085, 0.84, 0.034, 0.015)}
           position={[0, 0.44, -0.14]}
           castShadow
           receiveShadow
         >
-          <meshPhysicalMaterial color="#18181b" roughness={0.42} clearcoat={0.22} />
+          <meshStandardMaterial
+            color="#1c1c21"
+            roughness={0.72}
+            metalness={0.04}
+            bumpMap={getSharedMatteCushionGrainMap()}
+            bumpScale={0.008}
+            roughnessMap={getSharedMatteCushionGrainMap()}
+          />
         </mesh>
         <mesh
           geometry={getSharedRoundedBoxGeo(0.394, 0.026, 0.852, 0.012, 0.006)}
           position={[0, 0.40, -0.14]}
         >
-          <meshStandardMaterial color="#dc2626" roughness={0.42} />
+          <meshStandardMaterial color="#dc2626" roughness={0.48} />
         </mesh>
-        {/* Elongated front rounded black-leather seat cushion pad (spans bench-local z = +0.28..+0.84, flush with backrest!) */}
+        {/* Elongated front rounded matte-grain leatherette seat cushion pad */}
         <mesh
           geometry={getSharedRoundedBoxGeo(0.38, 0.085, 0.56, 0.034, 0.015)}
           position={[0, 0.44, 0.56]}
           castShadow
           receiveShadow
         >
-          <meshPhysicalMaterial color="#18181b" roughness={0.42} clearcoat={0.22} />
+          <meshStandardMaterial
+            color="#1c1c21"
+            roughness={0.72}
+            metalness={0.04}
+            bumpMap={getSharedMatteCushionGrainMap()}
+            bumpScale={0.008}
+            roughnessMap={getSharedMatteCushionGrainMap()}
+          />
         </mesh>
         <mesh
           geometry={getSharedRoundedBoxGeo(0.394, 0.026, 0.572, 0.012, 0.006)}
@@ -1394,22 +1640,18 @@ function InteractiveSpinBikeStation() {
         }
       }}
     >
-      {/* Anti-slip rubber cardio mat */}
-      <mesh position={[0, 0.018, 0]} receiveShadow>
-        <boxGeometry args={[0.92, 0.022, 1.42]} />
+      {/* Anti-slip rubber cardio mat (rounded corners) */}
+      <mesh position={[0, 0.018, 0]} geometry={getSharedRoundedBoxGeo(0.92, 0.022, 1.42, 0.04, 0.006)} receiveShadow>
         <meshStandardMaterial color="#18181b" roughness={0.92} />
       </mesh>
       {/* White-silver H-base stabilizer bars + red front transport wheels */}
-      <mesh position={[0, 0.048, -0.44]} castShadow>
-        <boxGeometry args={[0.50, 0.055, 0.06]} />
+      <mesh position={[0, 0.048, -0.44]} geometry={getSharedRoundedBoxGeo(0.50, 0.055, 0.06, 0.014, 0.007)} castShadow>
         <meshStandardMaterial color="#f1f5f9" metalness={0.62} roughness={0.28} />
       </mesh>
-      <mesh position={[0, 0.048, 0.44]} castShadow>
-        <boxGeometry args={[0.50, 0.055, 0.06]} />
+      <mesh position={[0, 0.048, 0.44]} geometry={getSharedRoundedBoxGeo(0.50, 0.055, 0.06, 0.014, 0.007)} castShadow>
         <meshStandardMaterial color="#f1f5f9" metalness={0.62} roughness={0.28} />
       </mesh>
-      <mesh position={[0, 0.062, 0]} castShadow>
-        <boxGeometry args={[0.075, 0.06, 0.92]} />
+      <mesh position={[0, 0.062, 0]} geometry={getSharedRoundedBoxGeo(0.075, 0.06, 0.92, 0.014, 0.007)} castShadow>
         <meshStandardMaterial color="#e2e8f0" metalness={0.68} roughness={0.26} />
       </mesh>
       {([-0.19, 0.19] as const).map((wx, i) => (
@@ -1490,35 +1732,47 @@ function InteractiveSpinBikeStation() {
         </group>
       </group>
 
-      {/* Belt guard cover */}
-      <mesh position={[0.055, 0.34, 0.14]} rotation={[0.14, 0, 0]} castShadow>
-        <boxGeometry args={[0.048, 0.16, 0.50]} />
+      {/* Belt guard cover (beveled aerodynamic fairing) */}
+      <mesh position={[0.055, 0.34, 0.14]} rotation={[0.14, 0, 0]} geometry={getSharedRoundedBoxGeo(0.048, 0.16, 0.50, 0.024, 0.010)} castShadow>
         <meshStandardMaterial color="#18181b" roughness={0.42} />
       </mesh>
       {/* Angled white-silver A-frame tubes */}
-      <mesh position={[0, 0.49, -0.15]} rotation={[-0.35, 0, 0]} castShadow>
-        <boxGeometry args={[0.065, 0.74, 0.092]} />
+      <mesh position={[0, 0.49, -0.15]} rotation={[-0.35, 0, 0]} geometry={getSharedRoundedBoxGeo(0.065, 0.74, 0.092, 0.016, 0.008)} castShadow>
         <meshStandardMaterial color="#f8fafc" metalness={0.58} roughness={0.28} />
       </mesh>
-      <mesh position={[0, 0.56, 0.24]} rotation={[0.26, 0, 0]} castShadow>
-        <boxGeometry args={[0.065, 0.80, 0.085]} />
+      <mesh position={[0, 0.56, 0.24]} rotation={[0.26, 0, 0]} geometry={getSharedRoundedBoxGeo(0.065, 0.80, 0.085, 0.016, 0.008)} castShadow>
         <meshStandardMaterial color="#f8fafc" metalness={0.58} roughness={0.28} />
       </mesh>
-      {/* Contoured rounded racing saddle (top Y = 0.90m) */}
+      {/* Contoured rounded racing saddle with matte cushion-grain texture (top Y = 0.90m) */}
       <mesh
-        geometry={getSharedRoundedBoxGeo(0.18, 0.068, 0.28, 0.028, 0.012)}
+        geometry={getSharedRoundedBoxGeo(0.18, 0.068, 0.28, 0.036, 0.016)}
         position={[0, 0.87, -0.28]}
         castShadow
       >
-        <meshPhysicalMaterial color="#18181b" roughness={0.48} clearcoat={0.2} />
+        <meshStandardMaterial
+          color="#1e1e24"
+          roughness={0.74}
+          metalness={0.04}
+          bumpMap={getSharedMatteCushionGrainMap()}
+          bumpScale={0.009}
+          roughnessMap={getSharedMatteCushionGrainMap()}
+        />
       </mesh>
-      {/* Bullhorn racing handlebars + slim center console & phone tray */}
+      {/* Bullhorn racing handlebars + live IK grip anchors + slim center console & phone tray */}
       <mesh position={[0, 0.98, 0.32]} rotation={[0, 0, Math.PI / 2]} castShadow>
         <cylinderGeometry args={[0.018, 0.018, 0.46, 12]} />
         <meshStandardMaterial color="#18181b" roughness={0.78} />
       </mesh>
       {([-0.21, 0.21] as const).map((hx, i) => (
-        <mesh key={i} position={[hx, 1.03, 0.42]} rotation={[-0.65, 0, 0]}>
+        <mesh
+          key={i}
+          ref={(el) => {
+            if (i === 0) liveSportGymState.spinBikeRightGripObj = el;
+            else liveSportGymState.spinBikeLeftGripObj = el;
+          }}
+          position={[hx, 1.03, 0.42]}
+          rotation={[-0.65, 0, 0]}
+        >
           <cylinderGeometry args={[0.019, 0.019, 0.22, 10]} />
           <meshStandardMaterial color="#111827" roughness={0.82} />
         </mesh>
@@ -1558,28 +1812,30 @@ function DetailedOrangeAbBench({
 }) {
   return (
     <group position={position} rotation={[0, rotY, 0]}>
-      {/* Silver-grey tubular frame */}
-      <mesh position={[0, 0.26, 0]} rotation={[0.08, 0, 0]} castShadow>
-        <boxGeometry args={[0.08, 0.06, 1.05]} />
+      {/* Silver-grey rounded tubular frame */}
+      <mesh position={[0, 0.26, 0]} rotation={[0.08, 0, 0]} geometry={getSharedRoundedBoxGeo(0.08, 0.06, 1.05, 0.014, 0.007)} castShadow>
         <meshStandardMaterial color="#94a3b8" metalness={0.74} roughness={0.28} />
       </mesh>
-      <mesh position={[0, 0.14, -0.44]}>
-        <boxGeometry args={[0.42, 0.04, 0.04]} />
+      <mesh position={[0, 0.14, -0.44]} geometry={getSharedRoundedBoxGeo(0.42, 0.04, 0.04, 0.010, 0.005)}>
         <meshStandardMaterial color="#64748b" metalness={0.7} roughness={0.32} />
       </mesh>
-      <mesh position={[0, 0.14, 0.44]}>
-        <boxGeometry args={[0.42, 0.04, 0.04]} />
+      <mesh position={[0, 0.14, 0.44]} geometry={getSharedRoundedBoxGeo(0.42, 0.04, 0.04, 0.010, 0.005)}>
         <meshStandardMaterial color="#64748b" metalness={0.7} roughness={0.32} />
       </mesh>
-      {/* Seat pad */}
-      <mesh position={[0, 0.34, 0.08]} castShadow>
-        <boxGeometry args={[0.32, 0.06, 0.30]} />
-        <meshStandardMaterial color="#f97316" roughness={0.55} />
+      {/* Rounded matte cushion-grain orange seat pad */}
+      <mesh position={[0, 0.34, 0.08]} geometry={getSharedRoundedBoxGeo(0.32, 0.065, 0.30, 0.032, 0.014)} castShadow>
+        <meshStandardMaterial
+          color="#f97316"
+          roughness={0.72}
+          metalness={0.03}
+          bumpMap={getSharedMatteCushionGrainMap()}
+          bumpScale={0.008}
+          roughnessMap={getSharedMatteCushionGrainMap()}
+        />
       </mesh>
       {/* Angled backrest spine with 3 pairs of bright orange foam massage rollers + black headrest rollers */}
       <group position={[0, 0.34, -0.10]} rotation={[-0.48, 0, 0]}>
-        <mesh position={[0, 0.38, 0]} castShadow>
-          <boxGeometry args={[0.055, 0.78, 0.045]} />
+        <mesh position={[0, 0.38, 0]} geometry={getSharedRoundedBoxGeo(0.055, 0.78, 0.045, 0.012, 0.006)} castShadow>
           <meshStandardMaterial color="#cbd5e1" metalness={0.8} roughness={0.24} />
         </mesh>
         {([0.16, 0.34, 0.52] as const).map((ry, ri) => (
@@ -1618,26 +1874,84 @@ function BoxingBagStation({
   rotY?: number;
 }) {
   const bagRef = useRef<THREE.Group>(null);
-  useFrame(({ clock }) => {
+  const impactRingRef = useRef<THREE.Mesh>(null);
+  const impactFlashRef = useRef<THREE.Mesh>(null);
+  const physRef = useRef({
+    swingX: 0,
+    swingZ: 0,
+    velX: 0,
+    velZ: 0,
+    lastAppliedSeq: 0,
+    impactT: 0,
+    impactSide: 1
+  });
+  const metalWear = useMemo(() => getSharedBrushedMetalWearMap(), []);
+
+  useFrame(({ clock }, rawDelta) => {
+    const dt = Math.min(rawDelta, 0.05);
+    const p = physRef.current;
+
+    // Trigger physical recoil & impact shockwave right when Kjjm's fist contacts the bag (~0.11s after punch start)
+    const nowMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    const punchAge = (nowMs - liveSportGymState.boxingPunchAtMs) * 0.001;
+    if (
+      liveSportGymState.boxingPunchSeq !== p.lastAppliedSeq &&
+      punchAge >= 0.10
+    ) {
+      p.lastAppliedSeq = liveSportGymState.boxingPunchSeq;
+      p.impactSide = liveSportGymState.boxingPunchHand === 'right' ? 1 : -1;
+      // Strong backward (-Z -> negative rotX) + slight lateral whip from left/right hook
+      p.velX -= 3.8 + Math.random() * 0.9;
+      p.velZ += p.impactSide * (1.35 + Math.random() * 0.55);
+      p.impactT = 1.0;
+    }
+
+    // Damped spring-pendulum heavy leather bag physics
+    const k = 19.5;
+    const damp = 3.2;
+    p.velX += (-k * p.swingX - damp * p.velX) * dt;
+    p.velZ += (-k * p.swingZ - damp * p.velZ) * dt;
+    p.swingX += p.velX * dt;
+    p.swingZ += p.velZ * dt;
+
     if (bagRef.current) {
-      bagRef.current.rotation.z = Math.sin(clock.elapsedTime * 1.35) * 0.022;
+      bagRef.current.rotation.x = p.swingX;
+      bagRef.current.rotation.z = p.swingZ + Math.sin(clock.elapsedTime * 1.35) * 0.018;
+      // Subtle leather compression squash on impact
+      const sq = 1 + p.impactT * 0.06;
+      bagRef.current.scale.set(sq, 1 - p.impactT * 0.03, 1 / sq);
+    }
+
+    if (p.impactT > 0) {
+      p.impactT = Math.max(0, p.impactT - dt * 4.2);
+    }
+    if (impactRingRef.current) {
+      impactRingRef.current.visible = p.impactT > 0.02;
+      const sc = 0.65 + (1 - p.impactT) * 1.65;
+      impactRingRef.current.scale.set(sc, sc, 1);
+      (impactRingRef.current.material as THREE.MeshBasicMaterial).opacity = p.impactT * 0.92;
+    }
+    if (impactFlashRef.current) {
+      impactFlashRef.current.visible = p.impactT > 0.05;
+      const fsc = 0.5 + (1 - p.impactT) * 1.25;
+      impactFlashRef.current.scale.setScalar(fsc);
+      (impactFlashRef.current.material as THREE.MeshBasicMaterial).opacity = p.impactT * 0.85;
     }
   });
+
   return (
     <group position={position} rotation={[0, rotY, 0]}>
       {/* Weighted base */}
       <mesh position={[0, 0.05, 0]} castShadow receiveShadow>
         <cylinderGeometry args={[0.42, 0.46, 0.10, 24]} />
-        <meshStandardMaterial color="#1e293b" roughness={0.5} metalness={0.5} />
+        <meshStandardMaterial color="#1e293b" roughness={0.5} metalness={0.5} bumpMap={metalWear} bumpScale={0.005} />
       </mesh>
-      {/* Rear vertical steel gantry post & overhang arm */}
-      <mesh position={[0, 1.15, -0.34]} castShadow>
-        <boxGeometry args={[0.07, 2.24, 0.07]} />
-        <meshStandardMaterial color="#334155" metalness={0.76} roughness={0.28} />
+      {/* Rear vertical beveled steel gantry post & overhang arm */}
+      <mesh position={[0, 1.15, -0.34]} castShadow receiveShadow geometry={getSharedRoundedBoxGeo(0.075, 2.24, 0.075, 0.016, 0.008)}>
+        <meshStandardMaterial color="#334155" metalness={0.76} roughness={0.28} bumpMap={metalWear} bumpScale={0.005} />
       </mesh>
-      <mesh position={[0, 2.24, -0.14]} castShadow>
-        <boxGeometry args={[0.07, 0.07, 0.48]} />
-        <meshStandardMaterial color="#334155" metalness={0.76} roughness={0.28} />
+      <mesh position={[0, 2.24, -0.14]} castShadow receiveShadow geometry={getSharedRoundedBoxGeo(0.075, 0.075, 0.48, 0.016, 0.008)}>
+        <meshStandardMaterial color="#334155" metalness={0.76} roughness={0.28} bumpMap={metalWear} bumpScale={0.005} />
       </mesh>
       {/* Hanging heavy bag + steel chains */}
       <group ref={bagRef} position={[0, 2.20, 0.04]}>
@@ -1648,17 +1962,26 @@ function BoxingBagStation({
           </mesh>
         ))}
         {/* Black & Red Leather Punching Bag */}
-        <mesh position={[0, -0.92, 0]} castShadow>
-          <cylinderGeometry args={[0.175, 0.175, 1.04, 22]} />
-          <meshPhysicalMaterial color="#18181b" roughness={0.44} clearcoat={0.22} />
+        <mesh position={[0, -0.92, 0]} castShadow receiveShadow>
+          <cylinderGeometry args={[0.175, 0.175, 1.04, 24]} />
+          <meshPhysicalMaterial color="#18181b" roughness={0.42} clearcoat={0.26} />
         </mesh>
         <mesh position={[0, -0.56, 0]}>
-          <cylinderGeometry args={[0.179, 0.179, 0.22, 22]} />
-          <meshStandardMaterial color="#dc2626" roughness={0.42} />
+          <cylinderGeometry args={[0.179, 0.179, 0.22, 24]} />
+          <meshStandardMaterial color="#dc2626" roughness={0.38} />
         </mesh>
         <mesh position={[0, -0.92, 0]}>
-          <cylinderGeometry args={[0.178, 0.178, 0.12, 22]} />
-          <meshStandardMaterial color="#f8fafc" roughness={0.5} />
+          <cylinderGeometry args={[0.178, 0.178, 0.12, 24]} />
+          <meshStandardMaterial color="#f8fafc" roughness={0.48} />
+        </mesh>
+        {/* Fist-to-Bag Impact Shockwave Ring & Spark Burst */}
+        <mesh ref={impactRingRef} position={[0, -0.92, 0.195]} visible={false}>
+          <ringGeometry args={[0.06, 0.13, 24]} />
+          <meshBasicMaterial color="#fbbf24" transparent opacity={0} side={THREE.DoubleSide} toneMapped={false} />
+        </mesh>
+        <mesh ref={impactFlashRef} position={[0, -0.92, 0.20]} visible={false}>
+          <sphereGeometry args={[0.11, 14, 12]} />
+          <meshBasicMaterial color="#ff5a1f" transparent opacity={0} toneMapped={false} />
         </mesh>
       </group>
       {/* Pair of glossy Red & White Boxing Gloves resting on base */}
@@ -1783,7 +2106,10 @@ function SportsAccessoriesDisplayIsland({
   );
 }
 
-/** Detailed multi-part 3D Kick Scooter displayed upright on floor rack */
+const PATIN_PRO_GLB_URL = '/models/shops/sport/patin_skate_pro.glb?v=2';
+const SCOOTER_PRO_GLB_URL = '/models/shops/sport/kick_scooter_pro.glb';
+
+/** Detailed Blender-modeled & beveled 3D Kick Scooter with carbon-wear grip & shadows */
 function DisplayKickScooter({
   colorId,
   position,
@@ -1794,55 +2120,90 @@ function DisplayKickScooter({
   rotY?: number;
 }) {
   const pal = KICK_SCOOTER_PALETTES[colorId];
+  const [model, setModel] = useState<THREE.Object3D | null>(null);
+  const metalWear = useMemo(() => getSharedBrushedMetalWearMap(), []);
+  const carbonWear = useMemo(() => getSharedCarbonWearMap(), []);
+
+  useEffect(() => {
+    let cancelled = false;
+    getSharedCompressedGLTFLoader().load(
+      SCOOTER_PRO_GLB_URL,
+      (gltf) => {
+        if (cancelled) return;
+        const cloned = gltf.scene.clone(true);
+        cloned.traverse((obj) => {
+          const mesh = obj as THREE.Mesh;
+          if (!mesh.isMesh) return;
+          mesh.castShadow = true;
+          mesh.receiveShadow = true;
+          const orig = Array.isArray(mesh.material) ? mesh.material[0] : mesh.material;
+          if (!orig) return;
+          const mat = orig.clone() as THREE.MeshStandardMaterial;
+          const n = mat.name || '';
+          if (n === 'Mat_ScooterDeck') {
+            mat.color.set(pal.deckHex);
+            mat.bumpMap = carbonWear;
+            mat.bumpScale = 0.005;
+          } else if (n === 'Mat_ScooterStem') {
+            mat.color.set(pal.stemHex);
+            mat.bumpMap = metalWear;
+            mat.bumpScale = 0.004;
+          } else if (n === 'Mat_ScooterAccent') {
+            mat.color.set(pal.accentHex);
+          } else if (n === 'Mat_ScooterGrip') {
+            mat.bumpMap = carbonWear;
+            mat.bumpScale = 0.009;
+          } else if (n === 'Mat_ScooterChrome') {
+            mat.bumpMap = metalWear;
+            mat.bumpScale = 0.003;
+          }
+          mat.needsUpdate = true;
+          mesh.material = mat;
+        });
+        setModel(cloned);
+      },
+      undefined,
+      () => {}
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [pal.deckHex, pal.stemHex, pal.accentHex, metalWear, carbonWear]);
+
+  if (model) {
+    return (
+      <group position={position} rotation={[0, rotY, 0]}>
+        <primitive object={model} />
+      </group>
+    );
+  }
+
   return (
     <group position={position} rotation={[0, rotY, 0]}>
-      <mesh position={[0, 0.085, -0.34]} rotation={[0, 0, Math.PI / 2]} castShadow>
-        <cylinderGeometry args={[0.082, 0.082, 0.036, 16]} />
-        <meshStandardMaterial color="#1e293b" roughness={0.62} />
+      <mesh position={[0, 0.085, -0.34]} rotation={[0, 0, Math.PI / 2]} castShadow receiveShadow>
+        <cylinderGeometry args={[0.082, 0.082, 0.036, 18]} />
+        <meshStandardMaterial color="#1e293b" roughness={0.68} />
       </mesh>
-      <mesh position={[0, 0.085, -0.34]} rotation={[0, 0, Math.PI / 2]}>
-        <cylinderGeometry args={[0.044, 0.044, 0.04, 12]} />
-        <meshStandardMaterial color={pal.accentHex} metalness={0.6} roughness={0.28} />
+      <mesh position={[0, 0.085, 0.36]} rotation={[0, 0, Math.PI / 2]} castShadow receiveShadow>
+        <cylinderGeometry args={[0.082, 0.082, 0.036, 18]} />
+        <meshStandardMaterial color="#1e293b" roughness={0.68} />
       </mesh>
-      <mesh position={[0, 0.085, 0.36]} rotation={[0, 0, Math.PI / 2]} castShadow>
-        <cylinderGeometry args={[0.082, 0.082, 0.036, 16]} />
-        <meshStandardMaterial color="#1e293b" roughness={0.62} />
+      <mesh position={[0, 0.11, 0.0]} castShadow receiveShadow geometry={getSharedRoundedBoxGeo(0.16, 0.034, 0.56, 0.016, 0.008)}>
+        <meshStandardMaterial color={pal.deckHex} roughness={0.32} metalness={0.35} bumpMap={carbonWear} bumpScale={0.005} />
       </mesh>
-      <mesh position={[0, 0.085, 0.36]} rotation={[0, 0, Math.PI / 2]}>
-        <cylinderGeometry args={[0.044, 0.044, 0.04, 12]} />
-        <meshStandardMaterial color={pal.accentHex} metalness={0.6} roughness={0.28} />
+      <mesh position={[0, 0.54, 0.29]} rotation={[-0.18, 0, 0]} castShadow receiveShadow>
+        <cylinderGeometry args={[0.019, 0.024, 0.84, 14]} />
+        <meshStandardMaterial color={pal.stemHex} metalness={0.65} roughness={0.22} bumpMap={metalWear} bumpScale={0.004} />
       </mesh>
-      <mesh position={[0, 0.11, 0.0]} castShadow receiveShadow>
-        <boxGeometry args={[0.16, 0.034, 0.56]} />
-        <meshStandardMaterial color={pal.deckHex} roughness={0.34} metalness={0.35} />
-      </mesh>
-      <mesh position={[0, 0.13, -0.02]}>
-        <boxGeometry args={[0.13, 0.008, 0.44]} />
-        <meshStandardMaterial color="#1e293b" roughness={0.9} />
-      </mesh>
-      <mesh position={[0, 0.54, 0.29]} rotation={[-0.18, 0, 0]} castShadow>
-        <cylinderGeometry args={[0.019, 0.024, 0.84, 12]} />
-        <meshStandardMaterial color={pal.stemHex} metalness={0.65} roughness={0.22} />
-      </mesh>
-      <mesh position={[0, 0.94, 0.22]} rotation={[0, 0, Math.PI / 2]} castShadow>
-        <cylinderGeometry args={[0.016, 0.016, 0.42, 12]} />
+      <mesh position={[0, 0.94, 0.22]} rotation={[0, 0, Math.PI / 2]} castShadow receiveShadow>
+        <cylinderGeometry args={[0.016, 0.016, 0.42, 14]} />
         <meshStandardMaterial color="#cbd5e1" metalness={0.85} roughness={0.2} />
-      </mesh>
-      {([-0.16, 0.16] as const).map((gx, i) => (
-        <mesh key={i} position={[gx, 0.94, 0.22]} rotation={[0, 0, Math.PI / 2]}>
-          <cylinderGeometry args={[0.022, 0.022, 0.12, 10]} />
-          <meshStandardMaterial color="#1e293b" roughness={0.82} />
-        </mesh>
-      ))}
-      <mesh position={[0, 0.91, 0.24]}>
-        <boxGeometry args={[0.055, 0.032, 0.032]} />
-        <meshStandardMaterial color="#ffffff" emissive="#e0f2fe" emissiveIntensity={1.4} />
       </mesh>
     </group>
   );
 }
 
-/** Detailed multi-part 3D Pair of Inline Roller Skates (Patin) on floor display */
+/** Detailed Blender-modeled & beveled 3D Pair of Inline Roller Skates (Patin) with CNC wear & shadows */
 function DisplayPatinPair({
   colorId,
   position,
@@ -1853,36 +2214,80 @@ function DisplayPatinPair({
   rotY?: number;
 }) {
   const pal = PATIN_PALETTES[colorId];
+  const [pairModels, setPairModels] = useState<[THREE.Object3D, THREE.Object3D] | null>(null);
+  const metalWear = useMemo(() => getSharedBrushedMetalWearMap(), []);
+  const carbonWear = useMemo(() => getSharedCarbonWearMap(), []);
+
+  useEffect(() => {
+    let cancelled = false;
+    getSharedCompressedGLTFLoader().load(
+      PATIN_PRO_GLB_URL,
+      (gltf) => {
+        if (cancelled) return;
+        const makeBoot = () => {
+          const cloned = gltf.scene.clone(true);
+          cloned.traverse((obj) => {
+            const mesh = obj as THREE.Mesh;
+            if (!mesh.isMesh) return;
+            mesh.castShadow = true;
+            mesh.receiveShadow = true;
+            const orig = Array.isArray(mesh.material) ? mesh.material[0] : mesh.material;
+            if (!orig) return;
+            const mat = orig.clone() as THREE.MeshStandardMaterial;
+            const n = mat.name || '';
+            if (n === 'Mat_PatinBoot') {
+              mat.color.set(pal.bootHex);
+              mat.bumpMap = carbonWear;
+              mat.bumpScale = 0.004;
+            } else if (n === 'Mat_PatinCuff') {
+              mat.color.set(pal.cuffHex);
+            } else if (n === 'Mat_PatinWheel') {
+              mat.color.set(pal.wheelHex);
+              mat.emissive.set(pal.bootHex);
+              mat.emissiveIntensity = 0.22;
+            } else if (n === 'Mat_PatinAccent') {
+              mat.color.set(pal.laceHex);
+            } else if (n === 'Mat_PatinFrame') {
+              mat.bumpMap = metalWear;
+              mat.bumpScale = 0.004;
+            }
+            mat.needsUpdate = true;
+            mesh.material = mat;
+          });
+          return cloned;
+        };
+        setPairModels([makeBoot(), makeBoot()]);
+      },
+      undefined,
+      () => {}
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [pal.bootHex, pal.cuffHex, pal.wheelHex, pal.laceHex, metalWear, carbonWear]);
+
+  if (pairModels) {
+    return (
+      <group position={position} rotation={[0, rotY, 0]}>
+        <group position={[-0.11, 0, 0.02]} rotation={[0, 0.12, 0]}>
+          <primitive object={pairModels[0]} />
+        </group>
+        <group position={[0.11, 0, -0.02]} rotation={[0, -0.14, 0]}>
+          <primitive object={pairModels[1]} />
+        </group>
+      </group>
+    );
+  }
+
   return (
     <group position={position} rotation={[0, rotY, 0]}>
       {([-0.11, 0.11] as const).map((sx, si) => (
         <group key={si} position={[sx, 0, si === 0 ? 0.02 : -0.02]} rotation={[0, si === 0 ? 0.12 : -0.14, 0]}>
-          <mesh position={[0, 0.055, 0]}>
-            <boxGeometry args={[0.044, 0.028, 0.25]} />
-            <meshStandardMaterial color="#cbd5e1" metalness={0.86} roughness={0.22} />
+          <mesh position={[0, 0.055, 0]} castShadow receiveShadow geometry={getSharedRoundedBoxGeo(0.044, 0.028, 0.25, 0.008, 0.004)}>
+            <meshStandardMaterial color="#cbd5e1" metalness={0.86} roughness={0.22} bumpMap={metalWear} bumpScale={0.004} />
           </mesh>
-          {([-0.095, -0.032, 0.032, 0.095] as const).map((wz, wi) => (
-            <mesh key={wi} position={[0, 0.032, wz]} rotation={[0, 0, Math.PI / 2]}>
-              <cylinderGeometry args={[0.031, 0.031, 0.024, 14]} />
-              <meshStandardMaterial
-                color={pal.wheelHex}
-                emissive={pal.bootHex}
-                emissiveIntensity={0.28}
-                roughness={0.32}
-              />
-            </mesh>
-          ))}
-          <mesh position={[0, 0.115, 0.01]} castShadow>
-            <boxGeometry args={[0.092, 0.095, 0.25]} />
-            <meshStandardMaterial color={pal.bootHex} roughness={0.36} metalness={0.14} />
-          </mesh>
-          <mesh position={[0, 0.21, -0.045]} castShadow>
-            <cylinderGeometry args={[0.048, 0.052, 0.13, 14]} />
-            <meshStandardMaterial color={pal.cuffHex} roughness={0.38} />
-          </mesh>
-          <mesh position={[0, 0.165, 0.04]}>
-            <boxGeometry args={[0.068, 0.024, 0.09]} />
-            <meshStandardMaterial color={pal.laceHex} roughness={0.5} />
+          <mesh position={[0, 0.115, 0.01]} castShadow receiveShadow geometry={getSharedRoundedBoxGeo(0.092, 0.095, 0.25, 0.028, 0.014)}>
+            <meshStandardMaterial color={pal.bootHex} roughness={0.32} metalness={0.14} bumpMap={carbonWear} bumpScale={0.004} />
           </mesh>
         </group>
       ))}
@@ -1890,66 +2295,41 @@ function DisplayPatinPair({
   );
 }
 
-/** Athletic Sport Mannequin on low round podium */
+/** Athletic Blender-Sculpted Running Sport Mannequin (Photo 2!) on low illuminated round podium */
 function SportMannequin({
   position,
   rotY,
   topHex,
   shortHex,
-  shoeHex
+  shoeHex,
+  isFemale = false
 }: {
   position: [number, number, number];
   rotY: number;
   topHex: string;
   shortHex: string;
   shoeHex: string;
+  isFemale?: boolean;
 }) {
   return (
     <group position={position} rotation={[0, rotY, 0]}>
       <mesh position={[0, 0.08, 0]} receiveShadow castShadow>
-        <cylinderGeometry args={[0.42, 0.46, 0.16, 24]} />
-        <meshStandardMaterial color="#f1f5f9" roughness={0.35} />
+        <cylinderGeometry args={[0.42, 0.46, 0.16, 28]} />
+        <meshStandardMaterial color="#f1f5f9" roughness={0.32} />
       </mesh>
       <mesh position={[0, 0.165, 0]}>
-        <torusGeometry args={[0.41, 0.015, 8, 28]} />
-        <meshStandardMaterial color="#38bdf8" emissive="#0284c7" emissiveIntensity={0.7} />
+        <torusGeometry args={[0.41, 0.015, 10, 32]} />
+        <meshStandardMaterial color="#38bdf8" emissive="#0284c7" emissiveIntensity={0.85} />
       </mesh>
-      {([-0.10, 0.10] as const).map((lx, i) => (
-        <group key={i} position={[lx, 0.16, 0]}>
-          <mesh position={[0, 0.36, 0]} castShadow>
-            <capsuleGeometry args={[0.056, 0.56, 8, 12]} />
-            <meshStandardMaterial color="#e2e8f0" roughness={0.42} />
-          </mesh>
-          <mesh position={[0, 0.05, 0.035]} castShadow>
-            <boxGeometry args={[0.10, 0.08, 0.22]} />
-            <meshStandardMaterial color={shoeHex} roughness={0.4} />
-          </mesh>
-        </group>
-      ))}
-      <mesh position={[0, 0.84, 0]} castShadow>
-        <cylinderGeometry args={[0.16, 0.175, 0.28, 16]} />
-        <meshStandardMaterial color={shortHex} roughness={0.55} />
-      </mesh>
-      <mesh position={[0, 1.18, 0]} castShadow>
-        <cylinderGeometry args={[0.19, 0.15, 0.48, 18]} />
-        <meshStandardMaterial color={topHex} roughness={0.48} />
-      </mesh>
-      <mesh position={[-0.23, 1.16, 0.04]} rotation={[-0.45, 0, 0.18]} castShadow>
-        <capsuleGeometry args={[0.045, 0.36, 8, 10]} />
-        <meshStandardMaterial color="#e2e8f0" roughness={0.42} />
-      </mesh>
-      <mesh position={[0.23, 1.16, -0.04]} rotation={[0.42, 0, -0.18]} castShadow>
-        <capsuleGeometry args={[0.045, 0.36, 8, 10]} />
-        <meshStandardMaterial color="#e2e8f0" roughness={0.42} />
-      </mesh>
-      <mesh position={[0, 1.56, 0]} castShadow>
-        <sphereGeometry args={[0.115, 18, 14]} />
-        <meshStandardMaterial color="#f8fafc" roughness={0.24} metalness={0.08} />
-      </mesh>
-      <mesh position={[0, 1.61, 0.085]} rotation={[0.18, 0, 0]}>
-        <boxGeometry args={[0.18, 0.024, 0.12]} />
-        <meshStandardMaterial color={topHex} roughness={0.4} />
-      </mesh>
+      <BlenderMannequinModel
+        variant={isFemale ? 'sport_runner_female' : 'sport_runner_male'}
+        position={[0, 0.16, 0]}
+        topColor={topHex}
+        bottomColor={shortHex}
+        shoeColor={shoeHex}
+        hatColor="#f8fafc"
+        showHat
+      />
     </group>
   );
 }
@@ -1966,7 +2346,6 @@ export function SportPavilionShop() {
   const cx = SPORT_PAVILION_CENTER.x;
   const cz = SPORT_PAVILION_CENTER.z;
   const R = SPORT_PAVILION_CENTER.radius;
-  const tier = useZoneLodTier(cx, cz, 26, 62);
 
   const openSportShopModal = useGameStore((s) => s.openSportShopModal);
 
@@ -2075,107 +2454,36 @@ export function SportPavilionShop() {
     pedestalPosterWrapTex
   ]);
 
-  const staff1Pal = useMemo(
-    () =>
-      resolveChibiPalette({
-        seed: 7501,
-        role: 'staff',
-        gender: 'female',
-        hairStyle: 'ponytail_neat',
-        topColorOverride: '#0284c7',
-        collarColorOverride: '#38bdf8',
-        bottomColorOverride: '#1e293b',
-        propKind: 'none'
-      }),
-    []
-  );
-  const staff2Pal = useMemo(
-    () =>
-      resolveChibiPalette({
-        seed: 7502,
-        role: 'staff',
-        gender: 'male',
-        hairStyle: 'short_male',
-        topColorOverride: '#0284c7',
-        collarColorOverride: '#38bdf8',
-        bottomColorOverride: '#1e293b',
-        propKind: 'none'
-      }),
-    []
-  );
-  const cust1Pal = useMemo(
-    () =>
-      resolveChibiPalette({
-        seed: 7511,
-        role: 'customer',
-        gender: 'female',
-        hairStyle: 'shoulder_layered',
-        topColorOverride: '#f472b6',
-        bottomColorOverride: '#1e293b',
-        shortShorts: true,
-        propKind: 'bag'
-      }),
-    []
-  );
-  const cust2Pal = useMemo(
-    () =>
-      resolveChibiPalette({
-        seed: 7512,
-        role: 'customer',
-        gender: 'male',
-        hairStyle: 'short_male',
-        topColorOverride: '#22c55e',
-        bottomColorOverride: '#334155',
-        shortsBottom: true,
-        propKind: 'none'
-      }),
-    []
-  );
-  const cust3Pal = useMemo(
-    () =>
-      resolveChibiPalette({
-        seed: 7513,
-        role: 'customer',
-        gender: 'female',
-        hairStyle: 'twin_buns',
-        topColorOverride: '#facc15',
-        bottomColorOverride: '#0f172a',
-        miniSkirt: true,
-        propKind: 'none'
-      }),
-    []
-  );
-
-  const staff1Tex = useChibiExpressionTextures(staff1Pal);
-  const staff2Tex = useChibiExpressionTextures(staff2Pal);
-  const cust1Tex = useChibiExpressionTextures(cust1Pal);
-  const cust2Tex = useChibiExpressionTextures(cust2Pal);
-  const cust3Tex = useChibiExpressionTextures(cust3Pal);
-
   const staff1Ref = useRef<THREE.Group>(null);
-  const staff2Ref = useRef<THREE.Group>(null);
-  const cust1Ref = useRef<THREE.Group>(null);
-  const cust2Ref = useRef<THREE.Group>(null);
-  const cust3Ref = useRef<THREE.Group>(null);
-
-  const makeRig = (): ChibiRigRefs => ({
-    torso: null,
-    head: null,
-    leftArm: null,
-    leftForearm: null,
-    rightArm: null,
-    rightForearm: null,
-    leftLeg: null,
-    leftCalf: null,
-    rightLeg: null,
-    rightCalf: null,
-    faceMat: null
+  const staff1WalkWeightRef = useRef(0);
+  const staff1WalkPhaseRef = useRef(0);
+  const staff1GreetWeightRef = useRef(0);
+  const staff1PosRef = useRef({
+    x: -0.34,
+    z: 0.14,
+    rotY: 0,
+    wpIdx: 0,
+    pauseUntil: 0,
+    lookTargetYaw: 0,
+    nextLookShiftAt: 0,
+    greetUntil: 0,
+    greetCooldownUntil: 0
   });
-  const staff1Rig = useRef<ChibiRigRefs>(makeRig());
-  const staff2Rig = useRef<ChibiRigRefs>(makeRig());
-  const cust1Rig = useRef<ChibiRigRefs>(makeRig());
-  const cust2Rig = useRef<ChibiRigRefs>(makeRig());
-  const cust3Rig = useRef<ChibiRigRefs>(makeRig());
+  const staff2Ref = useRef<THREE.Group>(null);
+  const staff2WalkWRef = useRef(0);
+  const staff2WalkPRef = useRef(0);
+  const staff2LocoRef = useRef<NpcLocomotionState & { wpIdx: number; pauseUntil: number }>({
+    x: cx + 0.28,
+    z: cz - 0.35,
+    rotY: Math.PI,
+    walkWeight: 0,
+    walkPhase: 0,
+    wpIdx: 0,
+    pauseUntil: 0
+  });
+
+  const sportBeamAlphaTex = useMemo(() => createRetailLightConeAlphaTexture(true), []);
+  useEffect(() => () => sportBeamAlphaTex.dispose(), [sportBeamAlphaTex]);
 
   // True hollow C-shaped circular central checkout counter (inner well radius = 1.00m, North exit doorway open!)
   const hollowHubGeos = useMemo(() => {
@@ -2198,10 +2506,7 @@ export function SportPavilionShop() {
   useEffect(() => {
     const entries: Array<[string, number, number, boolean]> = [
       ['sport_staff_1', cx - 0.36, cz + 0.12, true],
-      ['sport_staff_2', cx + 0.36, cz - 0.16, true],
-      ['sport_cust_1', cx - 1.75, cz + 2.6, false],
-      ['sport_cust_2', cx + 1.75, cz + 2.7, false],
-      ['sport_cust_3', cx + 1.1, cz - 2.95, false]
+      ['sport_staff_2', cx + 0.28, cz - 0.35, true]
     ];
     for (const [id, x, z, isStaff] of entries) {
       LIVE_NPC_COLLIDERS.set(id, { x, z, radius: 0.34, isStaff });
@@ -2216,85 +2521,109 @@ export function SportPavilionShop() {
   useFrame(({ clock }) => {
     const t = clock.getElapsedTime();
 
-    // Staff 1 naturally moves comfortably inside the hollow C-shaped circular desk well
+    // Staff 1 (Blender NPC1.vrm -> sport_sales_npc1.glb) actively patrols & turns around the Sport work zone:
+    // inside central counter -> out North passage -> inspects display racks -> turns & looks around -> returns!
     if (staff1Ref.current) {
-      const s1x = -0.36 + Math.sin(t * 0.42) * 0.22;
-      const s1z = 0.12 + Math.cos(t * 0.36) * 0.22;
-      const step1 = Math.sin(t * 4.2) * 0.45;
-      staff1Ref.current.position.set(s1x, Math.abs(step1) * 0.012, s1z);
-      staff1Ref.current.rotation.y = Math.sin(t * 0.55) * 0.55;
-      LIVE_NPC_COLLIDERS.set('sport_staff_1', { x: cx + s1x, z: cz + s1z, radius: 0.34, isStaff: true });
-      const r = staff1Rig.current;
-      if (r.head && r.leftArm && r.rightArm && r.leftLeg && r.rightLeg) {
-        r.head.rotation.y = Math.sin(t * 0.9) * 0.22;
-        r.leftArm.rotation.set(-0.22 + Math.sin(t * 1.5) * 0.14, 0, -0.08);
-        r.rightArm.rotation.set(-0.34 + Math.cos(t * 1.8) * 0.16, 0, 0.08);
-        r.leftLeg.rotation.set(step1 * 0.22, 0, 0);
-        r.rightLeg.rotation.set(-step1 * 0.22, 0, 0);
+      const st = staff1PosRef.current;
+      const waypoints: ReadonlyArray<[number, number, number]> = [
+        [-0.36, 0.26, 0.15],    // Counter South-West facing customers
+        [0.36, 0.22, -0.25],    // Counter South-East
+        [0.06, -0.45, Math.PI], // North counter exit doorway
+        [0.14, -1.78, -0.85],   // North work lane checking displays
+        [-1.35, -1.55, 0.72],   // West display aisle inspecting gear
+        [0.08, -1.68, 0.2],     // Return toward passage
+        [0.06, -0.45, 0.0]      // Step back inside counter hub
+      ];
+      const dxP = livePlayerTransform.x - (cx + st.x);
+      const dzP = livePlayerTransform.z - (cz + st.z);
+      const distSqP = dxP * dxP + dzP * dzP;
+
+      if (distSqP < 16.0 && t >= st.greetCooldownUntil) {
+        st.greetUntil = t + 2.8;
+        st.greetCooldownUntil = t + 9.5;
       }
+      const isGreetingShopper = distSqP < 20.25 && t < st.greetUntil;
+
+      let moving = false;
+      let targetYaw = st.rotY;
+
+      if (isGreetingShopper) {
+        targetYaw = Math.atan2(dxP, dzP);
+      } else if (t >= st.pauseUntil) {
+        const [tx, tz, restYaw] = waypoints[st.wpIdx % waypoints.length];
+        const dxW = tx - st.x;
+        const dzW = tz - st.z;
+        const distW = Math.hypot(dxW, dzW);
+        if (distW < 0.07) {
+          st.wpIdx = (st.wpIdx + 1) % waypoints.length;
+          st.pauseUntil = t + 2.6 + (st.wpIdx % 3) * 0.9;
+          st.lookTargetYaw = restYaw;
+          st.nextLookShiftAt = t + 1.25;
+          targetYaw = restYaw;
+        } else {
+          moving = true;
+          const speed = 0.62;
+          const stepDist = Math.min(distW, speed * 0.016);
+          st.x += (dxW / distW) * stepDist;
+          st.z += (dzW / distW) * stepDist;
+          targetYaw = Math.atan2(dxW, dzW);
+        }
+      } else {
+        // Periodically turn torso & change facing direction while paused at work station
+        if (t >= st.nextLookShiftAt) {
+          st.lookTargetYaw += ((st.wpIdx % 2 === 0 ? 1 : -1) * (0.75 + (Math.floor(t) % 3) * 0.45));
+          st.nextLookShiftAt = t + 1.45;
+        }
+        targetYaw = st.lookTargetYaw;
+      }
+
+      const targetWalkW = moving ? 1 : 0;
+      staff1WalkWeightRef.current += (targetWalkW - staff1WalkWeightRef.current) * 0.12;
+      if (staff1WalkWeightRef.current > 0.02) {
+        staff1WalkPhaseRef.current += 0.095 * staff1WalkWeightRef.current;
+      }
+      const targetGreetW = isGreetingShopper ? 1 : 0;
+      staff1GreetWeightRef.current += (targetGreetW - staff1GreetWeightRef.current) * 0.11;
+
+      let diff = targetYaw - st.rotY;
+      while (diff > Math.PI) diff -= Math.PI * 2;
+      while (diff < -Math.PI) diff += Math.PI * 2;
+      st.rotY += diff * 0.085;
+
+      staff1Ref.current.position.set(st.x, 0, st.z);
+      staff1Ref.current.rotation.y = st.rotY;
+      LIVE_NPC_COLLIDERS.set('sport_staff_1', { x: cx + st.x, z: cz + st.z, radius: 0.34, isStaff: true });
     }
 
-    // Staff 2 steps in & out of the open North exit doorway of the hollow circular counter naturally!
+    // Staff 2 (Blender NPC2.vrm -> npc2.glb) patrols via universal anti-clipping & anti-backward-walk rules!
     if (staff2Ref.current) {
-      const s2Phase = Math.sin(t * 0.32);
-      const s2x = 0.28 + Math.sin(t * 0.24) * 0.18;
-      const s2z = -0.35 - (s2Phase * 0.5 + 0.5) * 1.45; // Walks cleanly from inside well (-0.35) out North passage (-1.80)
-      const s2Dir = Math.cos(t * 0.32) <= 0 ? 0 : Math.PI;
-      const step2 = Math.sin(t * 4.8) * Math.abs(Math.cos(t * 0.32));
-      staff2Ref.current.position.set(s2x, Math.abs(step2) * 0.014, s2z);
-      staff2Ref.current.rotation.y = s2Dir + Math.sin(t * 0.5) * 0.18;
-      LIVE_NPC_COLLIDERS.set('sport_staff_2', { x: cx + s2x, z: cz + s2z, radius: 0.34, isStaff: true });
-      const r = staff2Rig.current;
-      if (r.head && r.leftArm && r.rightArm && r.leftLeg && r.rightLeg) {
-        r.head.rotation.y = Math.sin(t * 0.85) * 0.18;
-        r.leftArm.rotation.set(-step2 * 0.28, 0, -0.06);
-        r.rightArm.rotation.set(step2 * 0.28, 0, 0.06);
-        r.leftLeg.rotation.set(step2 * 0.32, 0, 0);
-        r.rightLeg.rotation.set(-step2 * 0.32, 0, 0);
+      const s2 = staff2LocoRef.current;
+      const s2Waypoints: ReadonlyArray<[number, number]> = [
+        [cx + 0.28, cz - 0.35],
+        [cx + 0.22, cz - 1.78],
+        [cx + 1.35, cz - 1.95],
+        [cx + 0.18, cz - 1.72]
+      ];
+      if (t >= s2.pauseUntil) {
+        const [tx, tz] = s2Waypoints[s2.wpIdx % s2Waypoints.length];
+        const { arrived, blocked } = stepNpcSafeLocomotion(s2, tx, tz, {
+          npcId: 'sport_staff_2',
+          gender: 'female',
+          speed: 0.56,
+          radius: 0.34,
+          isStaff: true
+        });
+        if (arrived || blocked) {
+          s2.wpIdx = (s2.wpIdx + 1) % s2Waypoints.length;
+          s2.pauseUntil = t + 3.2 + (s2.wpIdx % 2) * 1.4;
+        }
+      } else {
+        s2.walkWeight += (0 - s2.walkWeight) * 0.14;
       }
-    }
-
-    // Browsing shoppers strolling gently along open pavilion lanes
-    if (cust1Ref.current) {
-      const c1x = -1.75 + Math.sin(t * 0.34) * 0.65;
-      const step = Math.sin(t * 4.5) * Math.abs(Math.cos(t * 0.34));
-      cust1Ref.current.position.set(c1x, Math.abs(step) * 0.012, 2.6);
-      cust1Ref.current.rotation.y = -2.2 + Math.sin(t * 0.55) * 0.35;
-      LIVE_NPC_COLLIDERS.set('sport_cust_1', { x: cx + c1x, z: cz + 2.6, radius: 0.34, isStaff: false });
-      const r = cust1Rig.current;
-      if (r.leftLeg && r.rightLeg && r.leftArm && r.rightArm) {
-        r.leftLeg.rotation.set(step * 0.24, 0, 0);
-        r.rightLeg.rotation.set(-step * 0.24, 0, 0);
-        r.leftArm.rotation.set(-step * 0.18, 0, -0.06);
-        r.rightArm.rotation.set(-0.32 + Math.sin(t * 1.4) * 0.12, 0, 0.08);
-      }
-    }
-    if (cust2Ref.current) {
-      const c2z = 2.65 + Math.cos(t * 0.32) * 0.55;
-      const step = Math.sin(t * 4.4) * Math.abs(Math.sin(t * 0.32));
-      cust2Ref.current.position.set(1.75, Math.abs(step) * 0.012, c2z);
-      cust2Ref.current.rotation.y = 2.1 + Math.cos(t * 0.6) * 0.35;
-      LIVE_NPC_COLLIDERS.set('sport_cust_2', { x: cx + 1.75, z: cz + c2z, radius: 0.34, isStaff: false });
-      const r = cust2Rig.current;
-      if (r.leftLeg && r.rightLeg && r.leftArm && r.rightArm) {
-        r.leftLeg.rotation.set(step * 0.24, 0, 0);
-        r.rightLeg.rotation.set(-step * 0.24, 0, 0);
-        r.leftArm.rotation.set(-step * 0.18, 0, -0.06);
-        r.rightArm.rotation.set(step * 0.18, 0, 0.06);
-      }
-    }
-    if (cust3Ref.current) {
-      const c3x = 1.1 + Math.sin(t * 0.30 + 1.2) * 0.6;
-      const step = Math.sin(t * 4.2) * Math.abs(Math.cos(t * 0.30 + 1.2));
-      cust3Ref.current.position.set(c3x, Math.abs(step) * 0.012, -2.95);
-      cust3Ref.current.rotation.y = 0.75 + Math.sin(t * 0.5) * 0.32;
-      LIVE_NPC_COLLIDERS.set('sport_cust_3', { x: cx + c3x, z: cz - 2.95, radius: 0.34, isStaff: false });
-      const r = cust3Rig.current;
-      if (r.leftLeg && r.rightLeg && r.head) {
-        r.head.rotation.y = Math.sin(t * 1.1) * 0.22;
-        r.leftLeg.rotation.set(step * 0.22, 0, 0);
-        r.rightLeg.rotation.set(-step * 0.22, 0, 0);
-      }
+      staff2WalkWRef.current = s2.walkWeight;
+      staff2WalkPRef.current = s2.walkPhase;
+      staff2Ref.current.position.set(s2.x - cx, 0, s2.z - cz);
+      staff2Ref.current.rotation.y = s2.rotY;
     }
 
     // Gentle sparkling golden shimmer animation for the Sport ceiling golden ring chandelier!
@@ -2324,6 +2653,7 @@ export function SportPavilionShop() {
       centerZ={cz}
       nearDist={26}
       midDist={62}
+      isAtriumLandmark
       shell={
         <group position={[cx, 0, cz]}>
           {/* 15m Diameter Circular Athletic Court Floor */}
@@ -2443,7 +2773,7 @@ export function SportPavilionShop() {
                 );
               })}
             </group>
-            {/* Volumetric Soft Golden Downward Light Cones shining onto the shelves */}
+            {/* Volumetric Airy Translucent Downward Light Cones (feathered alphaMap -> natural soft glow) */}
             <group ref={goldenBeamsRef}>
               {Array.from({ length: 8 }).map((_, bi) => {
                 const a = (bi / 8) * Math.PI * 2;
@@ -2454,9 +2784,10 @@ export function SportPavilionShop() {
                   >
                     <coneGeometry args={[1.38, 3.25, 18, 1, true]} />
                     <meshBasicMaterial
-                      color="#fde047"
+                      color="#fff4d6"
+                      alphaMap={sportBeamAlphaTex}
                       transparent
-                      opacity={0.075}
+                      opacity={0.042}
                       side={THREE.DoubleSide}
                       depthWrite={false}
                       blending={THREE.AdditiveBlending}
@@ -2500,13 +2831,23 @@ export function SportPavilionShop() {
       }
       midDetail={
         <group position={[cx, 0, cz]}>
-          {/* CENTRAL HOLLOW C-SHAPED CIRCULAR CHECKOUT & SERVICE HUB (Open Center Well + Open North Exit Passage!) */}
+          {/* CENTRAL HOLLOW C-SHAPED CIRCULAR CHECKOUT & SERVICE HUB (Beveled Edges + Matte Dark-Black Interior & Underside!) */}
           <group position={[0, 0, 0]} onClick={handleOpenSport}>
             <mesh geometry={hollowHubGeos.baseRing} position={[0, 0.01, 0]} receiveShadow>
               <meshStandardMaterial color="#f59e0b" emissive="#d97706" emissiveIntensity={0.45} roughness={0.3} />
             </mesh>
             <mesh geometry={hollowHubGeos.body} position={[0, 0.05, 0]} castShadow receiveShadow>
               <meshStandardMaterial color="#f8fafc" roughness={0.28} metalness={0.14} />
+            </mesh>
+            {/* Matte Dark-Black Interior Lining Wall inside the hollow C-counter */}
+            <mesh position={[0, 0.51, 0]}>
+              <cylinderGeometry args={[1.012, 1.012, 0.90, 44, 1, true, -Math.PI + 0.58, Math.PI * 2 - 1.16]} />
+              <meshStandardMaterial color="#07090e" roughness={0.92} metalness={0.05} side={THREE.BackSide} />
+            </mesh>
+            {/* Matte Dark-Black Countertop Underside Lining beneath the top overhang */}
+            <mesh position={[0, 0.956, 0]} rotation={[Math.PI / 2, 0, 0]}>
+              <ringGeometry args={[0.985, 1.535, 44, 1, -Math.PI * 0.5 + 0.58, Math.PI * 2 - 1.16]} />
+              <meshStandardMaterial color="#07090e" roughness={0.92} metalness={0.05} side={THREE.DoubleSide} />
             </mesh>
             {/* Open-arc Photographic Sport Collage Poster Wrap around outer C-ring wall (leaves North exit passage completely open!) */}
             <mesh position={[0, 0.50, 0]}>
@@ -2522,8 +2863,11 @@ export function SportPavilionShop() {
             <mesh geometry={hollowHubGeos.topDeck} position={[0, 0.96, 0]} castShadow receiveShadow>
               <meshStandardMaterial color="#0284c7" roughness={0.24} metalness={0.45} />
             </mesh>
-            <mesh position={[0, 1.16, 1.24]} rotation={[-0.22, 0, 0]}>
-              <boxGeometry args={[0.38, 0.28, 0.04]} />
+            <mesh
+              position={[0, 1.16, 1.24]}
+              rotation={[-0.22, 0, 0]}
+              geometry={getSharedRoundedBoxGeo(0.38, 0.28, 0.04, 0.012, 0.006)}
+            >
               <meshStandardMaterial color="#0f172a" emissive="#38bdf8" emissiveIntensity={0.7} />
             </mesh>
             <ShopZoneInfoPlaque
@@ -2587,14 +2931,12 @@ export function SportPavilionShop() {
               />
             </group>
 
-            {/* Low Stepped Floor Sneaker Display Bench */}
+            {/* Low Stepped Floor Sneaker Display Bench (Smooth Rounded Bevel Corners) */}
             <group position={[-0.35, 0, 0.65]} rotation={[0, -0.45, 0]} onClick={handleOpenSportCategory('sneakers')}>
-              <mesh position={[0, 0.16, 0]} castShadow receiveShadow>
-                <boxGeometry args={[1.64, 0.32, 0.64]} />
+              <mesh position={[0, 0.16, 0]} castShadow receiveShadow geometry={getSharedRoundedBoxGeo(1.64, 0.32, 0.64, 0.024, 0.012)}>
                 <meshStandardMaterial color="#f1f5f9" roughness={0.32} />
               </mesh>
-              <mesh position={[0, 0.42, -0.14]} castShadow receiveShadow>
-                <boxGeometry args={[1.52, 0.22, 0.32]} />
+              <mesh position={[0, 0.42, -0.14]} castShadow receiveShadow geometry={getSharedRoundedBoxGeo(1.52, 0.22, 0.32, 0.020, 0.010)}>
                 <meshStandardMaterial color="#e2e8f0" roughness={0.32} />
               </mesh>
               {([
@@ -2625,9 +2967,9 @@ export function SportPavilionShop() {
               />
             </group>
 
-            {/* 2 Athletic Mannequins positioned cleanly AWAY from the Dressing Mirror! */}
-            <SportMannequin position={[-1.45, 0, -0.65]} rotY={-0.35} topHex="#1d4ed8" shortHex="#0f172a" shoeHex="#2563eb" />
-            <SportMannequin position={[0.92, 0, -1.65]} rotY={-0.85} topHex="#dc2626" shortHex="#1e293b" shoeHex="#f8fafc" />
+            {/* 2 Athletic Running Mannequins (Male & Female charcoal-black satin runners matching Photo 2!) */}
+            <SportMannequin position={[-1.45, 0, -0.65]} rotY={-0.35} topHex="#f8fafc" shortHex="#94a3b8" shoeHex="#18181b" isFemale={false} />
+            <SportMannequin position={[0.92, 0, -1.65]} rotY={-0.85} topHex="#fb3a6b" shortHex="#f8fafc" shoeHex="#ec4899" isFemale />
           </group>
 
           {/* ── DETAILED SPORTS EQUIPMENT & PICKLEBALL / DUMBBELLS / YOGA DISPLAY ISLAND ── */}
@@ -2714,28 +3056,26 @@ export function SportPavilionShop() {
         </group>
       }
       nearDetail={
-        tier >= 2 ? (
-          <group position={[cx, 0, cz]}>
-            {/* 2 Animated Sport Sales Staff NPCs standing/walking inside the hollow circular hub & North exit passage */}
-            <group ref={staff1Ref} position={[-0.36, 0, 0.12]} onClick={handleOpenSport}>
-              <ChibiAvatar palette={staff1Pal} pose="standing" isStaff rigRefs={staff1Rig} initialTexture={staff1Tex.smile} />
-            </group>
-            <group ref={staff2Ref} position={[0.28, 0, -0.35]} rotation={[0, Math.PI, 0]} onClick={handleOpenSport}>
-              <ChibiAvatar palette={staff2Pal} pose="standing" isStaff rigRefs={staff2Rig} initialTexture={staff2Tex.smile} />
-            </group>
-
-            {/* 3 Animated Browsing Customer NPCs */}
-            <group ref={cust1Ref} position={[-1.75, 0, 2.6]} rotation={[0, -2.2, 0]}>
-              <ChibiAvatar palette={cust1Pal} pose="standing" rigRefs={cust1Rig} initialTexture={cust1Tex.happy} />
-            </group>
-            <group ref={cust2Ref} position={[1.75, 0, 2.7]} rotation={[0, 2.1, 0]}>
-              <ChibiAvatar palette={cust2Pal} pose="standing" rigRefs={cust2Rig} initialTexture={cust2Tex.smile} />
-            </group>
-            <group ref={cust3Ref} position={[1.1, 0, -2.95]} rotation={[0, 0.75, 0]}>
-              <ChibiAvatar palette={cust3Pal} pose="standing" rigRefs={cust3Rig} initialTexture={cust3Tex.thinking} />
-            </group>
+        <group position={[cx, 0, cz]}>
+          {/* Sport Sales Staff NPCs: Blender-converted NPC1.vrm standing/walking at the central counter + patrolling assistant */}
+          <group ref={staff1Ref} position={[-0.34, 0, 0.14]} onClick={handleOpenSport}>
+            <SportSalesNpc1Model
+              walkWeightRef={staff1WalkWeightRef}
+              walkPhaseRef={staff1WalkPhaseRef}
+              greetWeightRef={staff1GreetWeightRef}
+            />
           </group>
-        ) : null
+          <group ref={staff2Ref} position={[0.28, 0, -0.35]} rotation={[0, Math.PI, 0]} onClick={handleOpenSport}>
+            <BlenderVrmNpcModel
+              url="/models/npcs/npc2.glb"
+              mode="standing"
+              seed={7502}
+              heldProp="box"
+              walkWeightRef={staff2WalkWRef}
+              walkPhaseRef={staff2WalkPRef}
+            />
+          </group>
+        </group>
       }
     />
   );

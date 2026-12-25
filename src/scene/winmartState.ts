@@ -2,26 +2,26 @@ import { winmartLocalToWorld } from './mallLayout';
 
 /**
  * All 13 real WinMart supermarket reference photographs provided by the user,
- * referenced directly from /assets/aistudio/ for authentic high-resolution textures,
+ * referenced directly from /assets/Tang1/aistudio/ for authentic high-resolution textures,
  * backdrops, signage, and stall-catalog previews.
  */
 export const WINMART_PHOTOS = {
-  cooler6Door: '/assets/aistudio/cach-su-dung-tu-mat-tiet-kiem-dien-800x600_26640a36.jpg',
-  meatTrays: '/assets/aistudio/brg2_66ee0d05.jpg',
-  fruitBaskets: '/assets/aistudio/images__1__b91d3299.jfif',
-  deliChiller: '/assets/aistudio/images_acf54523.jfif',
+  cooler6Door: '/assets/Tang1/aistudio/cach-su-dung-tu-mat-tiet-kiem-dien-800x600_26640a36.jpg',
+  meatTrays: '/assets/Tang1/aistudio/brg2_66ee0d05.jpg',
+  fruitBaskets: '/assets/Tang1/aistudio/images__1__b91d3299.jfif',
+  deliChiller: '/assets/Tang1/aistudio/images_acf54523.jfif',
   meatDeliCounter:
-    '/assets/aistudio/hang-hoa-tai-winmart-winmart-dam-bao-tuoi-sach-nguon-goc-xuat-xu-ro-rang-1676345923_cc0878d2.jfif',
+    '/assets/Tang1/aistudio/hang-hoa-tai-winmart-winmart-dam-bao-tuoi-sach-nguon-goc-xuat-xu-ro-rang-1676345923_cc0878d2.jfif',
   promoIsland:
-    '/assets/aistudio/banh-trung-thu-mama-hy-tai-he-thong-winmart-1788081683559-1788081683786700647776_6f126465.jpg',
-  detergentAisle: '/assets/aistudio/ke-sieu-thi-vinmart-1__1__7f64beb5.jpg',
-  promoDryWall: '/assets/aistudio/photo1658117864058-1658117864211714108830_629a303e.webp',
-  openFruitChiller: '/assets/aistudio/winmart-vicom-plaza-toplistnghean-3_51145bf8.jpg',
-  veggieIslands: '/assets/aistudio/Sieu-Thi-Ha-Noi-1_4b3b2dd5.jpg',
-  leafyVeggieChiller: '/assets/aistudio/winmart-vicom-plaza-toplistnghean-4_9ef9e5e2.jpg',
-  dryGroceriesWall: '/assets/aistudio/Wincommerce-Ra-Mat-T_4e516c6b.jpg',
+    '/assets/Tang1/aistudio/banh-trung-thu-mama-hy-tai-he-thong-winmart-1788081683559-1788081683786700647776_6f126465.jpg',
+  detergentAisle: '/assets/Tang1/aistudio/ke-sieu-thi-vinmart-1__1__7f64beb5.jpg',
+  promoDryWall: '/assets/Tang1/aistudio/photo1658117864058-1658117864211714108830_629a303e.webp',
+  openFruitChiller: '/assets/Tang1/aistudio/winmart-vicom-plaza-toplistnghean-3_51145bf8.jpg',
+  veggieIslands: '/assets/Tang1/aistudio/Sieu-Thi-Ha-Noi-1_4b3b2dd5.jpg',
+  leafyVeggieChiller: '/assets/Tang1/aistudio/winmart-vicom-plaza-toplistnghean-4_9ef9e5e2.jpg',
+  dryGroceriesWall: '/assets/Tang1/aistudio/Wincommerce-Ra-Mat-T_4e516c6b.jpg',
   tropicalFruits:
-    '/assets/aistudio/vhn37Zkik3VvLLVW6AZkbQqVCrjY6x9QxVI7KkBljjMdzYSAR596j63247uvxNLTJGKaSf15KwythABnD0RCKfwA___44ec9e19.webp'
+    '/assets/Tang1/aistudio/vhn37Zkik3VvLLVW6AZkbQqVCrjY6x9QxVI7KkBljjMdzYSAR596j63247uvxNLTJGKaSf15KwythABnD0RCKfwA___44ec9e19.webp'
 } as const;
 
 export type WinMartZoneId =
@@ -176,7 +176,7 @@ export const WINMART_PRODUCTS: WinMartProduct[] = [
     shape: 'fruit',
     color: '#c9232c',
     accentColor: '#f4c542',
-    photoUrl: '/assets/shops/winmart/wm-apple-envy.jpg'
+    photoUrl: '/assets/Tang1/shops/winmart/wm-apple-envy.jpg'
   },
   {
     id: 'wm-mango-catchu',
@@ -187,7 +187,7 @@ export const WINMART_PRODUCTS: WinMartProduct[] = [
     shape: 'fruit',
     color: '#e5b82e',
     accentColor: '#6da832',
-    photoUrl: '/assets/shops/winmart/wm-mango-catchu.jpg'
+    photoUrl: '/assets/Tang1/shops/winmart/wm-mango-catchu.jpg'
   },
   {
     id: 'wm-durian-ri6',
@@ -198,7 +198,7 @@ export const WINMART_PRODUCTS: WinMartProduct[] = [
     shape: 'fruit',
     color: '#738232',
     accentColor: '#b5a24a',
-    photoUrl: '/assets/shops/winmart/wm-durian-ri6.jpg'
+    photoUrl: '/assets/Tang1/shops/winmart/wm-durian-ri6.jpg'
   },
   {
     id: 'wm-pear-net',
@@ -209,7 +209,7 @@ export const WINMART_PRODUCTS: WinMartProduct[] = [
     shape: 'fruit',
     color: '#d8cf8e',
     accentColor: '#ffffff',
-    photoUrl: '/assets/shops/winmart/wm-pear-net.jpg'
+    photoUrl: '/assets/Tang1/shops/winmart/wm-pear-net.jpg'
   },
   {
     id: 'wm-orange-cam',
@@ -220,7 +220,7 @@ export const WINMART_PRODUCTS: WinMartProduct[] = [
     shape: 'fruit',
     color: '#f27f1b',
     accentColor: '#3f7d20',
-    photoUrl: '/assets/shops/winmart/wm-orange-cam.jpg'
+    photoUrl: '/assets/Tang1/shops/winmart/wm-orange-cam.jpg'
   },
   {
     id: 'wm-roseapple',
@@ -231,7 +231,7 @@ export const WINMART_PRODUCTS: WinMartProduct[] = [
     shape: 'fruit',
     color: '#b82538',
     accentColor: '#f6d2d6',
-    photoUrl: '/assets/shops/winmart/wm-roseapple.jpg'
+    photoUrl: '/assets/Tang1/shops/winmart/wm-roseapple.jpg'
   },
 
   // VEGGIES
@@ -244,7 +244,7 @@ export const WINMART_PRODUCTS: WinMartProduct[] = [
     shape: 'veggie',
     color: '#5ea832',
     accentColor: '#d9f2b4',
-    photoUrl: '/assets/shops/winmart/wm-lettuce-hydro.jpg'
+    photoUrl: '/assets/Tang1/shops/winmart/wm-lettuce-hydro.jpg'
   },
   {
     id: 'wm-cucumber-tray',
@@ -255,7 +255,7 @@ export const WINMART_PRODUCTS: WinMartProduct[] = [
     shape: 'tray',
     color: '#2d7a36',
     accentColor: '#f8fafc',
-    photoUrl: '/assets/shops/winmart/wm-cucumber-tray.jpg'
+    photoUrl: '/assets/Tang1/shops/winmart/wm-cucumber-tray.jpg'
   },
   {
     id: 'wm-purple-cabbage',
@@ -266,7 +266,7 @@ export const WINMART_PRODUCTS: WinMartProduct[] = [
     shape: 'veggie',
     color: '#6b235e',
     accentColor: '#b36aa8',
-    photoUrl: '/assets/shops/winmart/wm-purple-cabbage.jpg'
+    photoUrl: '/assets/Tang1/shops/winmart/wm-purple-cabbage.jpg'
   },
   {
     id: 'wm-eggplant',
@@ -277,7 +277,7 @@ export const WINMART_PRODUCTS: WinMartProduct[] = [
     shape: 'veggie',
     color: '#461a4f',
     accentColor: '#3f6e27',
-    photoUrl: '/assets/shops/winmart/wm-eggplant.jpg'
+    photoUrl: '/assets/Tang1/shops/winmart/wm-eggplant.jpg'
   },
   {
     id: 'wm-zucchini',
@@ -288,7 +288,7 @@ export const WINMART_PRODUCTS: WinMartProduct[] = [
     shape: 'veggie',
     color: '#eab308',
     accentColor: '#3a7d34',
-    photoUrl: '/assets/shops/winmart/wm-zucchini.jpg'
+    photoUrl: '/assets/Tang1/shops/winmart/wm-zucchini.jpg'
   },
   {
     id: 'wm-green-beans',
@@ -299,7 +299,7 @@ export const WINMART_PRODUCTS: WinMartProduct[] = [
     shape: 'veggie',
     color: '#4f8f2d',
     accentColor: '#98c96b',
-    photoUrl: '/assets/shops/winmart/wm-green-beans.jpg'
+    photoUrl: '/assets/Tang1/shops/winmart/wm-green-beans.jpg'
   },
 
   // MEAT & SEAFOOD
@@ -312,7 +312,7 @@ export const WINMART_PRODUCTS: WinMartProduct[] = [
     shape: 'tray',
     color: '#d96b6b',
     accentColor: '#f8fafc',
-    photoUrl: '/assets/shops/winmart/wm-pork-belly.jpg'
+    photoUrl: '/assets/Tang1/shops/winmart/wm-pork-belly.jpg'
   },
   {
     id: 'wm-chicken-cp',
@@ -323,7 +323,7 @@ export const WINMART_PRODUCTS: WinMartProduct[] = [
     shape: 'tray',
     color: '#f0b89e',
     accentColor: '#facc15',
-    photoUrl: '/assets/shops/winmart/wm-chicken-cp.jpg'
+    photoUrl: '/assets/Tang1/shops/winmart/wm-chicken-cp.jpg'
   },
   {
     id: 'wm-beef-rib',
@@ -334,7 +334,7 @@ export const WINMART_PRODUCTS: WinMartProduct[] = [
     shape: 'tray',
     color: '#9e2a2b',
     accentColor: '#f8fafc',
-    photoUrl: '/assets/shops/winmart/wm-beef-rib.jpg'
+    photoUrl: '/assets/Tang1/shops/winmart/wm-beef-rib.jpg'
   },
   {
     id: 'wm-salmon-fillet',
@@ -345,7 +345,7 @@ export const WINMART_PRODUCTS: WinMartProduct[] = [
     shape: 'tray',
     color: '#f4845f',
     accentColor: '#e0f2fe',
-    photoUrl: '/assets/shops/winmart/wm-salmon-fillet.jpg'
+    photoUrl: '/assets/Tang1/shops/winmart/wm-salmon-fillet.jpg'
   },
   {
     id: 'wm-tiger-prawn',
@@ -356,7 +356,7 @@ export const WINMART_PRODUCTS: WinMartProduct[] = [
     shape: 'tray',
     color: '#d97757',
     accentColor: '#bae6fd',
-    photoUrl: '/assets/shops/winmart/wm-tiger-prawn.jpg'
+    photoUrl: '/assets/Tang1/shops/winmart/wm-tiger-prawn.jpg'
   },
 
   // DELI & CHILLED
@@ -369,7 +369,7 @@ export const WINMART_PRODUCTS: WinMartProduct[] = [
     shape: 'pouch',
     color: '#d92626',
     accentColor: '#fde047',
-    photoUrl: '/assets/shops/winmart/wm-sausage-ponnie.jpg'
+    photoUrl: '/assets/Tang1/shops/winmart/wm-sausage-ponnie.jpg'
   },
   {
     id: 'wm-pork-roll',
@@ -380,7 +380,7 @@ export const WINMART_PRODUCTS: WinMartProduct[] = [
     shape: 'pouch',
     color: '#e59866',
     accentColor: '#dc2626',
-    photoUrl: '/assets/shops/winmart/wm-pork-roll.jpg'
+    photoUrl: '/assets/Tang1/shops/winmart/wm-pork-roll.jpg'
   },
   {
     id: 'wm-milk-fresh',
@@ -391,7 +391,7 @@ export const WINMART_PRODUCTS: WinMartProduct[] = [
     shape: 'box',
     color: '#2563eb',
     accentColor: '#ffffff',
-    photoUrl: '/assets/shops/winmart/wm-milk-fresh.jpg'
+    photoUrl: '/assets/Tang1/shops/winmart/wm-milk-fresh.jpg'
   },
   {
     id: 'wm-yogurt-pack',
@@ -402,7 +402,7 @@ export const WINMART_PRODUCTS: WinMartProduct[] = [
     shape: 'box',
     color: '#38bdf8',
     accentColor: '#fef08a',
-    photoUrl: '/assets/shops/winmart/wm-yogurt-pack.jpg'
+    photoUrl: '/assets/Tang1/shops/winmart/wm-yogurt-pack.jpg'
   },
 
   // BEVERAGES
@@ -415,7 +415,7 @@ export const WINMART_PRODUCTS: WinMartProduct[] = [
     shape: 'bottle',
     color: '#38bdf8',
     accentColor: '#ffffff',
-    photoUrl: '/assets/shops/winmart/wm-water-bottle.jpg'
+    photoUrl: '/assets/Tang1/shops/winmart/wm-water-bottle.jpg'
   },
   {
     id: 'wm-coca-pack',
@@ -426,7 +426,7 @@ export const WINMART_PRODUCTS: WinMartProduct[] = [
     shape: 'box',
     color: '#dc2626',
     accentColor: '#ffffff',
-    photoUrl: '/assets/shops/winmart/wm-coca-pack.jpg'
+    photoUrl: '/assets/Tang1/shops/winmart/wm-coca-pack.jpg'
   },
   {
     id: 'wm-tiger-pack',
@@ -437,7 +437,7 @@ export const WINMART_PRODUCTS: WinMartProduct[] = [
     shape: 'box',
     color: '#1d4ed8',
     accentColor: '#e2e8f0',
-    photoUrl: '/assets/shops/winmart/wm-tiger-pack.jpg'
+    photoUrl: '/assets/Tang1/shops/winmart/wm-tiger-pack.jpg'
   },
   {
     id: 'wm-orange-juice',
@@ -448,7 +448,7 @@ export const WINMART_PRODUCTS: WinMartProduct[] = [
     shape: 'bottle',
     color: '#f97316',
     accentColor: '#16a34a',
-    photoUrl: '/assets/shops/winmart/wm-orange-juice.jpg'
+    photoUrl: '/assets/Tang1/shops/winmart/wm-orange-juice.jpg'
   },
 
   // DRY GROCERIES
@@ -461,7 +461,7 @@ export const WINMART_PRODUCTS: WinMartProduct[] = [
     shape: 'bottle',
     color: '#eab308',
     accentColor: '#dc2626',
-    photoUrl: '/assets/shops/winmart/wm-cooking-oil.jpg'
+    photoUrl: '/assets/Tang1/shops/winmart/wm-cooking-oil.jpg'
   },
   {
     id: 'wm-fish-sauce',
@@ -472,7 +472,7 @@ export const WINMART_PRODUCTS: WinMartProduct[] = [
     shape: 'bottle',
     color: '#4a1d14',
     accentColor: '#f59e0b',
-    photoUrl: '/assets/shops/winmart/wm-fish-sauce.jpg'
+    photoUrl: '/assets/Tang1/shops/winmart/wm-fish-sauce.jpg'
   },
   {
     id: 'wm-coffee-instant',
@@ -483,7 +483,7 @@ export const WINMART_PRODUCTS: WinMartProduct[] = [
     shape: 'pouch',
     color: '#b91c1c',
     accentColor: '#fde68a',
-    photoUrl: '/assets/shops/winmart/wm-coffee-instant.jpg'
+    photoUrl: '/assets/Tang1/shops/winmart/wm-coffee-instant.jpg'
   },
   {
     id: 'wm-cereal-pack',
@@ -494,7 +494,7 @@ export const WINMART_PRODUCTS: WinMartProduct[] = [
     shape: 'pouch',
     color: '#dc2626',
     accentColor: '#93c5fd',
-    photoUrl: '/assets/shops/winmart/wm-cereal-pack.jpg'
+    photoUrl: '/assets/Tang1/shops/winmart/wm-cereal-pack.jpg'
   },
   {
     id: 'wm-noodle-pack',
@@ -505,7 +505,7 @@ export const WINMART_PRODUCTS: WinMartProduct[] = [
     shape: 'pouch',
     color: '#e11d48',
     accentColor: '#facc15',
-    photoUrl: '/assets/shops/winmart/wm-noodle-pack.jpg'
+    photoUrl: '/assets/Tang1/shops/winmart/wm-noodle-pack.jpg'
   },
   {
     id: 'wm-rice-st25',
@@ -516,7 +516,7 @@ export const WINMART_PRODUCTS: WinMartProduct[] = [
     shape: 'pouch',
     color: '#166534',
     accentColor: '#fef08a',
-    photoUrl: '/assets/shops/winmart/wm-rice-st25.jpg'
+    photoUrl: '/assets/Tang1/shops/winmart/wm-rice-st25.jpg'
   },
 
   // PROMO & HOUSEHOLD
@@ -529,7 +529,7 @@ export const WINMART_PRODUCTS: WinMartProduct[] = [
     shape: 'box',
     color: '#dc2626',
     accentColor: '#facc15',
-    photoUrl: '/assets/shops/winmart/wm-mama-hy.jpg'
+    photoUrl: '/assets/Tang1/shops/winmart/wm-mama-hy.jpg'
   },
   {
     id: 'wm-detergent-pouch',
@@ -540,7 +540,7 @@ export const WINMART_PRODUCTS: WinMartProduct[] = [
     shape: 'pouch',
     color: '#ec4899',
     accentColor: '#fef08a',
-    photoUrl: '/assets/shops/winmart/wm-detergent-pouch.jpg'
+    photoUrl: '/assets/Tang1/shops/winmart/wm-detergent-pouch.jpg'
   },
   {
     id: 'wm-softener-pouch',
@@ -551,7 +551,7 @@ export const WINMART_PRODUCTS: WinMartProduct[] = [
     shape: 'pouch',
     color: '#7c3aed',
     accentColor: '#f9a8d4',
-    photoUrl: '/assets/shops/winmart/wm-softener-pouch.jpg'
+    photoUrl: '/assets/Tang1/shops/winmart/wm-softener-pouch.jpg'
   },
   {
     id: 'wm-dishwash-bottle',
@@ -562,7 +562,7 @@ export const WINMART_PRODUCTS: WinMartProduct[] = [
     shape: 'bottle',
     color: '#eab308',
     accentColor: '#22c55e',
-    photoUrl: '/assets/shops/winmart/wm-dishwash-bottle.jpg'
+    photoUrl: '/assets/Tang1/shops/winmart/wm-dishwash-bottle.jpg'
   }
 ];
 
@@ -641,11 +641,11 @@ export const WINMART_CHECKOUT_LANES: readonly [
   buildCheckoutLaneSpec(2, 22, 3.45, false)
 ];
 
-const [guardWX, guardWZ] = winmartLocalToWorld(5.85, 10.75);
+const [guardWX, guardWZ] = winmartLocalToWorld(7.20, 11.45);
 
 export const WINMART_CHECKOUT_MAIN = {
   ...WINMART_CHECKOUT_LANES[1],
-  guardLocal: [5.85, 0, 10.75] as [number, number, number],
+  guardLocal: [7.20, 0, 11.45] as [number, number, number],
   guardWorldX: guardWX,
   guardWorldZ: guardWZ
 };

@@ -413,7 +413,7 @@ export function getVnd500kTexture(): THREE.Texture {
         tex.needsUpdate = true;
       }
     };
-    img.src = '/assets/images/textures/vnd_500k.svg';
+    img.src = '/assets/Tang1/images/textures/vnd_500k.svg';
   }
 
   return tex;

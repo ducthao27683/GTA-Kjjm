@@ -1,6 +1,10 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { useGameStore } from '../store/useGameStore';
+import { useActiveMallFloor } from '../scene/MallLodEngine';
+import { useCharacterProfileStore } from '../store/characterProfileStore';
+import { CharacterProfileModal } from './CharacterProfileModal';
 import { soundManager } from '../audio/soundManager';
+import { logout } from '../auth/authService';
 import { LIVE_NPC_COLLIDERS, SHOPS_LAYOUT } from '../scene/mallLayout';
 import {
   liveCombatBus,
@@ -28,7 +32,10 @@ import {
   callElevatorToFloor,
   commandElevatorGoTo,
   getFountainSeatById,
-  openElevatorDoorsNow
+  liveEscalatorState,
+  openElevatorDoorsNow,
+  startEscalatorRide,
+  subscribeEscalatorState
 } from '../scene/verticalTransportState';
 import { HudActionIcon } from './HudActionIcons';
 import { BBQ_MENU_ITEMS, getBbqSeatById, getBbqTableById } from '../scene/bbqState';
@@ -36,6 +43,7 @@ import { getRestroomSinkById, getRestroomStallById } from '../scene/restroomStat
 import {
   KICK_SCOOTER_PALETTES,
   PATIN_PALETTES,
+  SPORT_BOXING_BAG_STATION,
   SPORT_GYM_BENCH_STATION,
   SPORT_MIRROR_STATION,
   SPORT_SHOP_CATALOG,
@@ -45,6 +53,7 @@ import {
   SPORT_TRYON_SLOT_LABELS,
   liveSportGearState,
   liveSportGymState,
+  triggerBoxingBagPunch,
   type SportCatalogCategory,
   type SportTryOnSlot
 } from '../scene/sportGearState';
@@ -56,6 +65,47 @@ import { subscribeSpatialLoading } from '../scene/spatialLoadingState';
 import { CroppedPhotoFrame, MenuCategoryIcon, resolveGroupIconKey } from './MenuVisuals';
 import { SalonServiceModal } from './SalonServiceModal';
 import { AtmWithdrawModal } from './AtmWithdrawModal';
+import { TokenBarModal } from './TokenBarModal';
+import { FishShooterModal } from './FishShooterModal';
+import { GunStrikeModal } from './GunStrikeModal';
+import { ClawMachineModal } from './ClawMachineModal';
+import { BilliardsModal } from './BilliardsModal';
+import {
+  fireAk47Shot,
+  liveFloor2State,
+  mountFloor2Ride,
+  pickupAk47,
+  requestFloor2Dismount,
+  startFloor2Flight,
+  subscribeFloor2State,
+  toggleHolsterAk47
+} from '../scene/floor2FlightAndWeaponState';
+import { VillaApartmentHUD } from './VillaApartmentHUD';
+import {
+  getApartmentSpecByCode,
+  getVillaUIVersion,
+  liveVillaState,
+  openAndEnterFloor4Apartment,
+  subscribeVillaUI
+} from '../scene/villaApartmentState';
+import {
+  BAR_DRINK_MENU,
+  findNearbyArcadeMachineSeats,
+  getArcadeMachineSeatById,
+  getClawZoneById,
+  getFishArcadeSeatById,
+  getGunCabinetById,
+  getShortArcadeGameLabel,
+  placeBarDrinkOnCounter,
+  type BarDrinkDef
+} from '../scene/gameCenterState';
+import {
+  claimTrayPlushie,
+  getAnyTrayPlushieForZone,
+  getClawUIVersion,
+  playClawSfx,
+  subscribeClawUI
+} from '../scene/clawLiveState';
 import { ATM_BAY_SPECS, findNearestFloorBill } from '../scene/atmState';
 import { getSalonStationById } from '../scene/salonState';
 import type { CatalogItem, OutfitSlot, ShopId } from '../types/catalog';
@@ -172,8 +222,29 @@ export function ShopHUD() {
   const setMirrorMode = useGameStore((s) => s.setMirrorMode);
   const stepMirrorCameraElevation = useGameStore((s) => s.stepMirrorCameraElevation);
   const rotateMirrorCharacterQuarter = useGameStore((s) => s.rotateMirrorCharacterQuarter);
-  const isAudioMuted = useGameStore((s) => s.isAudioMuted);
-  const toggleAudioMuted = useGameStore((s) => s.toggleAudioMuted);
+  const selectedCharacterId = useGameStore((s) => s.selectedCharacterId);
+  const activeFloor = useActiveMallFloor();
+  const authUser = useGameStore((s) => s.authUser);
+  const activeCharacterProfile = useGameStore((s) => s.activeCharacterProfile);
+  const reopenCharacterSelection = useGameStore((s) => s.reopenCharacterSelection);
+  const [accountMenuOpen, setAccountMenuOpen] = useState(false);
+  const [showCharacterProfile, setShowCharacterProfile] = useState(false);
+  const tickActiveVitals = useCharacterProfileStore((s) => s.tickActiveVitals);
+  const recordLogoutSnapshot = useCharacterProfileStore((s) => s.recordLogoutSnapshot);
+
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      tickActiveVitals(selectedCharacterId);
+    }, 60000);
+    const onUnload = () => recordLogoutSnapshot(selectedCharacterId);
+    window.addEventListener('beforeunload', onUnload);
+    window.addEventListener('pagehide', onUnload);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener('beforeunload', onUnload);
+      window.removeEventListener('pagehide', onUnload);
+    };
+  }, [recordLogoutSnapshot, selectedCharacterId, tickActiveVitals]);
   const isCharacterView = useGameStore((s) => s.isCharacterView);
   const setCharacterView = useGameStore((s) => s.setCharacterView);
   const walletBalance = useGameStore((s) => s.walletBalance);
@@ -289,11 +360,17 @@ export function ShopHUD() {
   const sitAtFountainSeat = useGameStore((s) => s.sitAtFountainSeat);
   const standUpFromFountainSeat = useGameStore((s) => s.standUpFromFountainSeat);
   const elevatorHudState = useGameStore((s) => s.elevatorHudState);
+  const [escTick, setEscTick] = useState(0);
+  useEffect(() => subscribeEscalatorState(() => setEscTick((v) => v + 1)), []);
+  void escTick;
+  useSyncExternalStore(subscribeVillaUI, getVillaUIVersion, getVillaUIVersion);
   const winMartEntryPromptOpen = useGameStore((s) => s.winMartEntryPromptOpen);
   const dismissWinMartEntryPrompt = useGameStore((s) => s.dismissWinMartEntryPrompt);
   const nearbyBbqSeatId = useGameStore((s) => s.nearbyBbqSeatId);
   const nearbyOccupiedBbqTableId = useGameStore((s) => s.nearbyOccupiedBbqTableId);
   const seatedBbqSeatId = useGameStore((s) => s.seatedBbqSeatId);
+  const isBbqPhoneBrowsing = useGameStore((s) => s.isBbqPhoneBrowsing);
+  const toggleBbqPhoneBrowsing = useGameStore((s) => s.toggleBbqPhoneBrowsing);
   const bbqMenuOpen = useGameStore((s) => s.bbqMenuOpen);
   const sitAtBbqSeat = useGameStore((s) => s.sitAtBbqSeat);
   const standUpFromBbqSeat = useGameStore((s) => s.standUpFromBbqSeat);
@@ -375,6 +452,14 @@ export function ShopHUD() {
   const pickupTableBakeryOrder = useGameStore((s) => s.pickupTableBakeryOrder);
   const toggleBakeryPhoneBrowsing = useGameStore((s) => s.toggleBakeryPhoneBrowsing);
   const eatBakeryOrder = useGameStore((s) => s.eatBakeryOrder);
+  const isFishShooterOpen = useGameStore((s) => s.isFishShooterOpen);
+  const activeGunCabinetId = useGameStore((s) => s.activeGunCabinetId);
+  const activeClawZoneId = useGameStore((s) => s.activeClawZoneId);
+  const seatedArcadeSeatId = useGameStore((s) => s.seatedArcadeSeatId);
+  const seatedFishSeatId = useGameStore((s) => s.seatedFishSeatId);
+  const isSeatedOrPlayingArcade = Boolean(
+    seatedArcadeSeatId || seatedFishSeatId || isFishShooterOpen || activeGunCabinetId || activeClawZoneId
+  );
 
   const ensureBagsDroppedBeforeHit = () => {
     if (!droppedCarriedBags && isInsideShop && (carryingWinMartBag || purchasedBagItems.length > 0)) {
@@ -500,8 +585,24 @@ export function ShopHUD() {
     return () => window.clearTimeout(timer);
   }, [currentZoneName]);
 
+  const isDrivingCar = carBoardingState !== 'outside';
+  const isRidingSportGear = activeSportGear !== 'none';
+  const isOnAnyVehicle = isDrivingCar || isRidingScooter || isRidingSportGear;
+  const isSecurityConfronting = securityGuardPhase === 'confronting';
+  const isCombatMode = Boolean(
+    !isOnAnyVehicle && activeAngryNpcId && shopliftPhase !== 'grabbed' && !isSecurityConfronting
+  );
+
   useEffect(() => {
-    if (!activeAngryNpcId || shopliftPhase === 'grabbed' || isMirrorMode || isCharacterView) return;
+    if (
+      !activeAngryNpcId ||
+      isOnAnyVehicle ||
+      shopliftPhase === 'grabbed' ||
+      isMirrorMode ||
+      isCharacterView
+    ) {
+      return;
+    }
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.code === 'KeyJ' || e.code === 'Digit1') {
         triggerPlayerCombatMove('punch', activeAngryNpcId);
@@ -515,14 +616,7 @@ export function ShopHUD() {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [activeAngryNpcId, shopliftPhase, isMirrorMode, isCharacterView]);
-
-  const isDrivingCar = carBoardingState !== 'outside';
-  const isRidingSportGear = activeSportGear !== 'none';
-  const isSecurityConfronting = securityGuardPhase === 'confronting';
-  const isCombatMode = Boolean(
-    activeAngryNpcId && shopliftPhase !== 'grabbed' && !isSecurityConfronting
-  );
+  }, [activeAngryNpcId, isOnAnyVehicle, shopliftPhase, isMirrorMode, isCharacterView]);
   const isShopliftGrabbed = shopliftPhase === 'grabbed';
   const hasAnyVinFastKey =
     hasVinFastKey || hasAllVinFastKeys || Boolean(vinFastPurchasedColor);
@@ -708,9 +802,9 @@ export function ShopHUD() {
     return () => window.clearInterval(timer);
   }, [isOnFootHudReady]);
 
-  // Compact Top-Left Shop Main Menu Button (replaces large bottom-center banners)
+  // Compact Top-Left Shop Main Menu Button (STRICTLY Floor 1 only & locked off while on any vehicle!)
   const topLeftShopMenuConfig = (() => {
-    if (isDrivingCar || isMirrorMode || isSportMirrorMode || isCharacterView) return null;
+    if (activeFloor !== 1 || isOnAnyVehicle || isMirrorMode || isSportMirrorMode || isCharacterView) return null;
     const zoneLower = (currentZoneName ?? '').toLowerCase();
     if (nearbySportShop || isSportShopModalOpen) {
       return {
@@ -756,7 +850,14 @@ export function ShopHUD() {
       };
     }
     if ((isInsideShop || nearbyNpc || isShopDrawerOpen) && currentShop) {
-      const compactName = currentShop.name.replace(/\s*·.*$/, '').slice(0, 14);
+      const inWatchEyewearZone =
+        livePlayerTransform.x >= 13.0 &&
+        livePlayerTransform.x <= 28.0 &&
+        livePlayerTransform.z >= -28.0 &&
+        livePlayerTransform.z <= -13.0;
+      const compactName = inWatchEyewearZone
+        ? 'Đồng hồ & Kính'
+        : currentShop.name.replace(/\s*·.*$/, '').slice(0, 14);
       return {
         testId: 'top-left-shop-menu-btn',
         label: `Menu · ${compactName}`,
@@ -817,10 +918,10 @@ export function ShopHUD() {
             data-testid="atm-pickup-floor-cash-btn"
             title="Cúi nhặt tiền 500.000₫ rơi dưới đất"
             aria-label="Nhặt"
-            style={{ width: 'auto', padding: '0 14px', gap: '6px', fontSize: '13px', fontWeight: 800 }}
+            style={{ width: 'auto', padding: '0 11px', gap: '4px', fontSize: '11px', fontWeight: 700, height: '32px', borderRadius: '999px' }}
             onClick={() => pickupAtmFloorCash()}
           >
-            <HudActionIcon kind="money" size={21} />
+            <HudActionIcon kind="money" size={16} />
             <span>Nhặt</span>
           </button>
         ]
@@ -838,12 +939,12 @@ export function ShopHUD() {
             className="hud-icon-action tone-amber"
             data-testid="atm-collect-cash-btn"
             title="Cầm tiền 500.000₫ trên thành gờ máy đút vào túi quần"
-            aria-label="Nhận tiền"
-            style={{ width: 'auto', padding: '0 14px', gap: '6px', fontSize: '13px', fontWeight: 800 }}
+            aria-label="Nhận"
+            style={{ width: 'auto', padding: '0 11px', gap: '4px', fontSize: '11px', fontWeight: 700, height: '32px', borderRadius: '999px' }}
             onClick={() => collectAtmDispensedCash(nearbyAtmBayIndex)}
           >
-            <HudActionIcon kind="money" size={21} />
-            <span>Nhận tiền</span>
+            <HudActionIcon kind="money" size={16} />
+            <span>Nhận</span>
           </button>
         );
       } else if (nearbyAtmDamageLevel < 3) {
@@ -1053,8 +1154,8 @@ export function ShopHUD() {
       });
     }
 
-    // 2. Primary Owned Vehicles (Hyundai Tucson & VinFast Electric Motorbike)
-    if (nearbyCarDoor && hasCarKey) {
+    // 2. Primary Owned Vehicles (Hyundai Tucson & VinFast Electric Motorbike) — hidden while seated/playing Game Center!
+    if (!isSeatedOrPlayingArcade && nearbyCarDoor && hasCarKey) {
       groups.push({
         id: 'vehicle-tucson-door',
         dist: distTo(liveCarState.x, liveCarState.z),
@@ -1077,6 +1178,7 @@ export function ShopHUD() {
     }
 
     if (
+      !isSeatedOrPlayingArcade &&
       nearbyOwnedScooter &&
       (hasVinFastKey || hasAllVinFastKeys) &&
       !nearbyVinFastSalesman &&
@@ -1125,44 +1227,7 @@ export function ShopHUD() {
       });
     }
 
-    // 3. Parked Floor Sport Gear (Patin & Kick Scooter)
-    if (nearbyParkedPatin && parkedPatin) {
-      groups.push({
-        id: 'gear-parked-patin',
-        dist: distTo(parkedPatin.x, parkedPatin.z),
-        category: 'equipment',
-        buttons: [
-          <button
-            key="sport-mount-patin-btn"
-            type="button"
-            className="sport-gear-chip-btn tone-patin"
-            data-testid="sport-mount-patin-btn"
-            onClick={() => equipSportGear('patin', parkedPatin.colorId)}
-          >
-            Lên Patin
-          </button>
-        ]
-      });
-    }
-
-    if (nearbyParkedScooter && parkedScooter) {
-      groups.push({
-        id: 'gear-parked-scooter',
-        dist: distTo(parkedScooter.x, parkedScooter.z),
-        category: 'equipment',
-        buttons: [
-          <button
-            key="sport-mount-scooter-btn"
-            type="button"
-            className="sport-gear-chip-btn tone-scooter"
-            data-testid="sport-mount-scooter-btn"
-            onClick={() => equipSportGear('kick_scooter', parkedScooter.colorId)}
-          >
-            Lên Scooter
-          </button>
-        ]
-      });
-    }
+    // 3. Parked Floor Sport Gear (Patin & Kick Scooter) moved exclusively to Top-Left Header!
 
     // 4. Sport Pavilion Gym Machines & Sport Mirror
     if (nearbySportTreadmill) {
@@ -1178,7 +1243,7 @@ export function ShopHUD() {
             data-testid="sport-treadmill-start-btn"
             onClick={() => startTreadmill()}
           >
-            Start · Máy chạy bộ
+            Chạy bộ
           </button>
         ]
       });
@@ -1193,11 +1258,13 @@ export function ShopHUD() {
           <button
             key="sport-bench-sit-btn"
             type="button"
-            className="sport-gear-chip-btn tone-amber"
+            className="hud-icon-action tone-amber"
             data-testid="sport-bench-sit-btn"
+            title="Ngồi ghế băng"
+            aria-label="Ngồi ghế băng"
             onClick={() => enterSportGymBench('bench_sit')}
           >
-            Ngồi ghế băng
+            <HudActionIcon kind="sit" size={25} />
           </button>,
           <button
             key="sport-bench-play-btn"
@@ -1206,7 +1273,30 @@ export function ShopHUD() {
             data-testid="sport-bench-play-btn"
             onClick={() => enterSportGymBench('bench_press')}
           >
-            Play · Máy đẩy tạ
+            Đẩy tạ
+          </button>
+        ]
+      });
+    }
+
+    const nearbyBoxingBagDist = distTo(SPORT_BOXING_BAG_STATION.x, SPORT_BOXING_BAG_STATION.z);
+    if (nearbyBoxingBagDist <= 2.35 && activeSportGymActivity === 'none') {
+      groups.push({
+        id: 'sport-boxing-bag',
+        dist: nearbyBoxingBagDist,
+        category: 'equipment',
+        buttons: [
+          <button
+            key="sport-boxing-punch-btn"
+            type="button"
+            className="sport-gear-chip-btn tone-rose"
+            data-testid="sport-boxing-punch-btn"
+            onClick={() => {
+              triggerBoxingBagPunch();
+              window.setTimeout(() => soundManager.playPunchHit(), 105);
+            }}
+          >
+            Đấm
           </button>
         ]
       });
@@ -1225,7 +1315,7 @@ export function ShopHUD() {
             data-testid="sport-spin-bike-start-btn"
             onClick={() => startSpinBike()}
           >
-            Đạp xe tập thể lực
+            Đạp xe
           </button>
         ]
       });
@@ -1244,7 +1334,7 @@ export function ShopHUD() {
             data-testid="sport-mirror-open-btn"
             onClick={() => enterSportMirrorMode()}
           >
-            Gương thử đồ Sport
+            Gương
           </button>
         ]
       });
@@ -1298,16 +1388,14 @@ export function ShopHUD() {
                 aria-label="Đánh"
                 onClick={() => chaseSalonStationNpc(occupiedStation.id)}
               >
-                <HudActionIcon kind="slap" size={20} />
-                <span>
-                  {occupiedStation.pose === 'lying' ? 'Đánh cướp giường' : 'Đánh cướp ghế'}
-                </span>
+                <HudActionIcon kind="slap" size={16} />
+                <span>Đuổi</span>
               </button>
             ) : (
               <button
                 key="salon-sit-btn"
                 type="button"
-                className={`hud-icon-action ${targetSt.pose === 'lying' ? 'tone-emerald' : 'tone-amber'} hud-grid-label-btn hud-grid-span-2`}
+                className={`hud-icon-action ${targetSt.pose === 'lying' ? 'tone-emerald' : 'tone-amber'}`}
                 data-testid="salon-sit-btn"
                 title={
                   targetSt.pose === 'lying'
@@ -1317,12 +1405,7 @@ export function ShopHUD() {
                 aria-label={targetSt.pose === 'lying' ? 'Nằm' : 'Ngồi'}
                 onClick={() => sitAtSalonStation(targetSt.id)}
               >
-                <HudActionIcon kind="sit" size={20} />
-                <span>
-                  {targetSt.pose === 'lying'
-                    ? `Nằm · ${targetSt.label}`
-                    : `Ngồi · ${targetSt.label}`}
-                </span>
+                <HudActionIcon kind="sit" size={25} />
               </button>
             )
           ]
@@ -1421,8 +1504,8 @@ export function ShopHUD() {
               aria-label="Rửa tay"
               onClick={() => startRestroomHandWash(nearbyRestroomAction.targetId)}
             >
-              <HudActionIcon kind="wash_hands" size={20} />
-              <span>Rửa tay</span>
+              <HudActionIcon kind="wash_hands" size={16} />
+              <span>Rửa</span>
             </button>
           ) : nearbyRestroomAction.kind === 'use_toilet' ? (
             <button
@@ -1431,11 +1514,11 @@ export function ShopHUD() {
               className="hud-icon-action tone-emerald hud-grid-label-btn hud-grid-span-2"
               data-testid="restroom-use-toilet-btn"
               title="Đi vệ sinh"
-              aria-label="Đi vệ sinh"
+              aria-label="WC"
               onClick={() => enterRestroomToilet(nearbyRestroomAction.targetId)}
             >
-              <HudActionIcon kind="toilet" size={20} />
-              <span>Đi vệ sinh</span>
+              <HudActionIcon kind="toilet" size={16} />
+              <span>WC</span>
             </button>
           ) : (
             <button
@@ -1444,11 +1527,11 @@ export function ShopHUD() {
               className="hud-icon-action tone-danger hud-grid-label-btn hud-grid-span-2"
               data-testid="restroom-kick-door-btn"
               title="Đạp cửa buồng vệ sinh"
-              aria-label="Đạp cửa"
+              aria-label="Đạp"
               onClick={() => kickRestroomDoor(nearbyRestroomAction.targetId)}
             >
-              <HudActionIcon kind="kick" size={20} />
-              <span>Đạp cửa</span>
+              <HudActionIcon kind="kick" size={16} />
+              <span>Đạp</span>
             </button>
           )
         ]
@@ -1462,26 +1545,40 @@ export function ShopHUD() {
       if (elevatorHudState.inside) {
         const elevBtns: ReactNode[] = [
           <button
+            key="elevator-go-f4-btn"
+            type="button"
+            className={`hud-icon-action sm ${elevatorHudState.currentFloor !== 4 ? 'tone-amber' : ''}`}
+            data-testid="elevator-go-f4-btn"
+            title="Lên Tầng 4 · Khu Căn Hộ Cao Cấp (401-406)"
+            aria-label="Lên Tầng 4 Căn Hộ Cao Cấp"
+            onClick={() => commandElevatorGoTo(4)}
+            style={{ fontWeight: 900, fontSize: 12, minWidth: 44 }}
+          >
+            T4 ✦
+          </button>,
+          <button
             key="elevator-go-up-btn"
             type="button"
-            className={`hud-icon-action sm ${elevatorHudState.currentFloor === 1 ? 'tone-primary' : ''}`}
+            className={`hud-icon-action sm ${elevatorHudState.currentFloor !== 2 ? 'tone-primary' : ''}`}
             data-testid="elevator-go-up-btn"
-            title={`T${elevatorHudState.currentFloor} · Lên Tầng 2`}
-            aria-label="Lên Tầng 2"
+            title={`Đi tới Tầng 2 (Hiện tại: T${elevatorHudState.currentFloor})`}
+            aria-label="Đi tới Tầng 2"
             onClick={() => commandElevatorGoTo(2)}
+            style={{ fontWeight: 900, fontSize: 12, minWidth: 38 }}
           >
-            <HudActionIcon kind="elevator_up" size={23} />
+            T2
           </button>,
           <button
             key="elevator-go-down-btn"
             type="button"
-            className={`hud-icon-action sm ${elevatorHudState.currentFloor === 2 ? 'tone-primary' : ''}`}
+            className={`hud-icon-action sm ${elevatorHudState.currentFloor !== 1 ? 'tone-primary' : ''}`}
             data-testid="elevator-go-down-btn"
-            title={`T${elevatorHudState.currentFloor} · Xuống Tầng 1`}
+            title={`Xuống Tầng 1 Sảnh Mall (Hiện tại: T${elevatorHudState.currentFloor})`}
             aria-label="Xuống Tầng 1"
             onClick={() => commandElevatorGoTo(1)}
+            style={{ fontWeight: 900, fontSize: 12, minWidth: 38 }}
           >
-            <HudActionIcon kind="elevator_down" size={23} />
+            T1
           </button>,
           <button
             key="elevator-open-door-btn"
@@ -1520,21 +1617,87 @@ export function ShopHUD() {
           buttons: elevBtns
         });
       } else if (elevatorHudState.nearFloor !== null) {
+        const doorThresholdX = livePlayerTransform.x >= -18.5 ? -16.22 : -20.78;
+        const doorThresholdZ = Math.max(-2.35, Math.min(2.35, livePlayerTransform.z));
+        const doorDist = distTo(doorThresholdX, doorThresholdZ);
+        const isAtThisFloor = elevatorHudState.currentFloor === elevatorHudState.nearFloor;
+        const isAlreadyOpen =
+          isAtThisFloor &&
+          (elevatorHudState.phase === 'doors_open' || elevatorHudState.phase === 'doors_opening') &&
+          elevatorHudState.doorOpen > 0.72;
         groups.push({
           id: 'elevator-call',
-          dist: distTo(elevCx, elevCz),
+          // High priority whenever standing outside the elevator doors so nearby props never crowd it out
+          dist: Math.min(0.12, doorDist * 0.03),
           category: 'elevator',
           buttons: [
             <button
               key="elevator-call-btn"
               type="button"
-              className="hud-icon-action tone-primary"
+              className={`hud-icon-action ${isAlreadyOpen ? 'tone-emerald' : 'tone-amber'}`}
               data-testid="elevator-call-btn"
-              title={`Gọi thang máy (Đang ở T${elevatorHudState.currentFloor})`}
-              aria-label="Gọi thang máy"
+              title={`Mở cửa thang máy (T${elevatorHudState.currentFloor})`}
+              aria-label="Mở thang máy"
               onClick={() => callElevatorToFloor(elevatorHudState.nearFloor!)}
             >
-              <HudActionIcon kind="elevator_call" size={25} />
+              <HudActionIcon kind="elevator_door" size={24} />
+            </button>
+          ]
+        });
+      }
+    }
+
+    // 9A-2. Moving Escalator Up/Down Round Icon Button (Floor 1 bottom -> Up, Floor 2 top -> Down)
+    if (liveEscalatorState.nearbyDirection && liveEscalatorState.riding === null) {
+      const dir = liveEscalatorState.nearbyDirection;
+      groups.push({
+        id: `escalator-${dir}`,
+        dist: 0.06,
+        category: 'elevator',
+        buttons: [
+          <button
+            key={`escalator-${dir}-btn`}
+            type="button"
+            className="hud-icon-action tone-emerald"
+            data-testid={`escalator-${dir}-btn`}
+            title={dir === 'up' ? 'Đi thang cuốn lên Tầng 2' : 'Đi thang cuốn xuống Tầng 1'}
+            aria-label={dir === 'up' ? 'Lên thang cuốn' : 'Xuống thang cuốn'}
+            onClick={() => startEscalatorRide(dir)}
+          >
+            <span style={{ fontSize: 22, lineHeight: 1, fontWeight: 900 }}>{dir === 'up' ? '⬆' : '⬇'}</span>
+          </button>
+        ]
+      });
+    }
+
+    // 9B. Floor 4 Luxury Apartment Door (401..406) Entry Action
+    if (liveVillaState.activeApartmentCode === null && liveVillaState.nearbyCorridorDoorCode) {
+      const apt = getApartmentSpecByCode(liveVillaState.nearbyCorridorDoorCode);
+      if (apt) {
+        groups.push({
+          id: `apt-door-${apt.code}`,
+          dist: 0.04,
+          category: 'elevator',
+          buttons: [
+            <button
+              key={`open-apt-${apt.code}`}
+              type="button"
+              className="hud-icon-action tone-amber"
+              data-testid={`open-apartment-${apt.code}-btn`}
+              title={`Mở cửa ${apt.title}`}
+              onClick={() => openAndEnterFloor4Apartment(apt.code)}
+              style={{
+                width: 'auto',
+                padding: '0 11px',
+                height: 32,
+                borderRadius: 999,
+                fontWeight: 700,
+                fontSize: 11,
+                gap: 4,
+                whiteSpace: 'nowrap'
+              }}
+            >
+              <span>🚪 Mở {apt.code}</span>
             </button>
           ]
         });
@@ -2086,6 +2249,19 @@ export function ShopHUD() {
     return selectedButtons;
   })();
 
+  if (liveVillaState.activeApartmentCode !== null || liveVillaState.isLoadingApartment) {
+    return <VillaApartmentHUD />;
+  }
+  if (isFishShooterOpen) {
+    return <FishShooterModal />;
+  }
+  if (activeGunCabinetId) {
+    return <GunStrikeModal />;
+  }
+  if (activeClawZoneId) {
+    return <ClawMachineModal />;
+  }
+
   return (
     <>
       {/* Transient Falling-and-Dissolving Hall / Shop Entrance Title (Large Translucent White, No Box/Border) */}
@@ -2100,37 +2276,135 @@ export function ShopHUD() {
         </div>
       )}
 
-      {/* Top Bar: Left = Compact Shop Main Menu Button, Right = Sound Toggle + Shop Wallet & Bag */}
-      <header className={`hud-header ${topLeftShopMenuConfig ? '' : 'hud-header-right'}`}>
-        {topLeftShopMenuConfig && (
-          <div className="hud-header-left">
+      {/* Top Bar: Left = Shop Menu + Top-Left Patin/Scooter Mount & Dismount, Right = Wallet/Bag + Avatar */}
+      <header
+        className={`hud-header ${
+          topLeftShopMenuConfig ||
+          (!isDrivingCar &&
+            !isRidingScooter &&
+            !isMirrorMode &&
+            !isSportMirrorMode &&
+            !isCharacterView &&
+            !isSeatedOrPlayingArcade &&
+            (isRidingSportGear ||
+              (nearbyParkedPatin && Boolean(parkedPatin)) ||
+              (ownedPatinColors.length > 0 && !parkedPatin) ||
+              (nearbyParkedScooter && Boolean(parkedScooter)) ||
+              (ownedKickScooterColors.length > 0 && !parkedScooter)))
+            ? ''
+            : 'hud-header-right'
+        }`}
+      >
+        <div className="hud-header-left">
+          {topLeftShopMenuConfig && (
             <button
               type="button"
               className={`hud-top-left-shop-btn ${topLeftShopMenuConfig.isOpen ? 'is-open' : ''}`}
               data-testid={topLeftShopMenuConfig.testId}
+              title={topLeftShopMenuConfig.label}
               onPointerDown={(e) => e.stopPropagation()}
               onClick={topLeftShopMenuConfig.onClick}
             >
-              <HudActionIcon kind="menu" size={14} />
-              <span className="hud-shop-btn-label">{topLeftShopMenuConfig.label}</span>
+              <HudActionIcon kind="menu" size={13} />
+              <span className="hud-shop-btn-label">Shop</span>
             </button>
-          </div>
-        )}
+          )}
+
+          {!isDrivingCar &&
+            !isRidingScooter &&
+            !isMirrorMode &&
+            !isSportMirrorMode &&
+            !isCharacterView &&
+            !isSeatedOrPlayingArcade &&
+            !isSportShopModalOpen && (
+              <>
+                {!isRidingSportGear &&
+                  ((nearbyParkedPatin && parkedPatin) ||
+                    (ownedPatinColors.length > 0 && !parkedPatin)) && (
+                    <button
+                      type="button"
+                      className="hud-top-left-gear-btn tone-patin"
+                      data-testid="sport-mount-patin-btn"
+                      title="Lên giầy trượt Patin"
+                      onPointerDown={(e) => e.stopPropagation()}
+                      onClick={() =>
+                        equipSportGear(
+                          'patin',
+                          parkedPatin?.colorId ?? selectedPatinColor ?? ownedPatinColors[0]
+                        )
+                      }
+                    >
+                      <span>🛼 Patin</span>
+                    </button>
+                  )}
+                {!isRidingSportGear &&
+                  ((nearbyParkedScooter && parkedScooter) ||
+                    (ownedKickScooterColors.length > 0 && !parkedScooter)) && (
+                    <button
+                      type="button"
+                      className="hud-top-left-gear-btn tone-scooter"
+                      data-testid="sport-mount-scooter-btn"
+                      title="Lên xe trượt Scooter"
+                      onPointerDown={(e) => e.stopPropagation()}
+                      onClick={() =>
+                        equipSportGear(
+                          'kick_scooter',
+                          parkedScooter?.colorId ??
+                            selectedKickScooterColor ??
+                            ownedKickScooterColors[0]
+                        )
+                      }
+                    >
+                      <span>🛴 Scooter</span>
+                    </button>
+                  )}
+                {isRidingSportGear && (
+                  <div
+                    className="hud-top-left-gear-group"
+                    data-testid="sport-gear-drive-dock"
+                    role="group"
+                    aria-label={
+                      activeSportGear === 'patin'
+                        ? 'Điều khiển Giầy trượt Patin'
+                        : 'Điều khiển Xe Scooter'
+                    }
+                    onPointerDown={(e) => e.stopPropagation()}
+                  >
+                    <button
+                      type="button"
+                      className="hud-top-left-gear-btn tone-exit"
+                      data-testid="sport-gear-dismount-btn"
+                      onClick={() => dismountSportGear()}
+                    >
+                      <span>{activeSportGear === 'patin' ? '🛼 Xuống' : '🛴 Xuống'}</span>
+                    </button>
+                    {activeSportGear === 'patin' && nearbyParkedScooter && parkedScooter && (
+                      <button
+                        type="button"
+                        className="hud-top-left-gear-btn tone-scooter"
+                        data-testid="sport-switch-to-scooter-btn"
+                        onClick={() => equipSportGear('kick_scooter', parkedScooter.colorId)}
+                      >
+                        <span>🛴 Scooter</span>
+                      </button>
+                    )}
+                    {activeSportGear === 'kick_scooter' && nearbyParkedPatin && parkedPatin && (
+                      <button
+                        type="button"
+                        className="hud-top-left-gear-btn tone-patin"
+                        data-testid="sport-switch-to-patin-btn"
+                        onClick={() => equipSportGear('patin', parkedPatin.colorId)}
+                      >
+                        <span>🛼 Patin</span>
+                      </button>
+                    )}
+                  </div>
+                )}
+              </>
+            )}
+        </div>
         <div className="hud-stats">
-          <button
-            type="button"
-            className="hud-pill hud-sound-btn"
-            data-testid="audio-toggle-btn"
-            aria-label={isAudioMuted ? 'Bật âm thanh' : 'Tắt âm thanh'}
-            onClick={() => {
-              const nextMuted = !isAudioMuted;
-              soundManager.setMuted(nextMuted);
-              toggleAudioMuted();
-            }}
-          >
-            {isAudioMuted ? '🔇' : '🔊'}
-          </button>
-          {isInsideShop && !isDrivingCar && (
+          {Boolean(topLeftShopMenuConfig?.isOpen) && !isOnAnyVehicle && (
             <>
               <div className="hud-pill" data-testid="wallet-balance">
                 {formatVnd(walletBalance)}
@@ -2149,10 +2423,31 @@ export function ShopHUD() {
               </button>
             </>
           )}
+          <button
+            type="button"
+            className="hud-avatar-btn"
+            data-testid="hud-character-avatar-btn"
+            aria-label="Thông tin nhân vật"
+            title="Thông tin nhân vật, sức khỏe & tài sản"
+            onPointerDown={(e) => e.stopPropagation()}
+            onClick={() => setShowCharacterProfile((v) => !v)}
+          >
+            <img
+              src="/textures/kjjm-avatar.jpg?v=3"
+              alt="Kjjm"
+              className="hud-avatar-img"
+            />
+          </button>
         </div>
       </header>
 
       {/* Toast Notification (Translucent) */}
+      {showCharacterProfile && (
+        <CharacterProfileModal
+          onClose={() => setShowCharacterProfile(false)}
+          onOpenShoppingBag={() => setShowBagModal(true)}
+        />
+      )}
       {lastToast && (
         <div className="hud-toast" role="status" data-testid="hud-toast">
           {lastToast}
@@ -2347,7 +2642,7 @@ export function ShopHUD() {
               data-testid="mirror-open-picker-btn"
               onClick={() => setMirrorPickerOpen((prev) => !prev)}
             >
-              {mirrorPickerOpen ? 'Ẩn chọn đồ' : 'Chọn đồ thử'}
+              {mirrorPickerOpen ? 'Ẩn thử' : 'Đồ thử'}
               {equippedSlotCount > 0 ? ` (${equippedSlotCount})` : ''}
             </button>
             <button
@@ -2356,7 +2651,7 @@ export function ShopHUD() {
               data-testid="mirror-add-to-cart-btn"
               onClick={() => addEquippedToCart()}
             >
-              Cho vào giỏ{cartItems.length > 0 ? ` (${cartItems.length})` : ''}
+              + Giỏ{cartItems.length > 0 ? ` (${cartItems.length})` : ''}
             </button>
             <button
               type="button"
@@ -2364,7 +2659,7 @@ export function ShopHUD() {
               data-testid="exit-mirror-btn"
               onClick={() => setMirrorMode(false)}
             >
-              Thôi
+              Đóng
             </button>
           </div>
         </div>
@@ -2501,7 +2796,7 @@ export function ShopHUD() {
                     if (res.ok) setShowBagModal(false);
                   }}
                 >
-                  Thanh toán ({formatVnd(cartTotal)})
+                  Mua ({formatVnd(cartTotal)})
                 </button>
               </>
             )}
@@ -2856,8 +3151,8 @@ export function ShopHUD() {
                   onClick={() => addToCart(activeItem)}
                 >
                   {isInCart(activeItem.id)
-                    ? 'Đã có trong giỏ ✓'
-                    : `Cho vào giỏ (${formatVnd(activeItem.price)})`}
+                    ? 'Trong giỏ ✓'
+                    : `+ Giỏ (${formatVnd(activeItem.price)})`}
                 </button>
                 <button
                   type="button"
@@ -2873,8 +3168,8 @@ export function ShopHUD() {
                   }}
                 >
                   {cartItems.length > 0
-                    ? `Thanh toán (${cartItems.length} món · ${formatVnd(cartTotal)})`
-                    : 'Thanh toán giỏ đồ'}
+                    ? `Mua (${cartItems.length})`
+                    : 'Mua'}
                 </button>
               </>
             ) : (
@@ -2886,8 +3181,8 @@ export function ShopHUD() {
                   onClick={() => handleTryOnBasketAdd(activeItem)}
                 >
                   {isInTryOn(activeItem.id)
-                    ? `Thử đồ · Soi gương (${tryOnBasket.length})`
-                    : 'Thử đồ'}
+                    ? `Thử (${tryOnBasket.length})`
+                    : 'Thử'}
                 </button>
                 <button
                   type="button"
@@ -2904,8 +3199,8 @@ export function ShopHUD() {
                   {isOwned(activeItem.id)
                     ? 'Đã mua'
                     : isInCart(activeItem.id)
-                      ? 'Đã có trong giỏ ✓'
-                      : `Cho vào giỏ (${formatChosenSizeChip(activeItem, activeChosenSize)})`}
+                      ? 'Trong giỏ ✓'
+                      : `+ Giỏ (${activeChosenSize})`}
                 </button>
               </>
             )}
@@ -3243,13 +3538,23 @@ export function ShopHUD() {
         </div>
       )}
 
-      {/* Golden Gate BBQ Seated Dining Action Bar (Icon-Only: Grill, Eat, Drink, Menu, Stand Up!) */}
+      {/* Golden Gate BBQ Seated Dining Action Bar (Icon-Only: Phone, Grill, Eat, Drink, Menu, Stand Up!) */}
       {seatedBbqSeatId && !isMirrorMode && !isCharacterView && (
         <div
           className="massage-prompt-bar hud-icon-row"
           data-testid="bbq-seat-dock"
           onPointerDown={(e) => e.stopPropagation()}
         >
+          <button
+            type="button"
+            className={`hud-icon-action ${isBbqPhoneBrowsing ? 'tone-active' : ''}`}
+            data-testid="bbq-phone-btn"
+            title={isBbqPhoneBrowsing ? 'Đặt điện thoại lên bàn' : 'Cầm xem điện thoại'}
+            aria-label={isBbqPhoneBrowsing ? 'Đặt điện thoại lên bàn' : 'Cầm xem điện thoại'}
+            onClick={() => toggleBbqPhoneBrowsing()}
+          >
+            <HudActionIcon kind="phone" size={24} />
+          </button>
           <button
             type="button"
             className="hud-icon-action tone-amber"
@@ -3705,16 +4010,53 @@ export function ShopHUD() {
             >
               + Tốc độ
             </button>
-            <button
-              type="button"
-              className="sport-ctrl-pill tone-exit"
-              data-testid="treadmill-stop-btn"
-              onClick={() => stopTreadmill()}
-            >
-              Stop
-            </button>
           </div>
         </div>
+      )}
+
+      {/* Top-Right Circular "✕" Exit Button for ALL Sport Gym Machines (matching Game Center style!) */}
+      {activeSportGymActivity !== 'none' && (
+        <button
+          type="button"
+          data-testid={
+            activeSportGymActivity === 'treadmill'
+              ? 'treadmill-stop-btn'
+              : activeSportGymActivity === 'spin_bike'
+                ? 'spin-bike-stop-btn'
+                : 'sport-gym-exit-btn'
+          }
+          aria-label="Xuống máy tập"
+          title="Xuống máy tập"
+          onPointerDown={(e) => e.stopPropagation()}
+          onClick={() => {
+            if (activeSportGymActivity === 'treadmill') stopTreadmill();
+            else if (activeSportGymActivity === 'spin_bike') stopSpinBike();
+            else exitSportGymActivity();
+          }}
+          style={{
+            position: 'fixed',
+            top: 'max(12px, env(safe-area-inset-top))',
+            right: 12,
+            zIndex: 86,
+            width: 40,
+            height: 40,
+            borderRadius: '50%',
+            border: '1.5px solid #fda4af',
+            background: 'linear-gradient(135deg, #e11d48, #be123c)',
+            color: '#ffffff',
+            fontWeight: 900,
+            fontSize: 18,
+            lineHeight: 1,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            cursor: 'pointer',
+            boxShadow: '0 6px 18px rgba(225, 29, 72, 0.45)',
+            pointerEvents: 'auto'
+          }}
+        >
+          ✕
+        </button>
       )}
 
       {/* Active Spin Bike Speed HUD & Bottom-Right Stop Control */}
@@ -3747,14 +4089,6 @@ export function ShopHUD() {
               onClick={() => setSpinBikeSpeedKmh(spinBikeSpeedKmh + 4)}
             >
               + Nhịp đạp
-            </button>
-            <button
-              type="button"
-              className="sport-ctrl-pill tone-exit"
-              data-testid="spin-bike-stop-btn"
-              onClick={() => stopSpinBike()}
-            >
-              Stop
             </button>
           </div>
         </div>
@@ -3789,7 +4123,7 @@ export function ShopHUD() {
               </button>
             ))}
           </div>
-          <div className="sport-workout-btn-row grid-2">
+          <div className="sport-workout-btn-row">
             <button
               type="button"
               className="sport-ctrl-pill tone-emerald"
@@ -3797,14 +4131,6 @@ export function ShopHUD() {
               onClick={() => toggleSportGymPlay()}
             >
               {isSportGymPlaying ? 'Tạm dừng' : 'Play'}
-            </button>
-            <button
-              type="button"
-              className="sport-ctrl-pill tone-exit"
-              data-testid="sport-gym-exit-btn"
-              onClick={() => exitSportGymActivity()}
-            >
-              Stop · Bước xuống
             </button>
           </div>
         </div>
@@ -3923,47 +4249,7 @@ export function ShopHUD() {
         </div>
       )}
 
-      {/* Active Patin Roller Skates / Youth Kick Scooter Dismount Dock (Compact Bottom-Right!) */}
-      {isRidingSportGear && !isMirrorMode && !isSportMirrorMode && !isCharacterView && !isSportShopModalOpen && (
-        <div
-          className="car-drive-dock"
-          data-testid="sport-gear-drive-dock"
-          role="group"
-          aria-label={activeSportGear === 'patin' ? 'Điều khiển Giầy trượt Patin' : 'Điều khiển Xe Scooter'}
-          onPointerDown={(e) => e.stopPropagation()}
-        >
-          <div className="car-drive-row hud-icon-row">
-            <button
-              type="button"
-              className="sport-ctrl-pill tone-exit"
-              data-testid="sport-gear-dismount-btn"
-              onClick={() => dismountSportGear()}
-            >
-              Xuống
-            </button>
-            {activeSportGear === 'patin' && nearbyParkedScooter && parkedScooter && (
-              <button
-                type="button"
-                className="sport-ctrl-pill tone-switch"
-                data-testid="sport-switch-to-scooter-btn"
-                onClick={() => equipSportGear('kick_scooter', parkedScooter.colorId)}
-              >
-                Lên Scooter
-              </button>
-            )}
-            {activeSportGear === 'kick_scooter' && nearbyParkedPatin && parkedPatin && (
-              <button
-                type="button"
-                className="sport-ctrl-pill tone-switch"
-                data-testid="sport-switch-to-patin-btn"
-                onClick={() => equipSportGear('patin', parkedPatin.colorId)}
-              >
-                Lên Patin
-              </button>
-            )}
-          </div>
-        </div>
-      )}
+      {/* Active Patin / Kick Scooter controls moved to Top-Left Header */}
 
       {/* "Sport - Thể thao" Pavilion Storefront Catalog Modal */}
       {isSportShopModalOpen && (
@@ -4082,13 +4368,13 @@ export function ShopHUD() {
                               ? 'Xuống'
                               : owned
                                 ? item.patinColor
-                                  ? 'Lên Patin'
+                                  ? 'Patin'
                                   : item.scooterColor
-                                    ? 'Lên Scooter'
+                                    ? 'Scooter'
                                     : item.tryOnId
-                                      ? 'Thử đồ'
+                                      ? 'Thử'
                                       : 'Đã mua'
-                                : 'Mua ngay'}
+                                : 'Mua'}
                           </button>
                         </div>
                       </div>
@@ -4182,7 +4468,7 @@ export function ShopHUD() {
                         className="sport-buy-btn bakery-buy-btn"
                         onClick={() => buyBakeryItem(item.id)}
                       >
-                        Mua ngay
+                        Mua
                       </button>
                     </div>
                   </div>
@@ -4360,8 +4646,647 @@ export function ShopHUD() {
             </button>
           </div>
         )}
+      <GameCenterHudControls />
+      <Floor2FlightAndAk47Hud />
       <SalonServiceModal />
       <AtmWithdrawModal />
+      <TokenBarModal />
+      <FishShooterModal />
+      <GunStrikeModal />
+      <ClawMachineModal />
+      <BilliardsModal />
+      <VillaApartmentHUD />
     </>
+  );
+}
+
+function GameCenterHudControls() {
+  const activeSportGear = useGameStore((s) => s.activeSportGear);
+  const nearbyTokenBar = useGameStore((s) => s.nearbyTokenBar);
+  const nearbyArcadeSeatId = useGameStore((s) => s.nearbyArcadeSeatId);
+  const seatedArcadeSeatId = useGameStore((s) => s.seatedArcadeSeatId);
+  const seatedFishSeatId = useGameStore((s) => s.seatedFishSeatId);
+  const nearbyClawZoneId = useGameStore((s) => s.nearbyClawZoneId);
+  const arcadeTokens = useGameStore((s) => s.arcadeTokens);
+  const isFishShooterOpen = useGameStore((s) => s.isFishShooterOpen);
+  const activeGunCabinetId = useGameStore((s) => s.activeGunCabinetId);
+  const activeClawZoneId = useGameStore((s) => s.activeClawZoneId);
+  const nearbyBilliardsTable = useGameStore((s) => s.nearbyBilliardsTable);
+  const isBilliardsOpen = useGameStore((s) => s.isBilliardsOpen);
+  const openBilliardsGame = useGameStore((s) => s.openBilliardsGame);
+  const openTokenBarModal = useGameStore((s) => s.openTokenBarModal);
+  const sitAtArcadeSeat = useGameStore((s) => s.sitAtArcadeSeat);
+  const standUpFromArcadeSeat = useGameStore((s) => s.standUpFromArcadeSeat);
+  const insertTokenAndPlaySeatedMachine = useGameStore((s) => s.insertTokenAndPlaySeatedMachine);
+  const collectWonPlushie = useGameStore((s) => s.collectWonPlushie);
+  const walletBalance = useGameStore((s) => s.walletBalance);
+  const addWalletBalance = useGameStore((s) => s.addWalletBalance);
+
+  useSyncExternalStore(subscribeClawUI, getClawUIVersion, getClawUIVersion);
+
+  if (isFishShooterOpen || activeGunCabinetId || activeClawZoneId || isBilliardsOpen) return null;
+
+  const seatedSeat = getArcadeMachineSeatById(seatedArcadeSeatId ?? seatedFishSeatId);
+  const nearSeat = getArcadeMachineSeatById(nearbyArcadeSeatId);
+  const nearClaw = getClawZoneById(nearbyClawZoneId);
+  const nearClawTrayPrize = getAnyTrayPlushieForZone(nearClaw?.id ?? null);
+
+  const handleOrderBarDrink = (drink: BarDrinkDef) => {
+    if (!seatedSeat) return;
+    if (walletBalance < drink.priceVnd) {
+      addWalletBalance(0, `Không đủ tiền gọi ${drink.name} (${drink.priceVnd.toLocaleString('vi-VN')}đ)!`);
+      return;
+    }
+    addWalletBalance(-drink.priceVnd, `${drink.emoji} Đã phục vụ ${drink.name} trên mặt bàn quầy bar!`);
+    placeBarDrinkOnCounter(seatedSeat.id, drink, seatedSeat.seatX, -48.92);
+    soundManager.playSalonCompleteChime();
+  };
+
+  // Rule: Sitting on Bar Stool opens translucent Bar Drink Order Menu + Token purchase + Stand-Up
+  if (seatedSeat && seatedSeat.machineKind === 'bar') {
+    return (
+      <>
+        <div
+          style={{
+            position: 'fixed',
+            top: 'max(12px, env(safe-area-inset-top))',
+            right: 12,
+            zIndex: 86,
+            display: 'flex',
+            alignItems: 'center',
+            gap: 8,
+            pointerEvents: 'auto'
+          }}
+        >
+          <button
+            type="button"
+            onClick={openTokenBarModal}
+            title="Mua Xèng chơi Game"
+            style={{
+              padding: '6px 12px',
+              borderRadius: 999,
+              background: 'rgba(255, 255, 255, 0.82)',
+              backdropFilter: 'blur(10px)',
+              border: '1px solid rgba(255, 255, 255, 0.9)',
+              color: '#0f172a',
+              fontSize: 13,
+              fontWeight: 800,
+              cursor: 'pointer',
+              boxShadow: '0 4px 14px rgba(15, 23, 42, 0.14)'
+            }}
+          >
+            🪙 Mua Xèng ({arcadeTokens})
+          </button>
+          <button
+            type="button"
+            data-testid="arcade-standup-btn"
+            aria-label="Đứng lên"
+            title="Đứng lên"
+            onClick={standUpFromArcadeSeat}
+            style={{
+              width: 40,
+              height: 40,
+              borderRadius: '50%',
+              border: 'none',
+              background: 'rgba(225, 29, 72, 0.88)',
+              color: '#ffffff',
+              fontWeight: 900,
+              fontSize: 18,
+              lineHeight: 1,
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              cursor: 'pointer',
+              boxShadow: '0 6px 18px rgba(225, 29, 72, 0.35)'
+            }}
+          >
+            ✕
+          </button>
+        </div>
+
+        <div
+          data-testid="bar-drink-order-panel"
+          onPointerDown={(e) => e.stopPropagation()}
+          style={{
+            position: 'fixed',
+            left: '50%',
+            transform: 'translateX(-50%)',
+            bottom: 'max(16px, env(safe-area-inset-bottom))',
+            zIndex: 86,
+            width: 'min(92vw, 580px)',
+            padding: '10px 14px 12px',
+            borderRadius: 20,
+            background: 'rgba(255, 255, 255, 0.78)',
+            backdropFilter: 'blur(14px)',
+            WebkitBackdropFilter: 'blur(14px)',
+            border: '1px solid rgba(255, 255, 255, 0.88)',
+            boxShadow: '0 10px 28px rgba(15, 23, 42, 0.16)',
+            pointerEvents: 'auto'
+          }}
+        >
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              marginBottom: 8,
+              color: '#0f172a',
+              fontSize: 13,
+              fontWeight: 800
+            }}
+          >
+            <span>🍸 Gọi đồ uống · {seatedSeat.seatLabel}</span>
+            <span style={{ color: '#059669', fontSize: 12 }}>
+              Ví: {walletBalance.toLocaleString('vi-VN')}đ
+            </span>
+          </div>
+          <div
+            style={{
+              display: 'grid',
+              gridTemplateColumns: 'repeat(3, minmax(0, 1fr))',
+              gap: 8
+            }}
+          >
+            {BAR_DRINK_MENU.map((drink) => (
+              <button
+                key={drink.id}
+                type="button"
+                onClick={() => handleOrderBarDrink(drink)}
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 6,
+                  padding: '7px 9px',
+                  borderRadius: 12,
+                  border: '1px solid rgba(15, 23, 42, 0.08)',
+                  background: 'rgba(255, 255, 255, 0.72)',
+                  color: '#0f172a',
+                  textAlign: 'left',
+                  cursor: 'pointer',
+                  transition: 'transform 0.12s ease'
+                }}
+              >
+                <span style={{ fontSize: 20, lineHeight: 1 }}>{drink.emoji}</span>
+                <span style={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}>
+                  <span
+                    style={{
+                      fontSize: 11.5,
+                      fontWeight: 800,
+                      whiteSpace: 'nowrap',
+                      overflow: 'hidden',
+                      textOverflow: 'ellipsis'
+                    }}
+                  >
+                    {drink.name}
+                  </span>
+                  <span style={{ fontSize: 10.5, color: '#047857', fontWeight: 700 }}>
+                    {drink.priceVnd.toLocaleString('vi-VN')}đ
+                  </span>
+                </span>
+              </button>
+            ))}
+          </div>
+        </div>
+      </>
+    );
+  }
+
+  // Rule: ONLY when seated on the Royal-Blue Round Stool does Insert Token appear, with circular "✕" Stand-Up at top-right!
+  if (seatedSeat) {
+    const seatedClawPrize =
+      seatedSeat.machineKind === 'claw' ? getAnyTrayPlushieForZone(seatedSeat.machineId) : null;
+    return (
+      <>
+        {/* Top-Right Compact Token Counter + Circular "✕" Stand-Up Button */}
+        <div
+          style={{
+            position: 'fixed',
+            top: 'max(12px, env(safe-area-inset-top))',
+            right: 12,
+            zIndex: 86,
+            display: 'flex',
+            alignItems: 'center',
+            gap: 8,
+            pointerEvents: 'auto'
+          }}
+        >
+          <div
+            style={{
+              padding: '6px 12px',
+              borderRadius: 999,
+              background: 'rgba(15, 23, 42, 0.72)',
+              backdropFilter: 'blur(8px)',
+              border: '1.5px solid rgba(250, 204, 21, 0.65)',
+              color: '#fde047',
+              fontSize: 13,
+              fontWeight: 900
+            }}
+          >
+            🪙 {arcadeTokens}
+          </div>
+          <button
+            type="button"
+            data-testid="arcade-standup-btn"
+            aria-label="Đứng lên"
+            title="Đứng lên"
+            onClick={standUpFromArcadeSeat}
+            style={{
+              width: 40,
+              height: 40,
+              borderRadius: '50%',
+              border: '1.5px solid #fda4af',
+              background: 'linear-gradient(135deg, #e11d48, #be123c)',
+              color: '#ffffff',
+              fontWeight: 900,
+              fontSize: 18,
+              lineHeight: 1,
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              cursor: 'pointer',
+              boxShadow: '0 6px 18px rgba(225, 29, 72, 0.45)'
+            }}
+          >
+            ✕
+          </button>
+        </div>
+
+        {/* Bottom-Right Floating Circular Action Buttons (No opaque bottom bar!) */}
+        <div
+          data-testid="arcade-seated-dock"
+          onPointerDown={(e) => e.stopPropagation()}
+          style={{
+            position: 'fixed',
+            right: 16,
+            bottom: 'max(18px, env(safe-area-inset-bottom))',
+            zIndex: 86,
+            display: 'flex',
+            alignItems: 'center',
+            gap: 10,
+            pointerEvents: 'auto'
+          }}
+        >
+          {seatedClawPrize && (
+            <button
+              type="button"
+              aria-label="Nhặt quà"
+              title="Nhặt quà"
+              onClick={() => {
+                const item = claimTrayPlushie(seatedSeat.machineId);
+                if (item) {
+                  playClawSfx('pickup');
+                  collectWonPlushie({ name: item.name, emoji: item.emoji, color: item.color });
+                }
+              }}
+              style={{
+                width: 60,
+                height: 60,
+                borderRadius: '50%',
+                border: '2px solid #fde047',
+                background: 'linear-gradient(135deg, #f59e0b, #ec4899)',
+                color: '#ffffff',
+                fontSize: 24,
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                cursor: 'pointer',
+                boxShadow: '0 6px 18px rgba(236, 72, 153, 0.5)'
+              }}
+            >
+              {seatedClawPrize.emoji}
+            </button>
+          )}
+          <button
+            type="button"
+            data-testid="arcade-insert-token-play-btn"
+            aria-label="Đút Xèng chơi ngay"
+            title="Đút Xèng chơi ngay"
+            onClick={insertTokenAndPlaySeatedMachine}
+            style={{
+              width: 64,
+              height: 64,
+              borderRadius: '50%',
+              border: '2px solid #fef08a',
+              background: 'linear-gradient(135deg, #f59e0b, #d97706)',
+              color: '#ffffff',
+              fontSize: 26,
+              fontWeight: 900,
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              cursor: 'pointer',
+              boxShadow: '0 6px 20px rgba(245, 158, 11, 0.55)'
+            }}
+          >
+            🪙
+          </button>
+        </div>
+      </>
+    );
+  }
+
+  const nearbyGameSeats =
+    activeSportGear === 'none'
+      ? findNearbyArcadeMachineSeats(livePlayerTransform.x, livePlayerTransform.z, 2.65, 3)
+      : [];
+  const effectiveGameSeats =
+    nearbyGameSeats.length > 0
+      ? nearbyGameSeats
+      : nearSeat && activeSportGear === 'none'
+        ? [nearSeat]
+        : [];
+  const canSitAtNearSeat = effectiveGameSeats.length > 0;
+  const canPlayBilliards = nearbyBilliardsTable && activeSportGear === 'none';
+  if (!nearbyTokenBar && !canSitAtNearSeat && !nearClawTrayPrize && !canPlayBilliards) return null;
+
+  return (
+    <div
+      className="gamecenter-action-dock is-compact"
+      data-testid="gamecenter-near-dock"
+      onPointerDown={(e) => e.stopPropagation()}
+    >
+      {canPlayBilliards && (
+        <button
+          type="button"
+          data-testid="billiards-play-btn"
+          onClick={openBilliardsGame}
+          style={{
+            padding: '10px 28px',
+            borderRadius: 50,
+            border: '1px solid rgba(255, 255, 255, 0.85)',
+            background: 'linear-gradient(135deg, rgba(16, 185, 129, 0.82), rgba(5, 150, 105, 0.84))',
+            backdropFilter: 'blur(10px)',
+            color: '#ffffff',
+            fontSize: 15,
+            fontWeight: 900,
+            letterSpacing: '0.04em',
+            cursor: 'pointer',
+            boxShadow: '0 6px 20px rgba(16, 185, 129, 0.42)'
+          }}
+        >
+          Play
+        </button>
+      )}
+      {nearbyTokenBar && (
+        <button
+          type="button"
+          className="gc-btn is-gold"
+          data-testid="open-token-bar-btn"
+          onClick={openTokenBarModal}
+        >
+          🪙 Xèng ({arcadeTokens})
+        </button>
+      )}
+      {canSitAtNearSeat && (
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'flex-start',
+            justifyContent: 'center',
+            gap: 12,
+            flexWrap: 'wrap'
+          }}
+        >
+          {effectiveGameSeats.map((seat, idx) => (
+            <div
+              key={seat.id}
+              style={{
+                display: 'flex',
+                flexDirection: 'column',
+                alignItems: 'center',
+                gap: 4
+              }}
+            >
+              <button
+                type="button"
+                className="hud-icon-action tone-emerald"
+                data-testid={idx === 0 ? 'sit-arcade-seat-btn' : `sit-arcade-seat-btn-${idx}`}
+                title={`Ngồi chơi ${seat.machineLabel}`}
+                aria-label={`Ngồi chơi ${getShortArcadeGameLabel(seat)}`}
+                onClick={() => sitAtArcadeSeat(seat.id)}
+              >
+                <HudActionIcon kind="sit" size={25} />
+              </button>
+              <span
+                style={{
+                  color: '#ffffff',
+                  fontSize: 11,
+                  fontWeight: 700,
+                  letterSpacing: '0.02em',
+                  lineHeight: 1.15,
+                  border: 'none',
+                  background: 'transparent',
+                  padding: 0,
+                  textShadow: '0 1px 4px rgba(0, 0, 0, 0.78)',
+                  whiteSpace: 'nowrap',
+                  pointerEvents: 'none'
+                }}
+              >
+                {getShortArcadeGameLabel(seat)}
+              </span>
+            </div>
+          ))}
+        </div>
+      )}
+      {nearClaw && nearClawTrayPrize && (
+        <button
+          type="button"
+          className="gc-btn is-play is-ready"
+          data-testid="pickup-claw-plushie-btn"
+          onClick={() => {
+            const item = claimTrayPlushie(nearClaw.id);
+            if (item) {
+              playClawSfx('pickup');
+              collectWonPlushie({ name: item.name, emoji: item.emoji, color: item.color });
+            }
+          }}
+        >
+          🧸 Nhặt
+        </button>
+      )}
+    </div>
+  );
+}
+
+function Floor2FlightAndAk47Hud() {
+  useSyncExternalStore(
+    subscribeFloor2State,
+    () => liveFloor2State.uiVersion,
+    () => liveFloor2State.uiVersion
+  );
+
+  const { activeMount, mountPhase, nearbyMount, ak47Nearby, ak47Equipped } = liveFloor2State;
+  const hasAnyPrompt =
+    activeMount !== 'none' || nearbyMount !== 'none' || ak47Nearby || ak47Equipped;
+
+  if (!hasAnyPrompt) return null;
+
+  const roundIconStyle: React.CSSProperties = {
+    width: 52,
+    height: 52,
+    borderRadius: '50%',
+    padding: 0,
+    fontSize: 24,
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    background: 'rgba(255, 255, 255, 0.24)',
+    backdropFilter: 'blur(10px)',
+    WebkitBackdropFilter: 'blur(10px)',
+    border: 'none',
+    outline: 'none',
+    boxShadow: '0 4px 14px rgba(15, 23, 42, 0.14)'
+  };
+
+  return (
+    <div
+      style={{
+        position: 'fixed',
+        right: 16,
+        bottom: 'calc(env(safe-area-inset-bottom, 0px) + 18px)',
+        zIndex: 52,
+        display: 'flex',
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 10,
+        background: 'transparent',
+        border: 'none',
+        boxShadow: 'none',
+        padding: 0,
+        pointerEvents: 'auto'
+      }}
+      data-testid="floor2-flight-ak47-hud"
+    >
+      {/* Pure borderless translucent circular icon-only action buttons (global rule: no border, soft translucent circle) */}
+      {activeMount === 'none' && nearbyMount === 'phoenix' && (
+        <button
+          type="button"
+          className="hud-icon-action tone-amber"
+          style={roundIconStyle}
+          title="Cưỡi Phượng Hoàng"
+          aria-label="Cưỡi Phượng Hoàng"
+          onClick={() => mountFloor2Ride('phoenix')}
+        >
+          <svg width="26" height="26" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <path
+              d="M12 3c.8 3.2 4.2 4.6 4.2 8.6a4.2 4.2 0 1 1-8.4 0c0-2 1.1-3.8 2.4-5.2-.1 1.7.9 2.6 1.8 2.9-.5-2.1-.6-4.2 0-6.3Z"
+              fill="#fbbf24"
+            />
+          </svg>
+        </button>
+      )}
+      {activeMount === 'none' && nearbyMount === 'helicopter' && (
+        <button
+          type="button"
+          className="hud-icon-action tone-emerald"
+          style={roundIconStyle}
+          title="Lên Trực Thăng"
+          aria-label="Lên Trực Thăng"
+          onClick={() => mountFloor2Ride('helicopter')}
+        >
+          <svg width="28" height="28" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <path d="M4 6.5h16" stroke="#22c55e" strokeWidth="2.2" strokeLinecap="round" />
+            <path d="M12 6.5v3" stroke="#22c55e" strokeWidth="2.1" strokeLinecap="round" />
+            <path
+              d="M8.5 9.5h6.2c2.2 0 4 1.6 4.3 3.7l.2 1.3a1.5 1.5 0 0 1-1.5 1.7H9.2a3.2 3.2 0 0 1-3.1-2.4l-.6-2.3H3.2l-1-1.6"
+              stroke="#22c55e"
+              strokeWidth="2.0"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              fill="rgba(34, 197, 94, 0.24)"
+            />
+            <path d="M9 19h8.5M10.5 16.2V19M15.5 16.2V19" stroke="#22c55e" strokeWidth="1.9" strokeLinecap="round" />
+          </svg>
+        </button>
+      )}
+
+      {/* Helicopter Mounted -> Fly button (borderless translucent circle + crisp green vector takeoff icon!) */}
+      {activeMount === 'helicopter' && mountPhase === 'mounted' && (
+        <button
+          type="button"
+          className="hud-icon-action tone-emerald"
+          style={roundIconStyle}
+          title="Nổ máy & Bay"
+          aria-label="Nổ máy & Bay"
+          onClick={startFloor2Flight}
+        >
+          <svg width="26" height="26" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <path
+              d="M12 19V5.5m0 0-5.2 5.2M12 5.5l5.2 5.2"
+              stroke="#22c55e"
+              strokeWidth="2.6"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+            <path d="M6.5 19.5h11" stroke="#4ade80" strokeWidth="2.1" strokeLinecap="round" />
+          </svg>
+        </button>
+      )}
+      {activeMount !== 'none' &&
+        mountPhase !== 'mounting' &&
+        mountPhase !== 'starting' &&
+        mountPhase !== 'landing' &&
+        (mountPhase === 'mounted' ||
+          (mountPhase === 'flying' && liveFloor2State.canLandHere)) && (
+          <button
+            type="button"
+            className="hud-icon-action"
+            style={roundIconStyle}
+            title={mountPhase === 'flying' ? 'Hạ cánh' : 'Xuống'}
+            aria-label={mountPhase === 'flying' ? 'Hạ cánh' : 'Xuống'}
+            onClick={requestFloor2Dismount}
+          >
+            <svg width="26" height="26" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <path
+                d="M12 4.5v13m0 0l-5.5-5.5M12 17.5l5.5-5.5"
+                stroke="#ef4444"
+                strokeWidth="2.8"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            </svg>
+          </button>
+        )}
+
+      {/* Near Dropped AK-47 -> Pickup round icon button */}
+      {ak47Nearby && !ak47Equipped && (
+        <button
+          type="button"
+          className="hud-icon-action tone-amber"
+          style={roundIconStyle}
+          title="Nhặt AK-47"
+          aria-label="Nhặt AK-47"
+          onClick={pickupAk47}
+        >
+          🔫
+        </button>
+      )}
+
+      {/* Equipped AK-47 -> Fire & Holster round icon buttons */}
+      {ak47Equipped && activeMount === 'none' && (
+        <>
+          <button
+            type="button"
+            className="hud-icon-action tone-amber"
+            style={roundIconStyle}
+            title="Bắn AK-47"
+            aria-label="Bắn AK-47"
+            onClick={fireAk47Shot}
+          >
+            🎯
+          </button>
+          <button
+            type="button"
+            className="hud-icon-action"
+            style={roundIconStyle}
+            title="Cất súng"
+            aria-label="Cất súng"
+            onClick={toggleHolsterAk47}
+          >
+            ✕
+          </button>
+        </>
+      )}
+    </div>
   );
 }

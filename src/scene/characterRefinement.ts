@@ -34,25 +34,25 @@ export const CHARACTER_REFINEMENT_CONFIG = {
     faceDepthForwardZ: 0.0050,
     backCraniumDepthZ: -0.0034,
 
-    // 2. Gently convex natural forehead matching the 4-view side profile with shorter upper hairline bevel
-    foreheadForwardZ: 0.0066,
-    foreheadFlattenStrength: 0.36,
+    // 2. Smooth forehead handled cleanly in Blender (zero runtime crease/pinch)
+    foreheadForwardZ: 0.0,
+    foreheadFlattenStrength: 0.0,
     foreheadTargetZ: 0.1456,
     foreheadBrowBevelY0: 1.480,
     foreheadBrowBevelY1: 1.514,
     foreheadHairBevelY0: 1.530,
     foreheadHairBevelY1: 1.556,
 
-    // 2b. Fill deep hollow between the two eyes (nasion / glabella / upper nose bridge)
-    nasionCenterY: 1.488,
+    // 2b. Subtle glabella fill (nose bridge & tip are sculpted directly in Blender!)
+    nasionCenterY: 1.484,
     nasionCenterZ: 0.132,
-    nasionFillZ: 0.0094,
+    nasionFillZ: 0.0012,
 
-    // 2c. Softly rounded dainty nose tip matching the reference side profile
+    // 2c. Softly lower overly high nasal bridge & refine nose tip for a delicate side profile
     noseTipCenterY: 1.451,
     noseTipCenterZ: 0.147,
-    noseTipRoundZ: 0.0062,
-    noseBridgeFlowZ: 0.0016,
+    noseTipRoundZ: -0.0012,
+    noseBridgeFlowZ: -0.0024,
 
     // 3. Soften lower/mid cheekbone protrusion and raise cheek fullness smoothly closer under the eyes
     cheekboneCenterX: 0.041,
@@ -71,10 +71,10 @@ export const CHARACTER_REFINEMENT_CONFIG = {
     midCheekRoundX: 0.0032,
     midCheekRoundZ: 0.0016,
 
-    // 3b. Gentle upper-lip refinement without caving the nose-to-chin profile inward
-    upperLipCenterY: 1.425,
+    // 3b. Gentle forward philtrum fill between nose base and upper lip for a balanced side profile
+    upperLipCenterY: 1.428,
     upperLipCenterZ: 0.136,
-    upperLipRecessZ: -0.0012,
+    upperLipRecessZ: 0.0022,
 
     // 3c. Subtle inward recess at the left & right mouth corners for natural depth
     mouthCornerX: 0.021,
@@ -119,31 +119,30 @@ export const CHARACTER_REFINEMENT_CONFIG = {
   },
 
   /**
-   * Fuller, rounder hip & buttocks shaping (wider lateral-posterior hip fullness +
-   * rounded outer/lower glute cheeks) with a strict rear-depth ceiling so the buttocks
-   * NEVER protrude further backward than the existing rear apex.
+   * Balanced, sculpted hip & slender buttocks silhouette so try-on skirts,
+   * fitted tops, and long trousers fit naturally without an oversized rear.
    */
   hips: {
-    expandX: 0.105,
-    rearCheekRoundZ: -0.017,
-    lowerGluteRoundZ: -0.013,
-    rearCeilingZ: -0.1055
+    expandX: 0.068,
+    rearCheekRoundZ: -0.013,
+    lowerGluteRoundZ: -0.011,
+    rearCeilingZ: -0.103
   },
 
   hair: {
     frontClearanceZ: 0.0072,
     fringeDrapeDownY: -0.0040,
     topHairlineLowerY: -0.0175,
-    occipitalBackZ: -0.0135,
-    crownLiftY: 0.0065,
+    occipitalBackZ: 0.0,
+    crownLiftY: 0.0,
     templeHugInwardX: -0.0016,
     emissiveIntensity: 0.22
   },
 
   skin: {
     normalScale: 0.0,
-    roughness: 0.74,
-    emissiveIntensity: 0.23,
+    roughness: 0.56,
+    emissiveIntensity: 0.21,
     emissiveTint: '#fdf2ec'
   },
 
@@ -200,17 +199,20 @@ function gaussian3D(
   return Math.exp(-q);
 }
 
+const NECK_SHORTEN_OFFSET_Y = 0.010;
+
 /**
  * Shared continuous cranium & forehead displacement field used by BOTH the face mesh
  * and hair meshes so bangs & hairline move in lockstep with zero clipping.
  */
 function evaluateCraniumForeheadDelta(
   x: number,
-  y: number,
+  rawY: number,
   z: number,
   out: THREE.Vector3
 ): THREE.Vector3 {
   const cfg = CHARACTER_REFINEMENT_CONFIG.sculpt;
+  const y = rawY + NECK_SHORTEN_OFFSET_Y;
   out.set(0, 0, 0);
 
   if (y < 1.35) return out;
@@ -267,14 +269,15 @@ export function sculptStudioFaceGeometry(mesh: THREE.Mesh): void {
 
   for (let i = 0; i < count; i++) {
     const x = posAttr.getX(i);
-    const y = posAttr.getY(i);
+    const rawY = posAttr.getY(i);
+    const y = rawY + NECK_SHORTEN_OFFSET_Y;
     const z = posAttr.getZ(i);
 
     if (y < 1.35) continue;
     headIndices.push(i);
 
     // Base cranium depth + straight forward-beveled forehead
-    evaluateCraniumForeheadDelta(x, y, z, tmpDelta);
+    evaluateCraniumForeheadDelta(x, rawY, z, tmpDelta);
     let dx = tmpDelta.x;
     let dy = tmpDelta.y;
     let dz = tmpDelta.z;
@@ -388,7 +391,7 @@ export function sculptStudioFaceGeometry(mesh: THREE.Mesh): void {
       smoothstep(0.008, 0.022, absX);
     dx -= signX * cfg.chinTaperInwardX * chinSideTaperW;
 
-    posAttr.setXYZ(i, x + dx, y + dy, z + dz);
+    posAttr.setXYZ(i, x + dx, rawY + dy, z + dz);
   }
 
   // 5. Localized volume-preserving Laplacian smoothing along jaw-cheek crease & inter-eye transition
@@ -447,7 +450,7 @@ export function sculptStudioFaceGeometry(mesh: THREE.Mesh): void {
     for (let k = 0; k < canonicalVerts.length; k++) {
       const vi = canonicalVerts[k];
       const x = posAttr.getX(vi);
-      const y = posAttr.getY(vi);
+      const y = posAttr.getY(vi) + NECK_SHORTEN_OFFSET_Y;
       const z = posAttr.getZ(vi);
       const absX = Math.abs(x);
 
@@ -576,10 +579,11 @@ export function sculptStudioHairGeometry(mesh: THREE.Mesh): void {
 
   for (let i = 0; i < count; i++) {
     const x = posAttr.getX(i);
-    const y = posAttr.getY(i);
+    const rawY = posAttr.getY(i);
+    const y = rawY + NECK_SHORTEN_OFFSET_Y;
     const z = posAttr.getZ(i);
 
-    evaluateCraniumForeheadDelta(x, y, z, tmpDelta);
+    evaluateCraniumForeheadDelta(x, rawY, z, tmpDelta);
     let dx = tmpDelta.x;
     let dy = tmpDelta.y;
     let dz = tmpDelta.z;
@@ -591,14 +595,16 @@ export function sculptStudioHairGeometry(mesh: THREE.Mesh): void {
     dz += hCfg.frontClearanceZ * frontBangMask;
     dy += hCfg.fringeDrapeDownY * frontBangMask * Math.exp(-Math.pow((x - 0.012) / 0.068, 2));
 
-    // Gently lower the upper forehead hairline & V-part closer to the eyebrows so the forehead looks shorter & balanced
+    // Gently lower the upper forehead hairline while protecting the crown V-part (`y >= 1.532`) so ZERO scalp skin ever peeks!
+    const crownPartProtect = 1 - smoothstep(1.528, 1.562, y) * Math.exp(-Math.pow((x + 0.024) / 0.036, 2));
     const topHairlineLowerW =
-      smoothstep(1.512, 1.546, y) *
-      (1 - smoothstep(1.608, 1.655, y)) *
+      smoothstep(1.508, 1.538, y) *
+      (1 - smoothstep(1.585, 1.635, y)) *
       smoothstep(0.048, 0.108, z) *
-      Math.exp(-Math.pow((x + 0.008) / 0.070, 2));
-    dy += hCfg.topHairlineLowerY * topHairlineLowerW;
-    dz += 0.0034 * topHairlineLowerW;
+      Math.exp(-Math.pow((x + 0.008) / 0.070, 2)) *
+      crownPartProtect;
+    dy += hCfg.topHairlineLowerY * 0.65 * topHairlineLowerW;
+    dz += 0.0038 * topHairlineLowerW;
 
     // Fuller, softly rounded rear occipital bob volume & gentle crown dome matching the 4-view side & back reference
     const occipitalBackW =
@@ -635,7 +641,7 @@ export function sculptStudioHairGeometry(mesh: THREE.Mesh): void {
     dz += 0.0038 * (leftNotchW + rightNotchW);
     dx += 0.0018 * leftNotchW - 0.0015 * rightNotchW;
 
-    posAttr.setXYZ(i, x + dx, y + dy, z + dz);
+    posAttr.setXYZ(i, x + dx, rawY + dy, z + dz);
   }
 
   posAttr.needsUpdate = true;
@@ -1431,10 +1437,10 @@ export function sculptStudioHipGluteShape(mesh: THREE.Mesh): void {
 
     const absX = Math.abs(x);
 
-    // 1. Smooth hip & glute vertical bell peaking around mid-to-lower glutes (y = 0.81..0.90),
-    //    tapering cleanly to 0 at the slender waist (y = 0.975) and lower thigh (y = 0.635).
-    const hipWidthLower = smoothstep(0.635, 0.785, y);
-    const hipWidthUpper = 1 - smoothstep(0.895, 0.978, y);
+    // 1. Smooth hip & glute vertical bell peaking at mid-to-lower glutes (y = 0.77..0.85),
+    //    tapering neatly before the upper glute / lower back waist (y = 0.925) so back waist never puffs out!
+    const hipWidthLower = smoothstep(0.635, 0.765, y);
+    const hipWidthUpper = 1 - smoothstep(0.845, 0.930, y);
     const hipWidthY = hipWidthLower * hipWidthUpper;
 
     // Emphasize fullness along the rear & lateral hip quarters (z <= 0.04) while keeping
@@ -1446,35 +1452,26 @@ export function sculptStudioHipGluteShape(mesh: THREE.Mesh): void {
       dx = Math.sign(x) * effectiveR * hCfg.expandX * hipWidthY * rearSideBias;
     }
 
-    // 2. Round out the pinched outer-rear glute cheeks (|x| = 0.05..0.16) and flat lower-glute
-    //    arc (y = 0.74..0.87) WITHOUT ever extending past the existing rear apex!
+    // 2. Slim & refine posterior buttocks profile cleanly (smaller, higher-balanced glutes)
     let dz = 0;
-    if (z < 0.025) {
-      // Headroom fades smoothly to 0 as z approaches the existing rear peak (rearCeilingZ),
-      // guaranteeing 0.0 mm of additional backward protrusion at the apex!
-      const rearHeadroom = smoothstep(hCfg.rearCeilingZ, hCfg.rearCeilingZ + 0.044, z);
-      const backHalfMask = smoothstep(0.025, -0.032, z);
-
-      if (rearHeadroom > 1e-4 && backHalfMask > 1e-4) {
-        // 2a. Outer-rear cheek fullness (fills the pinched 3/4 & side-back shoulders of the glutes)
-        const outerCheekX =
-          smoothstep(0.036, 0.088, absX) * (1 - smoothstep(0.145, 0.195, absX));
-        const outerCheekY =
-          smoothstep(0.725, 0.805, y) * (1 - smoothstep(0.905, 0.968, y));
-        const outerCheekDz = hCfg.rearCheekRoundZ * outerCheekX * outerCheekY * backHalfMask * rearHeadroom;
-
-        // 2b. Lower-glute circular rounding (fills the flat angled drop beneath the rear peak)
+    if (z < 0.015) {
+      const backHalfMask = smoothstep(0.015, -0.035, z);
+      if (backHalfMask > 1e-4) {
+        const glutePeakX = 1 - smoothstep(0.09, 0.175, absX);
+        const glutePeakY =
+          smoothstep(0.715, 0.795, y) * (1 - smoothstep(0.895, 0.968, y));
         const lowerGluteY =
-          smoothstep(0.715, 0.785, y) * (1 - smoothstep(0.845, 0.905, y));
-        const lowerGluteX = 1 - smoothstep(0.135, 0.192, absX);
-        const lowerGluteDz = hCfg.lowerGluteRoundZ * lowerGluteY * lowerGluteX * backHalfMask * rearHeadroom;
+          smoothstep(0.710, 0.775, y) * (1 - smoothstep(0.835, 0.895, y));
+        const outerCheekX =
+          smoothstep(0.032, 0.085, absX) * (1 - smoothstep(0.145, 0.192, absX));
+
+        // Firm rounded rear cheek fullness without excess waist/hip wideness
+        const outerCheekDz = hCfg.rearCheekRoundZ * outerCheekX * glutePeakY * backHalfMask;
+        const lowerGluteDz = hCfg.lowerGluteRoundZ * lowerGluteY * glutePeakX * backHalfMask;
 
         dz = outerCheekDz + lowerGluteDz;
-
-        // Hard safety floor: never push any vertex behind the existing rear peak
-        const minAllowedZ = Math.min(z, hCfg.rearCeilingZ);
-        if (z + dz < minAllowedZ) {
-          dz = minAllowedZ - z;
+        if (z + dz < hCfg.rearCeilingZ) {
+          dz = Math.min(0, hCfg.rearCeilingZ - z);
         }
       }
     }
@@ -1518,7 +1515,10 @@ export function configureRefinedHairMaterial(
   if (mat.roughnessMap) mat.roughnessMap = null;
   if (mat.metalnessMap) mat.metalnessMap = null;
 
-  // 100% MATTE real-hair finish: ZERO plastic gloss, ZERO specular/envMap glare!
+  // 100% SOLID OPAQUE MATTE HAIR: blocks overhead light completely (zero light bleed through head/hair!)
+  mat.transparent = false;
+  mat.opacity = 1.0;
+  mat.depthWrite = true;
   mat.roughness = 0.97;
   mat.metalness = 0.0;
   mat.envMapIntensity = 0.02;
@@ -1633,7 +1633,7 @@ export function configureRefinedHairMaterial(
          float partDist = abs(vHairBindPos.x - xPart);
          float partAlongMask = smoothstep(0.008, 0.036, vHairBindPos.z) *
                                smoothstep(0.125, 0.098, vHairBindPos.z) *
-                               smoothstep(1.488, 1.508, vHairBindPos.y) *
+                               smoothstep(1.478, 1.498, vHairBindPos.y) *
                                (1.0 - isInnerCap);
          // Soft blurred pale scalp-skin hint inside the narrow root furrow + darker hair-root border
          float grooveNoise = mix(0.84, 1.16, hairNoise(vec2(vHairBindPos.z * 95.0, vHairBindPos.x * 240.0)));
@@ -1704,9 +1704,13 @@ export function configureRefinedFaceMaterial(
   if ('specularIntensity' in physMat) {
     physMat.specularIntensity = 0.36;
   }
+  // 100% SOLID OPAQUE SKIN/HEAD/BODY: casts & receives real shadows so overhead light NEVER shines through head onto chest!
+  mat.transparent = false;
+  mat.opacity = 1.0;
+  mat.depthWrite = true;
   mat.emissive.set('#fff3ec');
   mat.emissiveMap = null;
-  mat.emissiveIntensity = 0.24;
+  mat.emissiveIntensity = 0.14;
 
   mat.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, faceUniformsRef.current);
@@ -1757,21 +1761,23 @@ export function configureRefinedFaceMaterial(
       .replace(
         '#include <map_fragment>',
         `#include <map_fragment>
-         // 1. Sample exact uniform porcelain-peach skin tone from neutral portrait perimeter so face, jaw & neck match 100%
+         // 1. Sample exact chin & lower-cheek complexion from portrait so neck & full body match chin/cheeks 1:1
          vec3 actualFaceSkin = (
-           texture2D(uTexCurrent, vec2(0.22, 0.50)).rgb +
-           texture2D(uTexCurrent, vec2(0.78, 0.50)).rgb +
-           texture2D(uTexCurrent, vec2(0.50, 0.24)).rgb +
-           texture2D(uTexCurrent, vec2(0.50, 0.78)).rgb
-         ) * 0.25;
+           texture2D(uTexCurrent, vec2(0.35, 0.56)).rgb +
+           texture2D(uTexCurrent, vec2(0.65, 0.56)).rgb +
+           texture2D(uTexCurrent, vec2(0.50, 0.72)).rgb +
+           texture2D(uTexCurrent, vec2(0.42, 0.66)).rgb +
+           texture2D(uTexCurrent, vec2(0.58, 0.66)).rgb
+         ) * 0.20;
          vec3 faceEdgeSkin = gradePorcelainPeachSkin(actualFaceSkin);
-         vec3 unifiedSkinTarget = faceEdgeSkin * vec3(1.000, 0.995, 0.991);
+         vec3 unifiedSkinTarget = faceEdgeSkin;
          vec3 baseGraded = gradePorcelainPeachSkin(diffuseColor.rgb);
 
-         // Extend seamless head-neck unification down through the entire neck & upper chest (y >= 1.21)
+         // Extend seamless head-neck unification down through the entire neck & upper chest (y >= 1.20)
          // so the neck has the EXACT same warm porcelain-peach complexion as the face with zero collar/jaw seam!
-         float inHeadNeck = smoothstep(1.12, 1.21, vCharBindPos.y);
-         float inHeadZone = smoothstep(1.195, 1.242, vCharBindPos.y);
+         float yBindRef = vCharBindPos.y + 0.010;
+         float inHeadNeck = smoothstep(1.12, 1.21, yBindRef);
+         float inHeadZone = smoothstep(1.195, 1.242, yBindRef);
          float baseLuma = dot(baseGraded, vec3(0.299, 0.587, 0.114));
          float targetLuma = max(0.22, dot(unifiedSkinTarget, vec3(0.299, 0.587, 0.114)));
 
@@ -1798,7 +1804,7 @@ export function configureRefinedFaceMaterial(
          // 2. High-resolution UV1 portrait projection synchronized 1:1 with 3D Morph Targets
          float validFaceUv = step(0.02, vExpressionUv.x) * step(vExpressionUv.x, 0.98) *
                              step(0.02, vExpressionUv.y) * step(vExpressionUv.y, 0.98);
-         float frontFaceGeo = smoothstep(1.278, 1.314, vCharBindPos.y) *
+         float frontFaceGeo = smoothstep(1.278, 1.314, yBindRef) *
                               smoothstep(0.018, 0.062, vCharBindPos.z);
 
          vec2 fullFaceOffset = (vExpressionUv - vec2(0.50, 0.50)) / vec2(0.36, 0.38);
@@ -1859,11 +1865,13 @@ export function configureRefinedFaceMaterial(
            // Match non-feature skin cleanly toward unifiedSkinTarget so face->jaw->neck has ZERO tint shift!
            exprNaturalTone = mix(exprNaturalTone, unifiedSkinTarget, (1.0 - featureProtect) * 0.34);
 
-           float outerForeheadRing = 1.0 - smoothstep(0.18, 0.27, vExpressionUv.y);
+           // Unify upper forehead near hairline (v < 0.345, right down to just above brows) 100% seamlessly
+           // with lower forehead & cheek complexion so there is ZERO darker hairline/forehead color band!
+           float outerForeheadRing = 1.0 - smoothstep(0.24, 0.345, vExpressionUv.y);
            float outerTempleRing = smoothstep(0.22, 0.29, abs(vExpressionUv.x - 0.50));
-           float outerJawRing = smoothstep(0.705, 0.765, vExpressionUv.y);
+           float outerJawRing = smoothstep(0.665, 0.735, vExpressionUv.y);
            float outerPerimeterMask = clamp(max(outerForeheadRing, max(outerTempleRing, outerJawRing)), 0.0, 1.0) * (1.0 - featureProtect);
-           exprNaturalTone = mix(exprNaturalTone, unifiedSkinTarget, outerPerimeterMask * 0.98);
+           exprNaturalTone = mix(exprNaturalTone, unifiedSkinTarget, outerPerimeterMask * 0.995);
 
            float eyeZone = clamp(eyeL + eyeR, 0.0, 1.0);
            float browZone = clamp(browL + browR, 0.0, 1.0);
@@ -1919,11 +1927,251 @@ export function configureRefinedFaceMaterial(
       .replace(
         '#include <emissivemap_fragment>',
         `#include <emissivemap_fragment>
+         // Soft hemisphere wrap-fill right under the jaw/chin seam (yBindRef <= 1.358) so downward-facing
+         // sub-jaw normals never create a dark cutoff line against the brighter vertical neck below!
+         float subJawSeam = (1.0 - smoothstep(1.335, 1.366, vCharBindPos.y + 0.010));
+         float jawWrapBoost = 1.0 + subJawSeam * 0.38;
+         totalEmissiveRadiance = diffuseColor.rgb * emissive * jawWrapBoost;`
+      );
+  };
+
+  mat.customProgramCacheKey = () => 'aeon-studio-face-v41-seamless-neck';
+  mat.needsUpdate = true;
+}
+
+/**
+ * Configures Kjjm's `Mat_Body_Kjjm` (`Mesh_Body`) to run the EXACT same `uTexCurrent`
+ * porcelain-peach skin color sampler, subsurface Fresnel warmth (`sssWrap`), BRDF roughness/specular,
+ * and diffuse-multiplied emissive (`totalEmissiveRadiance = diffuseColor.rgb * emissive`)
+ * as `configureRefinedFaceMaterial`, guaranteeing ZERO tonal or luminance mismatch between Head and Body!
+ */
+export function configureRefinedBodySkinMaterial(
+  mat: THREE.MeshStandardMaterial,
+  mesh: THREE.Mesh,
+  faceUniformsRef: React.MutableRefObject<FaceBlendShaderUniforms>
+): void {
+  if (mat.userData.__aeonBodySkinRefined) return;
+  mat.userData.__aeonBodySkinRefined = true;
+
+  mesh.receiveShadow = false;
+  mat.color.set('#ffffff');
+  mat.roughness = 0.50;
+  mat.metalness = 0.0;
+  mat.envMapIntensity = 0.24;
+  const physMat = mat as THREE.MeshPhysicalMaterial;
+  if ('clearcoat' in physMat) {
+    physMat.clearcoat = 0.10;
+    physMat.clearcoatRoughness = 0.46;
+  }
+  if ('specularIntensity' in physMat) {
+    physMat.specularIntensity = 0.36;
+  }
+  // 100% SOLID OPAQUE SKIN/HEAD/BODY: casts & receives real shadows so overhead light NEVER shines through head onto chest!
+  mat.transparent = false;
+  mat.opacity = 1.0;
+  mat.depthWrite = true;
+  mat.emissive.set('#fff3ec');
+  mat.emissiveMap = null;
+  mat.emissiveIntensity = 0.14;
+
+  mat.onBeforeCompile = (shader) => {
+    shader.uniforms.uTexCurrent = faceUniformsRef.current.uTexCurrent;
+
+    shader.vertexShader = shader.vertexShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+         varying vec3 vBodyBindPos;`
+      )
+      .replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>
+         vBodyBindPos = position;`
+      );
+
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+         varying vec3 vBodyBindPos;
+         uniform sampler2D uTexCurrent;
+         vec3 gradeBodyPorcelainPeachSkin(vec3 col) {
+           float luma = dot(col, vec3(0.299, 0.587, 0.114));
+           float skinRange = smoothstep(0.09, 0.28, luma);
+           vec3 balanced = pow(max(col, vec3(0.0001)), vec3(0.985, 0.990, 0.994));
+           balanced *= vec3(1.002, 0.996, 0.992);
+           return clamp(mix(col, balanced, skinRange), 0.0, 1.0);
+         }`
+      )
+      .replace(
+        '#include <map_fragment>',
+        `#include <map_fragment>
+         vec3 actualFaceSkin = (
+           texture2D(uTexCurrent, vec2(0.35, 0.56)).rgb +
+           texture2D(uTexCurrent, vec2(0.65, 0.56)).rgb +
+           texture2D(uTexCurrent, vec2(0.50, 0.72)).rgb +
+           texture2D(uTexCurrent, vec2(0.42, 0.66)).rgb +
+           texture2D(uTexCurrent, vec2(0.58, 0.66)).rgb
+         ) * 0.20;
+         vec3 unifiedSkinTarget = gradeBodyPorcelainPeachSkin(actualFaceSkin);
+         vec3 skinViewDir = normalize(vViewPosition);
+         float skinNdotV = clamp(dot(normalize(vNormal), skinViewDir), 0.0, 1.0);
+         float sssWrap = pow(1.0 - skinNdotV, 2.2) * 0.042;
+         // Subtle feathered natural chin-contact softness right at top of neck (y ∈ [1.318, 1.365])
+         // so the neck blends seamlessly into the jawline with zero sharp color step!
+         float topNeckFade = smoothstep(1.318, 1.362, vBodyBindPos.y);
+         vec3 neckSeamTint = mix(vec3(1.0), vec3(0.955, 0.945, 0.938), topNeckFade);
+         diffuseColor.rgb = clamp((unifiedSkinTarget + vec3(1.0, 0.80, 0.72) * sssWrap) * neckSeamTint, 0.0, 1.0);`
+      )
+      .replace(
+        '#include <emissivemap_fragment>',
+        `#include <emissivemap_fragment>
          totalEmissiveRadiance = diffuseColor.rgb * emissive;`
       );
   };
 
-  mat.customProgramCacheKey = () => 'aeon-studio-face-v38-hd-exact';
+  mat.customProgramCacheKey = () => 'aeon-studio-body-skin-v41-seamless-neck';
+  mat.needsUpdate = true;
+}
+
+export interface HuongSkinSyncUniform {
+  value: THREE.Texture | null;
+}
+
+/**
+ * Configures Hương's `Mat_Face_Huong` (`Mesh_Face_Huong`) so her lower jaw, sub-chin & overall
+ * complexion blend seamlessly 1:1 into `uHuongBodySkinMap` (`HuongBodySkinTex`) with identical
+ * BRDF roughness, subsurface warmth (`sssWrap`), and diffuse-multiplied emissive radiance!
+ */
+export function configureRefinedHuongFaceMaterial(
+  mat: THREE.MeshStandardMaterial,
+  mesh: THREE.Mesh,
+  bodySkinMapUniform: HuongSkinSyncUniform
+): void {
+  if (mat.userData.__aeonHuongFaceRefined) return;
+  mat.userData.__aeonHuongFaceRefined = true;
+
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  mat.transparent = false;
+  mat.opacity = 1.0;
+  mat.depthWrite = true;
+  mat.color.setRGB(1, 1, 1);
+  mat.metalness = 0.0;
+  mat.roughness = mat.roughnessMap ? 1.0 : 0.55;
+  mat.envMapIntensity = 0.24;
+  const physMat = mat as THREE.MeshPhysicalMaterial;
+  if ('specularIntensity' in physMat) {
+    physMat.specularIntensity = 0.48;
+  }
+  if (mat.normalScale) {
+    mat.normalScale.set(0.14, 0.14);
+  }
+  mat.emissive.set('#fff6f0');
+  mat.emissiveMap = null;
+  mat.emissiveIntensity = 0.14;
+
+  mat.onBeforeCompile = (shader) => {
+    shader.uniforms.uHuongBodySkinMap = bodySkinMapUniform;
+
+    shader.vertexShader = shader.vertexShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+         varying vec3 vHuongBindPos;`
+      )
+      .replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>
+         vHuongBindPos = position;`
+      );
+
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+         varying vec3 vHuongBindPos;
+         uniform sampler2D uHuongBodySkinMap;`
+      )
+      .replace(
+        '#include <map_fragment>',
+        `#include <map_fragment>
+         vec3 targetBodySkin = texture2D(uHuongBodySkinMap, vec2(0.5, 0.5)).rgb;
+         float pixLuma = dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114));
+         // Protect dark eyes/lashes/brows & rosy coral lips while unifying pure skin pixels
+         float isPureFaceSkin = smoothstep(0.20, 0.42, pixLuma) *
+                                (1.0 - smoothstep(0.20, 0.34, diffuseColor.r - diffuseColor.b));
+         // Below y = 1.378m (strictly below lips y >= 1.388m), transition jaw & sub-chin 100% into neck skin
+         // and match cheek/chin skin closely so face & body complexion are seamless!
+         float jawSeamLock = 1.0 - smoothstep(1.340, 1.378, vHuongBindPos.y);
+         float skinBlend = clamp(max(jawSeamLock, isPureFaceSkin * 0.52), 0.0, 1.0);
+         diffuseColor.rgb = mix(diffuseColor.rgb, targetBodySkin, skinBlend);
+
+         vec3 hViewDir = normalize(vViewPosition);
+         float hNdotV = clamp(dot(normalize(vNormal), hViewDir), 0.0, 1.0);
+         float hSss = pow(1.0 - hNdotV, 2.2) * max(isPureFaceSkin, jawSeamLock) * 0.032;
+         diffuseColor.rgb = clamp(diffuseColor.rgb + vec3(1.0, 0.80, 0.72) * hSss, 0.0, 1.0);`
+      )
+      .replace(
+        '#include <emissivemap_fragment>',
+        `#include <emissivemap_fragment>
+         totalEmissiveRadiance = diffuseColor.rgb * emissive;`
+      );
+  };
+
+  mat.customProgramCacheKey = () => 'aeon-huong-face-skin-v41-chin-cheek';
+  mat.needsUpdate = true;
+}
+
+/**
+ * Configures Hương's `Warm peach` (`Mesh_Body_Huong`) to run the EXACT same BRDF roughness (0.55),
+ * specularIntensity (0.48), subsurface warmth (`sssWrap`), and diffuse-multiplied emissive radiance
+ * as `configureRefinedHuongFaceMaterial`, guaranteeing ZERO neck-vs-face tonal difference!
+ */
+export function configureRefinedHuongBodySkinMaterial(
+  mat: THREE.MeshStandardMaterial,
+  mesh: THREE.Mesh,
+  bodySkinMapUniform?: HuongSkinSyncUniform
+): void {
+  if (mat.userData.__aeonHuongBodyRefined) return;
+  mat.userData.__aeonHuongBodyRefined = true;
+
+  mesh.receiveShadow = false;
+  mat.metalness = 0.0;
+  mat.roughness = 0.55;
+  mat.envMapIntensity = 0.24;
+  const physMat = mat as THREE.MeshPhysicalMaterial;
+  if ('specularIntensity' in physMat) {
+    physMat.specularIntensity = 0.48;
+  }
+  if (mat.map) {
+    mat.color.setRGB(1, 1, 1);
+    if (bodySkinMapUniform) {
+      bodySkinMapUniform.value = mat.map;
+    }
+  }
+  mat.emissive.set('#fff6f0');
+  mat.emissiveMap = null;
+  mat.emissiveIntensity = 0.14;
+
+  mat.onBeforeCompile = (shader) => {
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        '#include <map_fragment>',
+        `#include <map_fragment>
+         vec3 hbViewDir = normalize(vViewPosition);
+         float hbNdotV = clamp(dot(normalize(vNormal), hbViewDir), 0.0, 1.0);
+         float hbSss = pow(1.0 - hbNdotV, 2.2) * 0.032;
+         diffuseColor.rgb = clamp(diffuseColor.rgb + vec3(1.0, 0.80, 0.72) * hbSss, 0.0, 1.0);`
+      )
+      .replace(
+        '#include <emissivemap_fragment>',
+        `#include <emissivemap_fragment>
+         totalEmissiveRadiance = diffuseColor.rgb * emissive;`
+      );
+  };
+
+  mat.customProgramCacheKey = () => 'aeon-huong-body-skin-v40-unified';
   mat.needsUpdate = true;
 }
 
@@ -2483,19 +2731,19 @@ export function tailorWardrobeMeshToBody(mesh: THREE.Mesh): void {
 
     if (y < 0.78) {
       const t = smoothstep(0.69, 0.78, y);
-      rx = THREE.MathUtils.lerp(0.156, 0.151, t);
-      zF = THREE.MathUtils.lerp(0.118, 0.106, t);
-      zB = THREE.MathUtils.lerp(-0.068, -0.092, t);
+      rx = THREE.MathUtils.lerp(0.146, 0.142, t);
+      zF = THREE.MathUtils.lerp(0.112, 0.102, t);
+      zB = THREE.MathUtils.lerp(-0.062, -0.082, t);
     } else if (y < 0.87) {
       const t = smoothstep(0.78, 0.87, y);
-      rx = THREE.MathUtils.lerp(0.151, 0.146, t);
-      zF = THREE.MathUtils.lerp(0.106, 0.098, t);
-      zB = THREE.MathUtils.lerp(-0.092, -0.114, t);
+      rx = THREE.MathUtils.lerp(0.142, 0.138, t);
+      zF = THREE.MathUtils.lerp(0.102, 0.095, t);
+      zB = THREE.MathUtils.lerp(-0.082, -0.096, t);
     } else if (y < 1.03) {
       const t = smoothstep(0.87, 1.03, y);
-      rx = THREE.MathUtils.lerp(0.146, 0.113, t);
-      zF = THREE.MathUtils.lerp(0.098, 0.088, t);
-      zB = THREE.MathUtils.lerp(-0.114, -0.074, t);
+      rx = THREE.MathUtils.lerp(0.138, 0.110, t);
+      zF = THREE.MathUtils.lerp(0.095, 0.086, t);
+      zB = THREE.MathUtils.lerp(-0.096, -0.070, t);
     } else if (y < 1.195) {
       const t = smoothstep(1.03, 1.195, y);
       rx = THREE.MathUtils.lerp(0.113, 0.150, t);
@@ -2705,50 +2953,40 @@ export function refineCharacterBodyContour(mesh: THREE.Mesh): void {
       }
     }
 
-    // 2. FULLER LOWER / BOTTOM BUTTOCKS ("phần mông cho đầy thịt hơn chút ở phần bottom")
-    if (y >= 0.71 && y <= 0.88) {
+    // 2. SLIM & BALANCE BUTTOCKS CONTOUR FOR CLEAN OUTFIT TRY-ON ("Mông cho nhỏ bớt")
+    if (y >= 0.71 && y <= 0.90) {
       const yBottomGlute =
-        smoothstep(0.712, 0.772, y) * (1 - smoothstep(0.815, 0.872, y));
-      const rearMask = smoothstep(0.018, -0.028, origZ);
+        smoothstep(0.712, 0.778, y) * (1 - smoothstep(0.835, 0.895, y));
+      const rearMask = smoothstep(0.010, -0.036, origZ);
       const gluteW = yBottomGlute * rearMask * bodyFactor;
 
       if (gluteW > 1e-5) {
-        // Bilateral lower-cheek lobe preserves a natural soft gluteal cleft near x=0 while filling both cheeks
         const cheekLobe =
-          0.74 +
-          0.26 *
+          0.78 +
+          0.22 *
             smoothstep(0.008, 0.048, origAbsX) *
-            (1 - 0.50 * smoothstep(0.115, 0.160, origAbsX));
+            (1 - 0.45 * smoothstep(0.110, 0.158, origAbsX));
 
+        // Rounded, lifted posterior glutes ("căng tròn phía sau")
         const zAmp = isLongPants
-          ? -0.0145
+          ? -0.0095
           : isDefaultBottom
-            ? -0.0095
-            : -0.0135;
+            ? -0.0065
+            : -0.0090;
         z += zAmp * gluteW * cheekLobe;
 
-        // Soft gravity-rounded under-cheek drop at the very bottom of the buttocks
-        const underCheekDropW =
-          smoothstep(0.735, 0.772, y) *
-          (1 - smoothstep(0.798, 0.835, y)) *
-          rearMask *
-          cheekLobe *
-          bodyFactor;
-        const yAmp = isDefaultBottom ? -0.0018 : -0.0036;
-        y += yAmp * underCheekDropW;
-
-        // Subtle lower-outer cheek roundness strictly on the rear lower glutes
-        if (!isDefaultBottom && origAbsX > 0.04) {
-          const outerCheekW =
-            underCheekDropW *
-            smoothstep(0.040, 0.095, origAbsX) *
-            smoothstep(-0.012, -0.045, origZ);
-          x += signX * (isLongPants ? 0.0036 : 0.0028) * outerCheekW;
+        // Slight inward hip/outer-glute taper for slender, balanced proportions
+        if (origAbsX > 0.05) {
+          const outerTaper =
+            gluteW *
+            smoothstep(0.050, 0.110, origAbsX) *
+            smoothstep(-0.015, -0.052, origZ);
+          x -= signX * (isLongPants ? 0.0032 : 0.0038) * outerTaper;
         }
       }
     }
 
-    // 3. THICKENED UPPER THIGHS ADJOINING BUTTOCKS, TAPERING MONOTONICALLY DOWN TO KNEES
+    // 3. BALANCED UPPER THIGHS ADJOINING SLIMMER BUTTOCKS, TAPERING MONOTONICALLY DOWN TO KNEES
     if (
       (isFleshBody || isAnatomicalCore || isLongPants) &&
       y >= 0.455 &&
@@ -2767,12 +3005,10 @@ export function refineCharacterBodyContour(mesh: THREE.Mesh): void {
         const cz = getThighCenterZ(y);
         const dx = x - cx;
         const dz = z - cz;
-        const garmentEase = isLongPants ? 0.015 : 0.0;
+        const garmentEase = isLongPants ? 0.012 : 0.0;
 
-        // Posterior hamstring fullness (+17%) blends lushly into the fuller bottom buttocks;
-        // anterior quad (+13%) gives natural upper-thigh curve tapering down to the knee
         const isPosterior = dz < 0;
-        const zExpand = (isPosterior ? 0.17 : 0.13) + garmentEase;
+        const zExpand = (isPosterior ? 0.068 : 0.095) + garmentEase;
         z += dz * zExpand * thighW;
 
         // Lateral outer thigh (+4.8%) removes the flat upper-thigh indent without creating saddlebags;

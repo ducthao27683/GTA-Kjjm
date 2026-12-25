@@ -22,6 +22,80 @@ export interface LiveNpcCollider {
  */
 export const LIVE_NPC_COLLIDERS = new Map<string, LiveNpcCollider>();
 
+/**
+ * Real-time zero-GC NPC suppression state synced from `useGameStore` so:
+ * 1) While boarding/seated/exiting the car (`inCar === true`), ZERO NPCs (Guards, PGs, Sales Staff,
+ *    Cashiers, Shoppers) are visible anywhere in the mall and ZERO NPC collisions occur.
+ * 2) While admiring in a boutique mirror or Sport Pavilion mirror (`isMirrorMode || isSportMirrorMode`),
+ *    NO NPC walks near the player or blocks the mirror/camera reflection.
+ */
+export const liveNpcSuppressionState = {
+  inCar: false,
+  isMirrorMode: false,
+  mirrorShopId: null as ShopId | null,
+  isSportMirrorMode: false,
+  playerX: 0,
+  playerZ: 0
+};
+
+export function isNpcSuppressedAt(
+  npcX: number,
+  npcZ: number,
+  npcShopId?: ShopId | null
+): boolean {
+  if (liveNpcSuppressionState.inCar) {
+    return true;
+  }
+  if (liveNpcSuppressionState.isMirrorMode) {
+    const dxP = npcX - liveNpcSuppressionState.playerX;
+    const dzP = npcZ - liveNpcSuppressionState.playerZ;
+    if (dxP * dxP + dzP * dzP <= 7.8 * 7.8) {
+      return true;
+    }
+    const mShopId = liveNpcSuppressionState.mirrorShopId;
+    if (mShopId) {
+      if (npcShopId && npcShopId === mShopId) {
+        return true;
+      }
+      const shop = SHOPS_LAYOUT.find((s) => s.id === mShopId);
+      if (shop) {
+        const dxM = npcX - shop.mirrorPosition[0];
+        const dzM = npcZ - shop.mirrorPosition[2];
+        if (dxM * dxM + dzM * dzM <= 7.8 * 7.8) {
+          return true;
+        }
+        const dxS = npcX - shop.mirrorStandPosition[0];
+        const dzS = npcZ - shop.mirrorStandPosition[2];
+        if (dxS * dxS + dzS * dzS <= 7.8 * 7.8) {
+          return true;
+        }
+        if (
+          npcX >= shop.bounds.minX - 2.6 &&
+          npcX <= shop.bounds.maxX + 2.6 &&
+          npcZ >= shop.bounds.minZ - 2.6 &&
+          npcZ <= shop.bounds.maxZ + 2.6
+        ) {
+          return true;
+        }
+      }
+    }
+  }
+  if (liveNpcSuppressionState.isSportMirrorMode) {
+    const dxP = npcX - liveNpcSuppressionState.playerX;
+    const dzP = npcZ - liveNpcSuppressionState.playerZ;
+    if (dxP * dxP + dzP * dzP <= 8.2 * 8.2) {
+      return true;
+    }
+    // Circular Sport Pavilion center (X = 0, Z = -45.5, radius = 7.5m + 2.2m buffer)
+    const dxSp = npcX;
+    const dzSp = npcZ - -45.5;
+    if (dxSp * dxSp + dzSp * dzSp <= 9.7 * 9.7) {
+      return true;
+    }
+  }
+  return false;
+}
+
 export type ExtraPlayerColliderFn = (
   x: number,
   z: number,
@@ -398,15 +472,15 @@ function buildCollisionBoxes(): AABB[] {
     // (Phantom atrium-concrete-col-nw/ne/sw/se boxes removed — those columns no longer exist visually, eliminating invisible blockers at Bakery/Watch/Canifa/WinMart corners!)
 
     // Panoramic Observation Glass Elevator Shaft ("THANG MÁY KÍNH NGOÀI TRỜI") at (-18.5, 0)
-    // Dual-sided doors on BOTH West (-X) and East (+X) for Cabin A (North Bay Z ∈ [-2.35, -0.20])!
-    { id: 'wall-glass-elevator-west-south-bay', minX: -20.86, maxX: -20.66, minZ: -0.14, maxZ: 2.56 },
-    { id: 'wall-glass-elevator-cabina-west-door', minX: -20.86, maxX: -20.66, minZ: -2.42, maxZ: -0.14 },
-    { id: 'wall-glass-elevator-north', minX: -20.86, maxX: -16.14, minZ: -2.56, maxZ: -2.38 },
-    { id: 'wall-glass-elevator-south-bay', minX: -20.86, maxX: -16.14, minZ: -0.14, maxZ: 2.56 },
-    { id: 'wall-glass-elevator-cabina-door', minX: -16.34, maxX: -16.14, minZ: -2.42, maxZ: -0.14 },
+    // Dual-sided wide-clearance doors on BOTH West (-X) and East (+X) for Cabin A (North Bay Z ∈ [-2.42, -0.08])!
+    { id: 'wall-glass-elevator-west-south-bay', minX: -20.86, maxX: -20.66, minZ: -0.06, maxZ: 2.56 },
+    { id: 'wall-glass-elevator-cabina-west-door', minX: -20.86, maxX: -20.66, minZ: -2.44, maxZ: -0.06 },
+    { id: 'wall-glass-elevator-north', minX: -20.86, maxX: -16.14, minZ: -2.56, maxZ: -2.44 },
+    { id: 'wall-glass-elevator-south-bay', minX: -20.86, maxX: -16.14, minZ: -0.06, maxZ: 2.56 },
+    { id: 'wall-glass-elevator-cabina-door', minX: -16.34, maxX: -16.14, minZ: -2.44, maxZ: -0.06 },
 
-    // Dual Moving Escalators ("THANG CUỘN LÊN TẦNG TRÊN") at (+24.5, 0) — leave UP entry X ∈ [18.4, 19.8] clear to step onto escalator!
-    { id: 'wall-escalator-body', minX: 19.85, maxX: 30.8, minZ: -2.45, maxZ: 2.45 },
+    // Dual Moving Escalators ("THANG CUỘN LÊN TẦNG TRÊN") at (+24.5, 0) — solid truss & entry comb-plate so player never sinks inside!
+    { id: 'wall-escalator-body', minX: 18.95, maxX: 30.8, minZ: -2.45, maxZ: 2.45 },
     { id: 'wall-escalator-down-exit', minX: 18.2, maxX: 19.95, minZ: 0.15, maxZ: 2.45 },
 
     // Hyundai Tucson Showroom Backdrop Wall — rotated West (-X), backdrop now sits cleanly behind the car on the East side (X ≈ -32.2)!
@@ -437,16 +511,12 @@ function buildCollisionBoxes(): AABB[] {
     { id: 'sport-se-scooter-plinth', minX: 2.05, maxX: 4.55, minZ: -43.55, maxZ: -41.05 },
     { id: 'sport-sw-patin-plinth', minX: -4.55, maxX: -2.05, minZ: -43.55, maxZ: -41.05 },
 
-    // Open-Frontage Architectural Planter Boxes across Ô 4 Bakery, Ô 5 Lẩu Thái, Ô 6 Pizza & WinMart Corner
+    // Open-Frontage Architectural Planter Boxes across Ô 4 Bakery, Ô 5+6 GAME CENTER & WinMart Corner
     { id: 'frontage-planter-bakery-1', minX: -26.92, maxX: -24.28, minZ: -13.40, maxZ: -12.90 },
     { id: 'frontage-planter-bakery-2', minX: -16.72, maxX: -14.08, minZ: -13.40, maxZ: -12.90 },
     { id: 'frontage-planter-bakery-3', minX: -13.40, maxX: -12.90, minZ: -26.72, maxZ: -24.08 },
-    { id: 'frontage-planter-hotpot-1', minX: 14.12, maxX: 16.68, minZ: -38.33, maxZ: -37.83 },
-    { id: 'frontage-planter-hotpot-2', minX: 24.32, maxX: 26.88, minZ: -38.33, maxZ: -37.83 },
-    { id: 'frontage-planter-hotpot-3', minX: 12.90, maxX: 13.40, minZ: -51.28, maxZ: -48.72 },
-    { id: 'frontage-planter-pizza-1', minX: 39.12, maxX: 41.68, minZ: -38.33, maxZ: -37.83 },
-    { id: 'frontage-planter-pizza-2', minX: 49.32, maxX: 51.88, minZ: -38.33, maxZ: -37.83 },
-    { id: 'frontage-planter-pizza-3', minX: 37.90, maxX: 38.40, minZ: -51.28, maxZ: -48.72 },
+    { id: 'frontage-planter-gamecenter-w', minX: 13.60, maxX: 16.20, minZ: -38.35, maxZ: -37.82 },
+    { id: 'frontage-planter-gamecenter-e', minX: 49.80, maxX: 52.40, minZ: -38.35, maxZ: -37.82 },
     { id: 'frontage-planter-winmart-corner', minX: 13.05, maxX: 13.55, minZ: 13.08, maxZ: 15.32 },
 
     // ── WEST WALL SERVICES (North & South of Cửa chính 5m) ──
@@ -509,7 +579,7 @@ function buildCollisionBoxes(): AABB[] {
     { id: 'wall-wc-south', minX: -18.85, maxX: -12.85, minZ: -33.75, maxZ: -33.38 },
     { id: 'wall-wc-center-divider', minX: -18.85, maxX: -13.95, minZ: -41.15, maxZ: -40.85 },
     { id: 'wall-wc-east-1', minX: -13.28, maxX: -12.85, minZ: -48.65, maxZ: -45.6 },
-    { id: 'wall-wc-east-2', minX: -13.28, maxX: -12.85, minZ: -42.55, maxZ: -39.45 },
+    { id: 'wall-wc-east-2', minX: -14.05, maxX: -12.85, minZ: -42.64, maxZ: -39.36 },
     { id: 'wall-wc-east-3', minX: -13.28, maxX: -12.85, minZ: -36.4, maxZ: -33.38 },
     { id: 'wc-men-vanity', minX: -18.4, maxX: -14.7, minZ: -41.88, maxZ: -41.15 },
     { id: 'wc-women-vanity', minX: -18.4, maxX: -14.7, minZ: -40.85, maxZ: -40.12 },
@@ -517,21 +587,21 @@ function buildCollisionBoxes(): AABB[] {
     { id: 'wc-men-urinals', minX: -16.8, maxX: -14.3, minZ: -48.25, maxZ: -47.65 },
     { id: 'wc-women-stalls', minX: -18.75, maxX: -17.05, minZ: -39.1, maxZ: -33.8 },
 
-    // Ô 5 Lẩu Thái: Exact-fit North backing behind sauce bar only; open around all remaining edges!
-    { id: 'wall-hotpot-north', minX: 16.45, maxX: 24.55, minZ: -48.08, maxZ: -47.76 },
-    { id: 'hotpot-sauce-bar', minX: 16.5, maxX: 24.5, minZ: -47.55, maxZ: -45.85 },
-    { id: 'hotpot-booth-1', minX: 16.08, maxX: 18.12, minZ: -42.76, maxZ: -40.44 },
-    { id: 'hotpot-booth-2', minX: 23.08, maxX: 25.12, minZ: -42.76, maxZ: -40.44 },
-    { id: 'hotpot-booth-3', minX: 16.08, maxX: 18.12, minZ: -37.96, maxZ: -35.64 },
-    { id: 'hotpot-booth-4', minX: 23.08, maxX: 25.12, minZ: -37.96, maxZ: -35.64 },
-
-    // Ô 6 Pizza & Mỳ Ý: Exact-fit North backing behind pizza oven only; open around all remaining edges!
-    { id: 'wall-pizza-north', minX: 34.65, maxX: 43.35, minZ: -48.08, maxZ: -47.76 },
-    { id: 'pizza-oven-counter', minX: 34.75, maxX: 43.25, minZ: -47.25, maxZ: -45.35 },
-    { id: 'pizza-table-1', minX: 34.68, maxX: 36.52, minZ: -41.76, maxZ: -39.84 },
-    { id: 'pizza-table-2', minX: 41.68, maxX: 43.52, minZ: -41.76, maxZ: -39.84 },
-    { id: 'pizza-table-3', minX: 34.68, maxX: 36.52, minZ: -37.36, maxZ: -35.44 },
-    { id: 'pizza-table-4', minX: 41.68, maxX: 43.52, minZ: -37.36, maxZ: -35.44 },
+    // Ô 5 + Ô 6 MERGED — GAME CENTER (X ∈ [13.0, 53.0], Z ∈ [-53.0, -38.0], world-space colliders)
+    // Center-North Luxury Jade-Onyx Bar (GLB quay_bar_game.glb at [33.0, 0, -50.1])
+    { id: 'gamecenter-bar-wall', minX: 29.75, maxX: 36.25, minZ: -51.58, maxZ: -50.95 },
+    { id: 'gamecenter-token-bar', minX: 29.75, maxX: 36.25, minZ: -49.38, maxZ: -48.62 },
+    // West Wing: 2 Detailed Walk-Around 3D Glass Claw Machine Cabinets + Fish Shooting Arcade Table #1
+    { id: 'gamecenter-claw-island-1', minX: 16.62, maxX: 18.38, minZ: -49.56, maxZ: -47.92 },
+    { id: 'gamecenter-claw-island-2', minX: 23.02, maxX: 24.78, minZ: -49.56, maxZ: -47.92 },
+    { id: 'gamecenter-fish-table-1', minX: 18.95, maxX: 22.65, minZ: -43.75, maxZ: -41.25 },
+    // Center Stage: Enlarged & Taller Realistic Professional 9-Foot Billiards Table (GLB ban_bia_chuyen_nghiep.glb?v=3 at [33.0, 0, -43.2])
+    { id: 'gamecenter-billiards-table', minX: 31.13, maxX: 34.87, minZ: -44.26, maxZ: -42.14 },
+    // East Wing: 3 Gun Shooting Arcade Cabinets + Fish Shooting Table #2
+    { id: 'gamecenter-gun-1', minX: 40.8, maxX: 42.4, minZ: -47.2, maxZ: -45.1 },
+    { id: 'gamecenter-gun-2', minX: 44.8, maxX: 46.4, minZ: -47.2, maxZ: -45.1 },
+    { id: 'gamecenter-gun-3', minX: 48.6, maxX: 50.6, minZ: -47.2, maxZ: -45.1 },
+    { id: 'gamecenter-fish-table-2', minX: 43.75, maxX: 47.45, minZ: -42.85, maxZ: -40.35 },
 
     // ── ROW 2: NORTH INNER SHOPS ──
     // Ô 4 Bánh mỳ & Kem tươi (La italiö Gelato + BreadTalk): 1:1 exact-fit colliders matched to visual furniture!
@@ -715,30 +785,30 @@ function buildCollisionBoxes(): AABB[] {
     transformLocalBox('winmart-north-low-shelf-1', tw, 13.38, 14.12, 12.58, 17.02),
     transformLocalBox('winmart-north-low-shelf-2', tw, 13.38, 14.12, 26.28, 30.52),
     transformLocalBox('winmart-north-low-shelf-3', tw, 13.38, 14.12, 31.68, 35.92),
-    // South & East wall coolers/shelves inside WinMart
-    transformLocalBox('winmart-south-wall-coolers', tw, -14.2, -13.15, 13.2, 36.8),
-    transformLocalBox('winmart-east-wall-coolers', tw, -13.6, 13.2, 37.85, 39.2),
+    // South & East wall coolers/shelves inside WinMart (cover curved MEATDeli + wall showcases cleanly)
+    transformLocalBox('winmart-south-wall-coolers', tw, -14.25, -13.05, 13.0, 36.8),
+    transformLocalBox('winmart-east-wall-coolers', tw, -13.6, 13.2, 37.35, 39.2),
     // Open concourse frontage (lz ≈ 10.2..11.8) is kept 100% clear of tall cabinets!
-    transformLocalBox('winmart-cart-bay', tw, 4.42, 5.38, 10.76, 11.38),
+    transformLocalBox('winmart-cart-bay', tw, 4.35, 6.45, 10.55, 11.55),
     transformLocalBox('winmart-checkout-1', tw, -4.02, -2.88, 12.02, 14.10),
     transformLocalBox('winmart-checkout-2', tw, -0.57, 0.57, 12.02, 14.10),
     transformLocalBox('winmart-checkout-3', tw, 2.88, 4.02, 12.02, 14.10),
-    // Tightened exact floor stall colliders (no oversized invisible boundaries around small mid-floor displays!)
-    transformLocalBox('winmart-produce-1', tw, -9.28, -7.92, 16.05, 19.15),
-    transformLocalBox('winmart-produce-2', tw, -9.28, -7.92, 20.85, 23.95),
-    transformLocalBox('winmart-promo-island', tw, -1.25, 1.45, 17.18, 18.72),
-    transformLocalBox('winmart-tropical-fruit', tw, 7.78, 9.22, 16.30, 19.40),
-    transformLocalBox('winmart-sanaky-west-1', tw, -9.15, -8.05, 26.58, 28.32),
-    transformLocalBox('winmart-sanaky-west-2', tw, -9.15, -8.05, 29.68, 31.42),
-    transformLocalBox('winmart-sanaky-west-3', tw, -9.15, -8.05, 32.78, 34.52),
-    transformLocalBox('winmart-gondola-a1', tw, -3.86, -2.94, 22.36, 26.44),
-    transformLocalBox('winmart-gondola-a2', tw, 0.14, 1.06, 22.36, 26.44),
-    transformLocalBox('winmart-gondola-a3', tw, 4.14, 5.06, 22.36, 26.44),
-    transformLocalBox('winmart-gondola-a4', tw, 8.34, 9.26, 22.36, 26.44),
-    transformLocalBox('winmart-gondola-b1', tw, -3.86, -2.94, 29.56, 33.64),
-    transformLocalBox('winmart-gondola-b2', tw, 0.14, 1.06, 29.56, 33.64),
-    transformLocalBox('winmart-gondola-b3', tw, 4.14, 5.06, 29.56, 33.64),
-    transformLocalBox('winmart-gondola-b4', tw, 8.34, 9.26, 29.56, 33.64)
+    // Tightened exact floor stall colliders matching visual shelves & islands 1:1
+    transformLocalBox('winmart-produce-1', tw, -9.35, -7.85, 15.95, 19.25),
+    transformLocalBox('winmart-produce-2', tw, -9.35, -7.85, 20.75, 24.05),
+    transformLocalBox('winmart-promo-island', tw, -1.05, 1.25, 17.10, 18.80),
+    transformLocalBox('winmart-tropical-fruit', tw, 7.70, 9.30, 16.25, 19.45),
+    transformLocalBox('winmart-sanaky-west-1', tw, -9.32, -7.88, 26.40, 28.50),
+    transformLocalBox('winmart-sanaky-west-2', tw, -9.32, -7.88, 29.50, 31.60),
+    transformLocalBox('winmart-sanaky-west-3', tw, -9.32, -7.88, 32.60, 34.70),
+    transformLocalBox('winmart-gondola-a1', tw, -3.92, -2.88, 22.26, 26.54),
+    transformLocalBox('winmart-gondola-a2', tw, 0.08, 1.12, 22.26, 26.54),
+    transformLocalBox('winmart-gondola-a3', tw, 4.08, 5.12, 22.26, 26.54),
+    transformLocalBox('winmart-gondola-a4', tw, 8.28, 9.32, 22.26, 26.54),
+    transformLocalBox('winmart-gondola-b1', tw, -3.92, -2.88, 29.46, 33.74),
+    transformLocalBox('winmart-gondola-b2', tw, 0.08, 1.12, 29.46, 33.74),
+    transformLocalBox('winmart-gondola-b3', tw, 4.08, 5.12, 29.46, 33.74),
+    transformLocalBox('winmart-gondola-b4', tw, 8.28, 9.32, 29.46, 33.74)
   ];
 
   // Add tight UNIQLO checkout counter collision box (removed legacy phantom shelf-clothing-0..3 boxes that blocked open aisles!)
@@ -767,8 +837,6 @@ function buildCollisionBoxes(): AABB[] {
   };
   shiftIds(['atrium-massage-chair-', 'atm-cash-corner'], SHOP_SHIFT.westWallDx, 0);
   shiftIds(['wall-bbq-', 'bbq-', 'wall-wc-', 'wc-'], 0, SHOP_SHIFT.northRowDz);
-  shiftIds(['wall-hotpot-', 'hotpot-'], 0, SHOP_SHIFT.northRowDz);
-  shiftIds(['wall-pizza-', 'pizza-'], SHOP_SHIFT.eastColDx, SHOP_SHIFT.northRowDz);
   shiftIds(['wall-salon-', 'beauty-'], SHOP_SHIFT.westColDx, SHOP_SHIFT.southRowDz);
   shiftIds(['wall-highlands-', 'highlands-'], SHOP_SHIFT.westColDx, 0);
   shiftIds(['wall-uniqlo-'], SHOP_SHIFT.westColDx, 0);
@@ -794,7 +862,10 @@ export function resolveObstacleCollision(
   let z = Math.max(MALL_BOUNDS.minZ + radius, Math.min(MALL_BOUNDS.maxZ - radius, targetZ));
 
   const elevatorDoorOpenFloor1 =
-    liveElevatorState.currentFloor === 1 && liveElevatorState.doorOpen > 0.65;
+    liveElevatorState.currentFloor === 1 &&
+    (liveElevatorState.doorOpen > 0.20 ||
+      liveElevatorState.phase === 'doors_opening' ||
+      liveElevatorState.phase === 'doors_open');
 
   for (let pass = 0; pass < 2; pass++) {
     for (const box of COLLISION_BOXES) {
@@ -952,19 +1023,25 @@ export function resolvePlayerCollision(
     for (let ci = 0; ci < EXTRA_PLAYER_COLLIDERS.length; ci++) {
       [x, z] = EXTRA_PLAYER_COLLIDERS[ci](x, z, radius, skipBoxId);
     }
-    for (const npc of LIVE_NPC_COLLIDERS.values()) {
-      const dx = x - npc.x;
-      const dz = z - npc.z;
-      const minDist = radius + npc.radius;
-      const distSq = dx * dx + dz * dz;
-      if (distSq < minDist * minDist) {
-        if (distSq > 1e-6) {
-          const dist = Math.sqrt(distSq);
-          const push = minDist - dist;
-          x += (dx / dist) * push;
-          z += (dz / dist) * push;
-        } else {
-          x += minDist;
+    if (
+      !liveNpcSuppressionState.inCar &&
+      !liveNpcSuppressionState.isMirrorMode &&
+      !liveNpcSuppressionState.isSportMirrorMode
+    ) {
+      for (const npc of LIVE_NPC_COLLIDERS.values()) {
+        const dx = x - npc.x;
+        const dz = z - npc.z;
+        const minDist = radius + npc.radius;
+        const distSq = dx * dx + dz * dz;
+        if (distSq < minDist * minDist) {
+          if (distSq > 1e-6) {
+            const dist = Math.sqrt(distSq);
+            const push = minDist - dist;
+            x += (dx / dist) * push;
+            z += (dz / dist) * push;
+          } else {
+            x += minDist;
+          }
         }
       }
     }
@@ -1071,6 +1148,10 @@ export function hasUnobstructedReach(
 }
 
 export function detectShopAtPosition(x: number, z: number): ShopId | null {
+  // Ô 7 Watch & Eyewear Boutique shares the 'sports' luxury catalog
+  if (x >= 13.0 && x <= 28.0 && z >= -28.0 && z <= -13.0) {
+    return 'sports';
+  }
   for (const shop of SHOPS_LAYOUT) {
     const { minX, maxX, minZ, maxZ } = shop.bounds;
     if (x >= minX && x <= maxX && z >= minZ && z <= maxZ) {
@@ -1082,7 +1163,7 @@ export function detectShopAtPosition(x: number, z: number): ShopId | null {
 
 /**
  * Verifies that the player stands STRICTLY inside the target shop's footprint AND
- * within close reach (<= 2.75m) of a shelf, rack, showcase, display island, or counter
+ * within comfortable reach (<= 4.2m) of a shelf, rack, showcase, display island, or counter
  * inside that shop before allowing any menu or purchase UI to open.
  */
 export function isPlayerInsideShopAndNearShelf(shopId: ShopId, x: number, z: number): boolean {
@@ -1103,7 +1184,7 @@ export function isPlayerInsideShopAndNearShelf(shopId: ShopId, x: number, z: num
   }
   if (!activeBounds) return false;
 
-  const MAX_SHELF_DIST = 2.75;
+  const MAX_SHELF_DIST = 4.2;
   const maxDistSq = MAX_SHELF_DIST * MAX_SHELF_DIST;
 
   // Check distance to any non-wall interior shelf/rack/showcase/counter collider inside this shop

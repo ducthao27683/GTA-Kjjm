@@ -648,6 +648,8 @@ function BeautySalonNpc({
   });
   const isCharacterView = useGameStore((s) => s.isCharacterView);
   const isMirrorMode = useGameStore((s) => s.isMirrorMode);
+  const isInCar = useGameStore((s) => s.carBoardingState !== 'outside');
+  const isBeautyMirror = useGameStore((s) => s.isMirrorMode && s.mirrorShopId === 'beauty');
 
   const palette = useMemo(
     () =>
@@ -732,7 +734,7 @@ function BeautySalonNpc({
   if (recline) {
     // Lying comfortably on Shampoo Wash Bed or Facial Mask Treatment Bed (z = +0.76 centers head on pillow!)
     return (
-      <group position={position} rotation={[0, rotationY, 0]} name={`beauty-npc-${id}`}>
+      <group position={position} rotation={[0, rotationY, 0]} name={`beauty-npc-${id}`} visible={!isInCar && !isBeautyMirror}>
         <group position={[0, 0.77, 0.76]} rotation={[-Math.PI / 2, 0, 0]}>
           <ChibiAvatar
             palette={palette}
@@ -779,7 +781,7 @@ function BeautySalonNpc({
           rigRefs={rigRefs}
         />
       </group>
-      {role === 'staff' && !isCharacterView && !isMirrorMode && (
+      {role === 'staff' && !isCharacterView && !isMirrorMode && !isInCar && (
         <Billboard position={[0, 1.88, 0]}>
           <Text fontSize={0.095} fontWeight={700} color="#fef3c7" anchorX="center" anchorY="middle">
             {name}

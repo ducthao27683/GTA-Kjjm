@@ -1,0 +1,983 @@
+{
+  "version": 1,
+  "baseUrl": "/assets/Tang1/images/models",
+  "lodThresholdsMeters": {
+    "lod0Far": 20,
+    "lod1Mid": 10.5,
+    "lod2Near": 0
+  },
+  "totalAssets": 46,
+  "totalGlbFiles": 138,
+  "totalBytes": 0,
+  "assets": {
+    "shared/table": {
+      "id": "shared/table",
+      "folder": "shared",
+      "name": "table",
+      "category": "furniture",
+      "lods": [
+        "/assets/Tang1/images/models/shared/table_lod0.glb",
+        "/assets/Tang1/images/models/shared/table_lod1.glb",
+        "/assets/Tang1/images/models/shared/table_lod2.glb"
+      ],
+      "bytes": [
+        1636,
+        8932,
+        24680
+      ],
+      "triangles": [
+        12,
+        252,
+        744
+      ]
+    },
+    "shared/chair": {
+      "id": "shared/chair",
+      "folder": "shared",
+      "name": "chair",
+      "category": "furniture",
+      "lods": [
+        "/assets/Tang1/images/models/shared/chair_lod0.glb",
+        "/assets/Tang1/images/models/shared/chair_lod1.glb",
+        "/assets/Tang1/images/models/shared/chair_lod2.glb"
+      ],
+      "bytes": [
+        2608,
+        11788,
+        26568
+      ],
+      "triangles": [
+        24,
+        376,
+        752
+      ]
+    },
+    "shared/cabinet": {
+      "id": "shared/cabinet",
+      "folder": "shared",
+      "name": "cabinet",
+      "category": "furniture",
+      "lods": [
+        "/assets/Tang1/images/models/shared/cabinet_lod0.glb",
+        "/assets/Tang1/images/models/shared/cabinet_lod1.glb",
+        "/assets/Tang1/images/models/shared/cabinet_lod2.glb"
+      ],
+      "bytes": [
+        1480,
+        5792,
+        12428
+      ],
+      "triangles": [
+        12,
+        148,
+        264
+      ]
+    },
+    "shared/shelf": {
+      "id": "shared/shelf",
+      "folder": "shared",
+      "name": "shelf",
+      "category": "furniture",
+      "lods": [
+        "/assets/Tang1/images/models/shared/shelf_lod0.glb",
+        "/assets/Tang1/images/models/shared/shelf_lod1.glb",
+        "/assets/Tang1/images/models/shared/shelf_lod2.glb"
+      ],
+      "bytes": [
+        1648,
+        8960,
+        39028
+      ],
+      "triangles": [
+        12,
+        96,
+        456
+      ]
+    },
+    "shared/signboard": {
+      "id": "shared/signboard",
+      "folder": "shared",
+      "name": "signboard",
+      "category": "signage",
+      "lods": [
+        "/assets/Tang1/images/models/shared/signboard_lod0.glb",
+        "/assets/Tang1/images/models/shared/signboard_lod1.glb",
+        "/assets/Tang1/images/models/shared/signboard_lod2.glb"
+      ],
+      "bytes": [
+        1484,
+        7348,
+        17620
+      ],
+      "triangles": [
+        12,
+        160,
+        328
+      ]
+    },
+    "shared/perimeter_wall": {
+      "id": "shared/perimeter_wall",
+      "folder": "shared",
+      "name": "perimeter_wall",
+      "category": "architecture",
+      "lods": [
+        "/assets/Tang1/images/models/shared/perimeter_wall_lod0.glb",
+        "/assets/Tang1/images/models/shared/perimeter_wall_lod1.glb",
+        "/assets/Tang1/images/models/shared/perimeter_wall_lod2.glb"
+      ],
+      "bytes": [
+        1440,
+        3616,
+        26608
+      ],
+      "triangles": [
+        12,
+        36,
+        384
+      ]
+    },
+    "shared/planter": {
+      "id": "shared/planter",
+      "folder": "shared",
+      "name": "planter",
+      "category": "decor",
+      "lods": [
+        "/assets/Tang1/images/models/shared/planter_lod0.glb",
+        "/assets/Tang1/images/models/shared/planter_lod1.glb",
+        "/assets/Tang1/images/models/shared/planter_lod2.glb"
+      ],
+      "bytes": [
+        3016,
+        9060,
+        26544
+      ],
+      "triangles": [
+        82,
+        428,
+        1356
+      ]
+    },
+    "shared/partition": {
+      "id": "shared/partition",
+      "folder": "shared",
+      "name": "partition",
+      "category": "architecture",
+      "lods": [
+        "/assets/Tang1/images/models/shared/partition_lod0.glb",
+        "/assets/Tang1/images/models/shared/partition_lod1.glb",
+        "/assets/Tang1/images/models/shared/partition_lod2.glb"
+      ],
+      "bytes": [
+        1604,
+        13028,
+        20816
+      ],
+      "triangles": [
+        12,
+        156,
+        328
+      ]
+    },
+    "shared/picture_frame": {
+      "id": "shared/picture_frame",
+      "folder": "shared",
+      "name": "picture_frame",
+      "category": "decor",
+      "lods": [
+        "/assets/Tang1/images/models/shared/picture_frame_lod0.glb",
+        "/assets/Tang1/images/models/shared/picture_frame_lod1.glb",
+        "/assets/Tang1/images/models/shared/picture_frame_lod2.glb"
+      ],
+      "bytes": [
+        1492,
+        4136,
+        17544
+      ],
+      "triangles": [
+        12,
+        36,
+        596
+      ]
+    },
+    "shared/machine_atm": {
+      "id": "shared/machine_atm",
+      "folder": "shared",
+      "name": "machine_atm",
+      "category": "machine",
+      "lods": [
+        "/assets/Tang1/images/models/shared/machine_atm_lod0.glb",
+        "/assets/Tang1/images/models/shared/machine_atm_lod1.glb",
+        "/assets/Tang1/images/models/shared/machine_atm_lod2.glb"
+      ],
+      "bytes": [
+        1476,
+        4672,
+        15088
+      ],
+      "triangles": [
+        12,
+        36,
+        232
+      ]
+    },
+    "shared/machine_massage": {
+      "id": "shared/machine_massage",
+      "folder": "shared",
+      "name": "machine_massage",
+      "category": "machine",
+      "lods": [
+        "/assets/Tang1/images/models/shared/machine_massage_lod0.glb",
+        "/assets/Tang1/images/models/shared/machine_massage_lod1.glb",
+        "/assets/Tang1/images/models/shared/machine_massage_lod2.glb"
+      ],
+      "bytes": [
+        1496,
+        10776,
+        27508
+      ],
+      "triangles": [
+        12,
+        384,
+        924
+      ]
+    },
+    "shared/npc_sales": {
+      "id": "shared/npc_sales",
+      "folder": "shared",
+      "name": "npc_sales",
+      "category": "npc",
+      "lods": [
+        "/assets/Tang1/images/models/shared/npc_sales_lod0.glb",
+        "/assets/Tang1/images/models/shared/npc_sales_lod1.glb",
+        "/assets/Tang1/images/models/shared/npc_sales_lod2.glb"
+      ],
+      "bytes": [
+        2988,
+        13268,
+        29684
+      ],
+      "triangles": [
+        72,
+        472,
+        1516
+      ]
+    },
+    "shared/npc_pg": {
+      "id": "shared/npc_pg",
+      "folder": "shared",
+      "name": "npc_pg",
+      "category": "npc",
+      "lods": [
+        "/assets/Tang1/images/models/shared/npc_pg_lod0.glb",
+        "/assets/Tang1/images/models/shared/npc_pg_lod1.glb",
+        "/assets/Tang1/images/models/shared/npc_pg_lod2.glb"
+      ],
+      "bytes": [
+        2964,
+        14684,
+        28968
+      ],
+      "triangles": [
+        72,
+        512,
+        1404
+      ]
+    },
+    "shared/npc_customer": {
+      "id": "shared/npc_customer",
+      "folder": "shared",
+      "name": "npc_customer",
+      "category": "npc",
+      "lods": [
+        "/assets/Tang1/images/models/shared/npc_customer_lod0.glb",
+        "/assets/Tang1/images/models/shared/npc_customer_lod1.glb",
+        "/assets/Tang1/images/models/shared/npc_customer_lod2.glb"
+      ],
+      "bytes": [
+        2984,
+        13264,
+        29140
+      ],
+      "triangles": [
+        72,
+        472,
+        1424
+      ]
+    },
+    "shared/npc_security_guard": {
+      "id": "shared/npc_security_guard",
+      "folder": "shared",
+      "name": "npc_security_guard",
+      "category": "npc",
+      "lods": [
+        "/assets/Tang1/images/models/shared/npc_security_guard_lod0.glb",
+        "/assets/Tang1/images/models/shared/npc_security_guard_lod1.glb",
+        "/assets/Tang1/images/models/shared/npc_security_guard_lod2.glb"
+      ],
+      "bytes": [
+        4580,
+        22716,
+        68484
+      ],
+      "triangles": [
+        114,
+        636,
+        2360
+      ]
+    },
+    "shared/vnd_500k_note": {
+      "id": "shared/vnd_500k_note",
+      "folder": "shared",
+      "name": "vnd_500k_note",
+      "category": "prop",
+      "lods": [
+        "/assets/Tang1/images/models/shared/vnd_500k_note_lod0.glb",
+        "/assets/Tang1/images/models/shared/vnd_500k_note_lod1.glb",
+        "/assets/Tang1/images/models/shared/vnd_500k_note_lod2.glb"
+      ],
+      "bytes": [
+        1480,
+        5472,
+        10528
+      ],
+      "triangles": [
+        12,
+        48,
+        140
+      ]
+    },
+    "bbq/bbq_grill_table": {
+      "id": "bbq/bbq_grill_table",
+      "folder": "bbq",
+      "name": "bbq_grill_table",
+      "category": "furniture",
+      "lods": [
+        "/assets/Tang1/images/models/bbq/bbq_grill_table_lod0.glb",
+        "/assets/Tang1/images/models/bbq/bbq_grill_table_lod1.glb",
+        "/assets/Tang1/images/models/bbq/bbq_grill_table_lod2.glb"
+      ],
+      "bytes": [
+        1484,
+        12600,
+        39068
+      ],
+      "triangles": [
+        12,
+        332,
+        1108
+      ]
+    },
+    "bbq/bbq_shoji_booth": {
+      "id": "bbq/bbq_shoji_booth",
+      "folder": "bbq",
+      "name": "bbq_shoji_booth",
+      "category": "furniture",
+      "lods": [
+        "/assets/Tang1/images/models/bbq/bbq_shoji_booth_lod0.glb",
+        "/assets/Tang1/images/models/bbq/bbq_shoji_booth_lod1.glb",
+        "/assets/Tang1/images/models/bbq/bbq_shoji_booth_lod2.glb"
+      ],
+      "bytes": [
+        1480,
+        4656,
+        24608
+      ],
+      "triangles": [
+        12,
+        48,
+        664
+      ]
+    },
+    "bbq/bbq_exhaust_hood": {
+      "id": "bbq/bbq_exhaust_hood",
+      "folder": "bbq",
+      "name": "bbq_exhaust_hood",
+      "category": "machine",
+      "lods": [
+        "/assets/Tang1/images/models/bbq/bbq_exhaust_hood_lod0.glb",
+        "/assets/Tang1/images/models/bbq/bbq_exhaust_hood_lod1.glb",
+        "/assets/Tang1/images/models/bbq/bbq_exhaust_hood_lod2.glb"
+      ],
+      "bytes": [
+        1804,
+        3648,
+        10152
+      ],
+      "triangles": [
+        28,
+        80,
+        344
+      ]
+    },
+    "highlands/cafe_bar_counter": {
+      "id": "highlands/cafe_bar_counter",
+      "folder": "highlands",
+      "name": "cafe_bar_counter",
+      "category": "furniture",
+      "lods": [
+        "/assets/Tang1/images/models/highlands/cafe_bar_counter_lod0.glb",
+        "/assets/Tang1/images/models/highlands/cafe_bar_counter_lod1.glb",
+        "/assets/Tang1/images/models/highlands/cafe_bar_counter_lod2.glb"
+      ],
+      "bytes": [
+        1488,
+        4624,
+        22740
+      ],
+      "triangles": [
+        12,
+        136,
+        352
+      ]
+    },
+    "highlands/cafe_round_table": {
+      "id": "highlands/cafe_round_table",
+      "folder": "highlands",
+      "name": "cafe_round_table",
+      "category": "furniture",
+      "lods": [
+        "/assets/Tang1/images/models/highlands/cafe_round_table_lod0.glb",
+        "/assets/Tang1/images/models/highlands/cafe_round_table_lod1.glb",
+        "/assets/Tang1/images/models/highlands/cafe_round_table_lod2.glb"
+      ],
+      "bytes": [
+        1832,
+        5748,
+        12564
+      ],
+      "triangles": [
+        32,
+        144,
+        432
+      ]
+    },
+    "highlands/cafe_espresso_machine": {
+      "id": "highlands/cafe_espresso_machine",
+      "folder": "highlands",
+      "name": "cafe_espresso_machine",
+      "category": "machine",
+      "lods": [
+        "/assets/Tang1/images/models/highlands/cafe_espresso_machine_lod0.glb",
+        "/assets/Tang1/images/models/highlands/cafe_espresso_machine_lod1.glb",
+        "/assets/Tang1/images/models/highlands/cafe_espresso_machine_lod2.glb"
+      ],
+      "bytes": [
+        1460,
+        3244,
+        14816
+      ],
+      "triangles": [
+        12,
+        24,
+        288
+      ]
+    },
+    "bakery/bakery_gelato_case": {
+      "id": "bakery/bakery_gelato_case",
+      "folder": "bakery",
+      "name": "bakery_gelato_case",
+      "category": "machine",
+      "lods": [
+        "/assets/Tang1/images/models/bakery/bakery_gelato_case_lod0.glb",
+        "/assets/Tang1/images/models/bakery/bakery_gelato_case_lod1.glb",
+        "/assets/Tang1/images/models/bakery/bakery_gelato_case_lod2.glb"
+      ],
+      "bytes": [
+        1480,
+        2932,
+        24844
+      ],
+      "triangles": [
+        12,
+        24,
+        804
+      ]
+    },
+    "bakery/bakery_bread_rack": {
+      "id": "bakery/bakery_bread_rack",
+      "folder": "bakery",
+      "name": "bakery_bread_rack",
+      "category": "furniture",
+      "lods": [
+        "/assets/Tang1/images/models/bakery/bakery_bread_rack_lod0.glb",
+        "/assets/Tang1/images/models/bakery/bakery_bread_rack_lod1.glb",
+        "/assets/Tang1/images/models/bakery/bakery_bread_rack_lod2.glb"
+      ],
+      "bytes": [
+        1648,
+        8960,
+        44500
+      ],
+      "triangles": [
+        12,
+        96,
+        876
+      ]
+    },
+    "sport/sport_treadmill": {
+      "id": "sport/sport_treadmill",
+      "folder": "sport",
+      "name": "sport_treadmill",
+      "category": "machine",
+      "lods": [
+        "/assets/Tang1/images/models/shops/sport/sport_treadmill_lod0.glb",
+        "/assets/Tang1/images/models/shops/sport/sport_treadmill_lod1.glb",
+        "/assets/Tang1/images/models/shops/sport/sport_treadmill_lod2.glb"
+      ],
+      "bytes": [
+        1496,
+        6076,
+        12616
+      ],
+      "triangles": [
+        12,
+        60,
+        176
+      ]
+    },
+    "sport/sport_bench_rack": {
+      "id": "sport/sport_bench_rack",
+      "folder": "sport",
+      "name": "sport_bench_rack",
+      "category": "machine",
+      "lods": [
+        "/assets/Tang1/images/models/shops/sport/sport_bench_rack_lod0.glb",
+        "/assets/Tang1/images/models/shops/sport/sport_bench_rack_lod1.glb",
+        "/assets/Tang1/images/models/shops/sport/sport_bench_rack_lod2.glb"
+      ],
+      "bytes": [
+        1484,
+        5604,
+        18212
+      ],
+      "triangles": [
+        12,
+        68,
+        500
+      ]
+    },
+    "sport/sport_spin_bike": {
+      "id": "sport/sport_spin_bike",
+      "folder": "sport",
+      "name": "sport_spin_bike",
+      "category": "machine",
+      "lods": [
+        "/assets/Tang1/images/models/shops/sport/sport_spin_bike_lod0.glb",
+        "/assets/Tang1/images/models/shops/sport/sport_spin_bike_lod1.glb",
+        "/assets/Tang1/images/models/shops/sport/sport_spin_bike_lod2.glb"
+      ],
+      "bytes": [
+        1496,
+        10240,
+        16184
+      ],
+      "triangles": [
+        12,
+        204,
+        352
+      ]
+    },
+    "sport/sport_scooter": {
+      "id": "sport/sport_scooter",
+      "folder": "sport",
+      "name": "sport_scooter",
+      "category": "vehicle",
+      "lods": [
+        "/assets/Tang1/images/models/shops/sport/sport_scooter_lod0.glb",
+        "/assets/Tang1/images/models/shops/sport/sport_scooter_lod1.glb",
+        "/assets/Tang1/images/models/shops/sport/sport_scooter_lod2.glb"
+      ],
+      "bytes": [
+        1464,
+        8228,
+        11224
+      ],
+      "triangles": [
+        12,
+        172,
+        260
+      ]
+    },
+    "uniqlo/uniqlo_rack": {
+      "id": "uniqlo/uniqlo_rack",
+      "folder": "uniqlo",
+      "name": "uniqlo_rack",
+      "category": "furniture",
+      "lods": [
+        "/assets/Tang1/images/models/uniqlo/uniqlo_rack_lod0.glb",
+        "/assets/Tang1/images/models/uniqlo/uniqlo_rack_lod1.glb",
+        "/assets/Tang1/images/models/uniqlo/uniqlo_rack_lod2.glb"
+      ],
+      "bytes": [
+        1692,
+        12408,
+        17324
+      ],
+      "triangles": [
+        12,
+        176,
+        236
+      ]
+    },
+    "uniqlo/uniqlo_display_table": {
+      "id": "uniqlo/uniqlo_display_table",
+      "folder": "uniqlo",
+      "name": "uniqlo_display_table",
+      "category": "furniture",
+      "lods": [
+        "/assets/Tang1/images/models/uniqlo/uniqlo_display_table_lod0.glb",
+        "/assets/Tang1/images/models/uniqlo/uniqlo_display_table_lod1.glb",
+        "/assets/Tang1/images/models/uniqlo/uniqlo_display_table_lod2.glb"
+      ],
+      "bytes": [
+        1708,
+        12900,
+        32008
+      ],
+      "triangles": [
+        12,
+        288,
+        816
+      ]
+    },
+    "canifa/canifa_wall_shelf": {
+      "id": "canifa/canifa_wall_shelf",
+      "folder": "canifa",
+      "name": "canifa_wall_shelf",
+      "category": "furniture",
+      "lods": [
+        "/assets/Tang1/images/models/canifa/canifa_wall_shelf_lod0.glb",
+        "/assets/Tang1/images/models/canifa/canifa_wall_shelf_lod1.glb",
+        "/assets/Tang1/images/models/canifa/canifa_wall_shelf_lod2.glb"
+      ],
+      "bytes": [
+        1720,
+        9012,
+        39824
+      ],
+      "triangles": [
+        12,
+        96,
+        456
+      ]
+    },
+    "canifa/canifa_island_table": {
+      "id": "canifa/canifa_island_table",
+      "folder": "canifa",
+      "name": "canifa_island_table",
+      "category": "furniture",
+      "lods": [
+        "/assets/Tang1/images/models/canifa/canifa_island_table_lod0.glb",
+        "/assets/Tang1/images/models/canifa/canifa_island_table_lod1.glb",
+        "/assets/Tang1/images/models/canifa/canifa_island_table_lod2.glb"
+      ],
+      "bytes": [
+        1704,
+        12900,
+        32004
+      ],
+      "triangles": [
+        12,
+        288,
+        816
+      ]
+    },
+    "salon/salon_styling_chair": {
+      "id": "salon/salon_styling_chair",
+      "folder": "salon",
+      "name": "salon_styling_chair",
+      "category": "furniture",
+      "lods": [
+        "/assets/Tang1/images/models/salon/salon_styling_chair_lod0.glb",
+        "/assets/Tang1/images/models/salon/salon_styling_chair_lod1.glb",
+        "/assets/Tang1/images/models/salon/salon_styling_chair_lod2.glb"
+      ],
+      "bytes": [
+        1724,
+        9816,
+        13048
+      ],
+      "triangles": [
+        12,
+        336,
+        404
+      ]
+    },
+    "salon/salon_shampoo_bed": {
+      "id": "salon/salon_shampoo_bed",
+      "folder": "salon",
+      "name": "salon_shampoo_bed",
+      "category": "machine",
+      "lods": [
+        "/assets/Tang1/images/models/salon/salon_shampoo_bed_lod0.glb",
+        "/assets/Tang1/images/models/salon/salon_shampoo_bed_lod1.glb",
+        "/assets/Tang1/images/models/salon/salon_shampoo_bed_lod2.glb"
+      ],
+      "bytes": [
+        1720,
+        7588,
+        9780
+      ],
+      "triangles": [
+        12,
+        196,
+        268
+      ]
+    },
+    "salon/salon_mirror_vanity": {
+      "id": "salon/salon_mirror_vanity",
+      "folder": "salon",
+      "name": "salon_mirror_vanity",
+      "category": "furniture",
+      "lods": [
+        "/assets/Tang1/images/models/salon/salon_mirror_vanity_lod0.glb",
+        "/assets/Tang1/images/models/salon/salon_mirror_vanity_lod1.glb",
+        "/assets/Tang1/images/models/salon/salon_mirror_vanity_lod2.glb"
+      ],
+      "bytes": [
+        1724,
+        6020,
+        9880
+      ],
+      "triangles": [
+        12,
+        124,
+        360
+      ]
+    },
+    "vascara/vascara_pedestal": {
+      "id": "vascara/vascara_pedestal",
+      "folder": "vascara",
+      "name": "vascara_pedestal",
+      "category": "furniture",
+      "lods": [
+        "/assets/Tang1/images/models/vascara/vascara_pedestal_lod0.glb",
+        "/assets/Tang1/images/models/vascara/vascara_pedestal_lod1.glb",
+        "/assets/Tang1/images/models/vascara/vascara_pedestal_lod2.glb"
+      ],
+      "bytes": [
+        2056,
+        4556,
+        8972
+      ],
+      "triangles": [
+        32,
+        112,
+        328
+      ]
+    },
+    "vascara/vascara_wall_display": {
+      "id": "vascara/vascara_wall_display",
+      "folder": "vascara",
+      "name": "vascara_wall_display",
+      "category": "furniture",
+      "lods": [
+        "/assets/Tang1/images/models/vascara/vascara_wall_display_lod0.glb",
+        "/assets/Tang1/images/models/vascara/vascara_wall_display_lod1.glb",
+        "/assets/Tang1/images/models/vascara/vascara_wall_display_lod2.glb"
+      ],
+      "bytes": [
+        1720,
+        9008,
+        39820
+      ],
+      "triangles": [
+        12,
+        96,
+        456
+      ]
+    },
+    "kimdung/jewelry_glass_vitrine": {
+      "id": "kimdung/jewelry_glass_vitrine",
+      "folder": "kimdung",
+      "name": "jewelry_glass_vitrine",
+      "category": "furniture",
+      "lods": [
+        "/assets/Tang1/images/models/kimdung/jewelry_glass_vitrine_lod0.glb",
+        "/assets/Tang1/images/models/kimdung/jewelry_glass_vitrine_lod1.glb",
+        "/assets/Tang1/images/models/kimdung/jewelry_glass_vitrine_lod2.glb"
+      ],
+      "bytes": [
+        1484,
+        3064,
+        13960
+      ],
+      "triangles": [
+        12,
+        24,
+        240
+      ]
+    },
+    "kimdung/watch_showcase_cabinet": {
+      "id": "kimdung/watch_showcase_cabinet",
+      "folder": "kimdung",
+      "name": "watch_showcase_cabinet",
+      "category": "furniture",
+      "lods": [
+        "/assets/Tang1/images/models/kimdung/watch_showcase_cabinet_lod0.glb",
+        "/assets/Tang1/images/models/kimdung/watch_showcase_cabinet_lod1.glb",
+        "/assets/Tang1/images/models/kimdung/watch_showcase_cabinet_lod2.glb"
+      ],
+      "bytes": [
+        1488,
+        3068,
+        13984
+      ],
+      "triangles": [
+        12,
+        24,
+        240
+      ]
+    },
+    "winmart/winmart_gondola_shelf": {
+      "id": "winmart/winmart_gondola_shelf",
+      "folder": "winmart",
+      "name": "winmart_gondola_shelf",
+      "category": "furniture",
+      "lods": [
+        "/assets/Tang1/images/models/winmart/winmart_gondola_shelf_lod0.glb",
+        "/assets/Tang1/images/models/winmart/winmart_gondola_shelf_lod1.glb",
+        "/assets/Tang1/images/models/winmart/winmart_gondola_shelf_lod2.glb"
+      ],
+      "bytes": [
+        1484,
+        5312,
+        58688
+      ],
+      "triangles": [
+        12,
+        60,
+        720
+      ]
+    },
+    "winmart/winmart_chiller_cabinet": {
+      "id": "winmart/winmart_chiller_cabinet",
+      "folder": "winmart",
+      "name": "winmart_chiller_cabinet",
+      "category": "machine",
+      "lods": [
+        "/assets/Tang1/images/models/winmart/winmart_chiller_cabinet_lod0.glb",
+        "/assets/Tang1/images/models/winmart/winmart_chiller_cabinet_lod1.glb",
+        "/assets/Tang1/images/models/winmart/winmart_chiller_cabinet_lod2.glb"
+      ],
+      "bytes": [
+        1484,
+        3124,
+        9948
+      ],
+      "triangles": [
+        12,
+        24,
+        96
+      ]
+    },
+    "winmart/winmart_checkout_counter": {
+      "id": "winmart/winmart_checkout_counter",
+      "folder": "winmart",
+      "name": "winmart_checkout_counter",
+      "category": "furniture",
+      "lods": [
+        "/assets/Tang1/images/models/winmart/winmart_checkout_counter_lod0.glb",
+        "/assets/Tang1/images/models/winmart/winmart_checkout_counter_lod1.glb",
+        "/assets/Tang1/images/models/winmart/winmart_checkout_counter_lod2.glb"
+      ],
+      "bytes": [
+        1464,
+        4092,
+        8404
+      ],
+      "triangles": [
+        12,
+        36,
+        92
+      ]
+    },
+    "winmart/winmart_produce_island": {
+      "id": "winmart/winmart_produce_island",
+      "folder": "winmart",
+      "name": "winmart_produce_island",
+      "category": "furniture",
+      "lods": [
+        "/assets/Tang1/images/models/winmart/winmart_produce_island_lod0.glb",
+        "/assets/Tang1/images/models/winmart/winmart_produce_island_lod1.glb",
+        "/assets/Tang1/images/models/winmart/winmart_produce_island_lod2.glb"
+      ],
+      "bytes": [
+        1488,
+        6000,
+        7116
+      ],
+      "triangles": [
+        12,
+        60,
+        72
+      ]
+    },
+    "showroom/vehicle_tucson_suv": {
+      "id": "showroom/vehicle_tucson_suv",
+      "folder": "showroom",
+      "name": "vehicle_tucson_suv",
+      "category": "vehicle",
+      "lods": [
+        "/assets/Tang1/images/models/showroom/vehicle_tucson_suv_lod0.glb",
+        "/assets/Tang1/images/models/showroom/vehicle_tucson_suv_lod1.glb",
+        "/assets/Tang1/images/models/showroom/vehicle_tucson_suv_lod2.glb"
+      ],
+      "bytes": [
+        307360,
+        484680,
+        636260
+      ],
+      "triangles": [
+        23295,
+        68250,
+        239108
+      ]
+    },
+    "showroom/vehicle_vinfast_scooter": {
+      "id": "showroom/vehicle_vinfast_scooter",
+      "folder": "showroom",
+      "name": "vehicle_vinfast_scooter",
+      "category": "vehicle",
+      "lods": [
+        "/assets/Tang1/images/models/showroom/vehicle_vinfast_scooter_lod0.glb",
+        "/assets/Tang1/images/models/showroom/vehicle_vinfast_scooter_lod1.glb",
+        "/assets/Tang1/images/models/showroom/vehicle_vinfast_scooter_lod2.glb"
+      ],
+      "bytes": [
+        1476,
+        12868,
+        19532
+      ],
+      "triangles": [
+        12,
+        396,
+        600
+      ]
+    },
+    "showroom/showroom_plinth": {
+      "id": "showroom/showroom_plinth",
+      "folder": "showroom",
+      "name": "showroom_plinth",
+      "category": "architecture",
+      "lods": [
+        "/assets/Tang1/images/models/showroom/showroom_plinth_lod0.glb",
+        "/assets/Tang1/images/models/showroom/showroom_plinth_lod1.glb",
+        "/assets/Tang1/images/models/showroom/showroom_plinth_lod2.glb"
+      ],
+      "bytes": [
+        2016,
+        2648,
+        8328
+      ],
+      "triangles": [
+        40,
+        72,
+        432
+      ]
+    }
+  },
+  "compression": "KHR_draco_mesh_compression",
+  "textureCompression": "KHR_texture_basisu_ready",
+  "cinematicPbrOverhaul": "blender_5.3_clearcoat_sheen_ior_v1"
+}

@@ -16,6 +16,7 @@ import type { CatalogItem } from '../types/catalog';
 import { CloseUpProductTextureEasel } from './ShopDisplayModels';
 import { KnockableShopFixture } from './KnockableShopFixture';
 import { useGameStore } from '../store/useGameStore';
+import { BlenderVrmNpcModel } from './BlenderVrmNpcModel';
 import {
   ChibiAvatar,
   resolveChibiPalette,
@@ -1496,12 +1497,7 @@ function ShoesBoutiqueBarStaffNpc({
       name="shoesBoutiqueBarStaffNpc"
       onClick={onInteract}
     >
-      <ChibiAvatar
-        palette={palette}
-        isStaff
-        initialTexture={exprTextures.smile}
-        rigRefs={rigRef}
-      />
+      <BlenderVrmNpcModel url="/models/npcs/npc18.glb" mode="cashier" seed={7601} heldProp="none" />
     </group>
   );
 }

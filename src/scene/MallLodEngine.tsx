@@ -4,12 +4,22 @@ import * as THREE from 'three';
 import { liveCarState } from './carState';
 import { liveScooterState } from './vinfastState';
 import { livePlayerTransform } from './characterRefinement';
-import { notifySpatialLoading } from './spatialLoadingState';
 import {
   acquireStreamingPosterTexture,
   getBasicLowResPosterSwatch,
+  purgeUnusedStreamingPosterTextures,
   releaseStreamingPosterTexture
 } from './staticModelLocalCache';
+import { purgeInactiveFloorLodVram } from './lodModelVramManager';
+import { liveElevatorState, liveEscalatorState } from './verticalTransportState';
+import { liveVillaState } from './villaApartmentState';
+import { refreshZoneNpcPool } from './npcGlbPool';
+import {
+  disposeSubtreeGpuResources,
+  enqueueGpuTexturesFromObject,
+  requestAsyncShaderCompile
+} from './gpuStreamingScheduler';
+import { evictSafeGltfCacheMatching } from './safeTextureLoader';
 
 /**
  * 3-Tier Spatial + Directional + Floor-Aware Streaming LOD Level:
@@ -25,7 +35,7 @@ import {
  * to actively free RAM & VRAM.
  */
 export type LodTier = 0 | 1 | 2;
-export type MallFloorTarget = 1 | 2 | 'both';
+export type MallFloorTarget = 1 | 2 | 4 | 'both';
 
 export interface ZoneBounds2D {
   minX: number;
@@ -77,24 +87,12 @@ export const MALL_ZONES_DIRECTORY: BlueprintZoneMeta[] = [
     hasLowCeiling: false
   },
   {
-    id: 'o5-hotpot',
-    code: 'Ô 5',
-    name: 'Lẩu Thái',
-    category: 'fnb',
-    color: '#ebd39e',
+    id: 'o5-o6-game-center',
+    code: 'Ô 5 - 6',
+    name: 'GAME CENTER',
+    category: 'retail',
+    color: '#c026d3',
     minX: 13.0,
-    maxX: 28.0,
-    minZ: -53.0,
-    maxZ: -38.0,
-    hasLowCeiling: true
-  },
-  {
-    id: 'o6-pizza',
-    code: 'Ô 6',
-    name: 'Pizza & Mỳ Ý',
-    category: 'fnb',
-    color: '#ebd39e',
-    minX: 38.0,
     maxX: 53.0,
     minZ: -53.0,
     maxZ: -38.0,
@@ -314,20 +312,37 @@ export const MALL_ZONES_DIRECTORY: BlueprintZoneMeta[] = [
 
 export type ShopRevealStage = 0 | 1 | 2 | 3;
 
-export const LOD_DIST_DETAIL_ENTER = 20.0; // <= 20m ahead: Stage 1 (Structure)
-export const LOD_DIST_CONTENT_ENTER = 15.0; // <= 15m ahead: Stage 2 (NPCs, Posters/Art, Products)
-export const LOD_DIST_FULL_ENTER = 10.5;   // <= 10.5m ahead: Stage 3 (100% Blender PBR, Shading & Lighting)
-export const NEAR_SHOP_FULL_LOCK_DIST = 10.5; // <= 10.5m guarantees 100% Stage-3 shop detail in any direction
-export const LOD_DIST_HYSTERESIS = 3.0;    // prevents flicker right on streaming boundary
-export const LOD_DIST_EVICT_FAR = 30.0;    // > 30m far away frees GPU VRAM/RAM
-export const LOD_BEHIND_MIN_DIST = 9.0;    // never evict anything close behind player
-export const LOD_BEHIND_DOT = -0.22;       // behind camera/player back
+export const LOD_DIST_DETAIL_ENTER = 40.0; // Preload / Look-ahead Ring (<= 40m ahead: mounts early before Active Ring!)
+export const LOD_DIST_CONTENT_ENTER = 30.0; // Mid Ring (<= 30m ahead: NPCs, Posters/Art, Products)
+export const LOD_DIST_FULL_ENTER = 24.0;   // Active Display Ring (<= 24m ahead: 100% PBR, Shading & Lighting)
+export const NEAR_SHOP_FULL_LOCK_DIST = 18.0; // <= 18m guarantees 100% Stage-3 shop detail in any direction
+export const LOD_DIST_HYSTERESIS = 6.0;    // generous hysteresis band prevents boundary thrashing
+export const LOD_DIST_EVICT_FAR = 58.0;    // Unload Ring (> 58m > Preload Ring: explicitly disposes GPU VRAM!)
+export const LOD_BEHIND_MIN_DIST = 16.0;   // never evict anything within 16m behind player
+export const LOD_BEHIND_DOT = -0.25;       // behind camera/player back
 
 export const liveLodCameraState = {
   ax: 0,
   ay: 0,
   az: 9,
-  activeFloor: 1 as 1 | 2,
+  /** Smoothed horizontal velocity (m/s) & predictive lookahead focus `P_pred = P + V * lookaheadSec` */
+  vx: 0,
+  vz: 0,
+  speed: 0,
+  axPred: 0,
+  azPred: 9,
+  activeFloor: 1 as 1 | 2 | 4,
+  /**
+   * Floor the player has stepped out onto (`1 | 2 | 4`).
+   * Once committed to a floor (outside elevator/escalator), ALL other floors' loading stops
+   * and their GPU/VRAM resources are unmounted & disposed!
+   */
+  committedFloor: 1 as 1 | 2 | 4,
+  /** True while inside a Floor 4 Luxury Apartment (401..406) or loading into one */
+  isInsideVillaApartment: false,
+  /** True when riding Elevator Cabin A so destination floor foyer can pre-mount right before door open */
+  isRidingElevator: false,
+  elevatorTargetFloor: 1 as 1 | 2 | 4,
   camX: 0,
   camY: 2.2,
   camZ: 13,
@@ -340,14 +355,18 @@ export const liveLodCameraState = {
   prevAx: 0,
   prevAz: 9,
   frameId: 0,
+  frameStreamStartMs: 0,
+  maxStreamMsPerFrame: 2.6,
   upgradesThisFrame: 0,
-  maxUpgradesPerFrame: 12,
+  maxUpgradesPerFrame: 2,
+  evictionsThisFrame: 0,
+  maxEvictionsPerFrame: 1,
   /** Strict near-to-far dynamic distance ceiling per frame so closer zones ALWAYS load before farther ones */
   nearestPendingUpgradeDist: Infinity,
   lastFrameNearestUpgradeDist: Infinity,
   /** Poster streaming budget per frame */
   posterUpgradesThisFrame: 0,
-  maxPosterUpgradesPerFrame: 24,
+  maxPosterUpgradesPerFrame: 4,
   /** Currently occupied Shop / Showroom / Service zone ID (null when in atrium/corridor or Floor 2) */
   activeInsideZoneId: null as string | null,
   activeInsideZoneBounds: null as ZoneBounds2D | null,
@@ -370,7 +389,279 @@ export const liveLodTelemetry = {
 };
 
 const _camDir = new THREE.Vector3();
-const floorListeners = new Set<(floor: 1 | 2) => void>();
+const floorListeners = new Set<(floor: 1 | 2 | 4) => void>();
+
+export interface FloorIsolationSnapshot {
+  activeFloor: 1 | 2 | 4;
+  committedFloor: 1 | 2 | 4;
+  approachingFloor: 1 | 2 | 4 | null;
+  floor1Stage: 0 | 1 | 2;
+  floor2Stage: 0 | 1 | 2 | 3;
+  isInsideVillaApartment: boolean;
+  mountLowerMall: boolean;
+  mountFloor1Details: boolean;
+  mountFloor2Details: boolean;
+  mountFloor4Corridor: boolean;
+  mountElevatorShaft: boolean;
+}
+
+const isolationListeners = new Set<(snap: FloorIsolationSnapshot) => void>();
+let currentIsolationSnapshot: FloorIsolationSnapshot = {
+  activeFloor: 1,
+  committedFloor: 1,
+  approachingFloor: null,
+  floor1Stage: 2,
+  floor2Stage: 0,
+  isInsideVillaApartment: false,
+  mountLowerMall: true,
+  mountFloor1Details: true,
+  mountFloor2Details: false,
+  mountFloor4Corridor: false,
+  mountElevatorShaft: true
+};
+
+const FLOOR1_GLB_EVICT_PATTERNS: readonly RegExp[] = [
+  /\/Tang1\//i,
+  /\/shops\/(gamecenter|cafe|bbq|bakery|winmart|salon|sport|vascara|uniqlo|canifa|jewelry|watch)/i,
+  /XE_Tucson|XE_Mec|VinFast/i
+];
+
+const FLOOR2_GLB_EVICT_PATTERNS: readonly RegExp[] = [
+  /HOT_ChimPhuong|MB_TrucThang|LinhCS|SUNG_Aka47/i
+];
+
+const FLOOR4_GLB_EVICT_PATTERNS: readonly RegExp[] = [
+  /\/Tang4\/|villa|apartment/i
+];
+
+let isFocusedMinigameVramActive = false;
+
+/**
+ * Activates focused minigame VRAM isolation (e.g. Top-Down 3D Billiards Solo):
+ * keeps ONLY the immediate area around the player and evicts distant shops/zones from VRAM.
+ */
+export function setFocusedMinigameVramMode(active: boolean): void {
+  if (isFocusedMinigameVramActive === active) return;
+  isFocusedMinigameVramActive = active;
+  if (active) {
+    purgeInactiveFloorLodVram();
+    purgeUnusedStreamingPosterTextures();
+    evictSafeGltfCacheMatching([
+      /\/shops\/(cafe|bbq|bakery|winmart|salon|sport|vascara|uniqlo|canifa|jewelry|watch)/i,
+      /XE_Tucson|XE_Mec|VinFast|HOT_ChimPhuong|MB_TrucThang|LinhCS/i
+    ]);
+  }
+}
+
+function computeFloorIsolationSnapshot(): FloorIsolationSnapshot {
+  const insideApt = Boolean(liveVillaState.activeApartmentCode);
+  const inElev = liveElevatorState.playerInside;
+  const escDir = liveEscalatorState.riding;
+  const inEsc = escDir !== null;
+  const escProg = liveEscalatorState.progress; // 0 = Floor 1 bottom, 1 = Floor 2 top
+  const activeF = liveLodCameraState.activeFloor;
+  const committedF = liveLodCameraState.committedFloor;
+  const elevY = liveElevatorState.cabinY;
+  const elevTarget = liveElevatorState.targetFloor;
+
+  if (insideApt) {
+    return {
+      activeFloor: 4,
+      committedFloor: 4,
+      approachingFloor: null,
+      floor1Stage: 0,
+      floor2Stage: 0,
+      isInsideVillaApartment: true,
+      mountLowerMall: false,
+      mountFloor1Details: false,
+      mountFloor2Details: false,
+      mountFloor4Corridor: false,
+      mountElevatorShaft: false
+    };
+  }
+
+  if (committedF === 4 && !inElev) {
+    return {
+      activeFloor: 4,
+      committedFloor: 4,
+      approachingFloor: null,
+      floor1Stage: 0,
+      floor2Stage: 0,
+      isInsideVillaApartment: false,
+      mountLowerMall: false,
+      mountFloor1Details: false,
+      mountFloor2Details: false,
+      mountFloor4Corridor: true,
+      mountElevatorShaft: true
+    };
+  }
+
+  if (committedF === 2 && !inElev && !inEsc) {
+    return {
+      activeFloor: 2,
+      committedFloor: 2,
+      approachingFloor: null,
+      floor1Stage: 0,
+      floor2Stage: 3,
+      isInsideVillaApartment: false,
+      mountLowerMall: true,
+      mountFloor1Details: false,
+      mountFloor2Details: true,
+      mountFloor4Corridor: false,
+      mountElevatorShaft: true
+    };
+  }
+
+  if (committedF === 1 && !inElev && !inEsc) {
+    return {
+      activeFloor: 1,
+      committedFloor: 1,
+      approachingFloor: null,
+      floor1Stage: 2,
+      floor2Stage: 0,
+      isInsideVillaApartment: false,
+      mountLowerMall: true,
+      mountFloor1Details: true,
+      mountFloor2Details: false,
+      mountFloor4Corridor: false,
+      mountElevatorShaft: true
+    };
+  }
+
+  // ── PROGRESSIVE CROSS-FLOOR STREAMING ON MOVING ESCALATOR (Floor 1 <-> Floor 2) ──
+  if (inEsc) {
+    if (escDir === 'up') {
+      // Ascending Floor 1 -> Floor 2: preload Floor 2 in 3 stages, release Floor 1 once past 62% up!
+      const f2Stage: 0 | 1 | 2 | 3 =
+        escProg >= 0.62 ? 3 : escProg >= 0.42 ? 2 : escProg >= 0.20 ? 1 : 0;
+      const keepF1 = escProg < 0.62;
+      return {
+        activeFloor: activeF,
+        committedFloor: committedF,
+        approachingFloor: 2,
+        floor1Stage: keepF1 ? 1 : 0,
+        floor2Stage: f2Stage,
+        isInsideVillaApartment: false,
+        mountLowerMall: true,
+        mountFloor1Details: keepF1,
+        mountFloor2Details: f2Stage > 0,
+        mountFloor4Corridor: false,
+        mountElevatorShaft: true
+      };
+    } else {
+      // Descending Floor 2 -> Floor 1: preload Floor 1 progressively, release Floor 2 once below 42%!
+      const mountF1 = escProg <= 0.72;
+      const keepF2 = escProg > 0.42;
+      const f2Stage: 0 | 1 | 2 | 3 = keepF2 ? (escProg > 0.65 ? 3 : 2) : 0;
+      return {
+        activeFloor: activeF,
+        committedFloor: committedF,
+        approachingFloor: 1,
+        floor1Stage: mountF1 ? (escProg <= 0.30 ? 2 : 1) : 0,
+        floor2Stage: f2Stage,
+        isInsideVillaApartment: false,
+        mountLowerMall: true,
+        mountFloor1Details: mountF1,
+        mountFloor2Details: keepF2,
+        mountFloor4Corridor: false,
+        mountElevatorShaft: true
+      };
+    }
+  }
+
+  // ── PROGRESSIVE CROSS-FLOOR STREAMING IN PANORAMIC GLASS ELEVATOR (T1 <-> T2 <-> T4) ──
+  if (elevTarget === 4) {
+    // Heading UP to Floor 4 (Y = 18.2m): drop Floor 1 early (>3.2m), drop Floor 2 & Lower Mall mid-ride (>9.6m),
+    // and start pre-mounting Floor 4 Corridor smoothly from Y >= 11.0m!
+    const keepF1 = elevY < 3.2;
+    const keepF2 = elevY >= 2.6 && elevY < 9.6;
+    const mountLower = elevY < 10.2;
+    const mountF4 = elevY >= 11.0;
+    return {
+      activeFloor: activeF,
+      committedFloor: committedF,
+      approachingFloor: 4,
+      floor1Stage: keepF1 ? 1 : 0,
+      floor2Stage: keepF2 ? 2 : 0,
+      isInsideVillaApartment: false,
+      mountLowerMall: mountLower,
+      mountFloor1Details: keepF1,
+      mountFloor2Details: keepF2,
+      mountFloor4Corridor: mountF4,
+      mountElevatorShaft: true
+    };
+  }
+
+  if (elevTarget === 2) {
+    // Approaching Floor 2 (Y = 6.2m) from either Floor 1 or Floor 4:
+    const distToF2 = Math.abs(elevY - 6.2);
+    const f2Stage: 0 | 1 | 2 | 3 =
+      distToF2 <= 2.2 ? 3 : distToF2 <= 3.8 ? 2 : distToF2 <= 5.4 ? 1 : 0;
+    const keepF1 = elevY < 3.4;
+    const keepF4 = elevY > 13.6;
+    const mountLower = elevY < 12.2;
+    return {
+      activeFloor: activeF,
+      committedFloor: committedF,
+      approachingFloor: 2,
+      floor1Stage: keepF1 ? 1 : 0,
+      floor2Stage: f2Stage,
+      isInsideVillaApartment: false,
+      mountLowerMall: mountLower,
+      mountFloor1Details: keepF1,
+      mountFloor2Details: f2Stage > 0,
+      mountFloor4Corridor: keepF4,
+      mountElevatorShaft: true
+    };
+  }
+
+  // Heading DOWN to Floor 1 (Y = 0m) from Floor 2 or Floor 4:
+  const keepF4 = elevY > 13.5;
+  const keepF2 = elevY > 3.6 && elevY < 9.5 && committedF === 2;
+  const mountLower = elevY <= 8.5;
+  const mountF1 = elevY <= 4.4;
+  return {
+    activeFloor: activeF,
+    committedFloor: committedF,
+    approachingFloor: 1,
+    floor1Stage: mountF1 ? (elevY <= 1.6 ? 2 : 1) : 0,
+    floor2Stage: keepF2 ? 2 : 0,
+    isInsideVillaApartment: false,
+    mountLowerMall: mountLower,
+    mountFloor1Details: mountF1,
+    mountFloor2Details: keepF2,
+    mountFloor4Corridor: keepF4,
+    mountElevatorShaft: true
+  };
+}
+
+function snapshotsEqual(a: FloorIsolationSnapshot, b: FloorIsolationSnapshot): boolean {
+  return (
+    a.activeFloor === b.activeFloor &&
+    a.committedFloor === b.committedFloor &&
+    a.approachingFloor === b.approachingFloor &&
+    a.floor1Stage === b.floor1Stage &&
+    a.floor2Stage === b.floor2Stage &&
+    a.isInsideVillaApartment === b.isInsideVillaApartment &&
+    a.mountLowerMall === b.mountLowerMall &&
+    a.mountFloor1Details === b.mountFloor1Details &&
+    a.mountFloor2Details === b.mountFloor2Details &&
+    a.mountFloor4Corridor === b.mountFloor4Corridor &&
+    a.mountElevatorShaft === b.mountElevatorShaft
+  );
+}
+
+export function useFloorIsolationState(): FloorIsolationSnapshot {
+  const [snap, setSnap] = useState<FloorIsolationSnapshot>(() => currentIsolationSnapshot);
+  useEffect(() => {
+    setSnap(currentIsolationSnapshot);
+    isolationListeners.add(setSnap);
+    return () => {
+      isolationListeners.delete(setSnap);
+    };
+  }, []);
+  return snap;
+}
 
 /** Returns true if point (px, pz) lies inside AABB expanded by `margin` meters. */
 export function isPointInsideBounds2D(
@@ -444,18 +735,45 @@ export function getActiveActorY(): number {
  * and resets the progressive streaming frame budget so approaching multiple zones stays butter-smooth.
  */
 export function MallLodDirector() {
-  const { camera } = useThree();
+  const { camera, gl } = useThree();
+  const pendingVramPurgeTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (pendingVramPurgeTimerRef.current !== null) {
+        window.clearTimeout(pendingVramPurgeTimerRef.current);
+      }
+    };
+  }, []);
 
   useFrame((_, rawDelta) => {
     const [ax, az] = getActiveActorXZ();
     const ay = getActiveActorY();
-    const nextFloor: 1 | 2 = ay > 2.8 ? 2 : 1;
+    const nextFloor: 1 | 2 | 4 = ay > 12.5 ? 4 : ay > 2.8 ? 2 : 1;
     const dt = Math.max(rawDelta, 1e-4);
 
     const stepDx = ax - liveLodCameraState.prevAx;
     const stepDz = az - liveLodCameraState.prevAz;
     const stepDist = Math.hypot(stepDx, stepDz);
-    const speed = stepDist / dt;
+    // Ignore large teleport jumps (> 4m in a single frame) when estimating continuous velocity
+    const rawVx = stepDist < 4.0 ? stepDx / dt : 0;
+    const rawVz = stepDist < 4.0 ? stepDz / dt : 0;
+    const vSmooth = Math.min(1, dt * 10);
+    liveLodCameraState.vx = liveLodCameraState.vx * (1 - vSmooth) + rawVx * vSmooth;
+    liveLodCameraState.vz = liveLodCameraState.vz * (1 - vSmooth) + rawVz * vSmooth;
+    const speed = Math.hypot(liveLodCameraState.vx, liveLodCameraState.vz);
+    liveLodCameraState.speed = speed;
+
+    // Predictive velocity lookahead (`P_pred = P + V * T_lookahead`, capped at 9.5m ahead)
+    const isVehicle = liveCarState.boardingState === 'seated' || liveScooterState.isRiding;
+    const lookaheadSec = isVehicle ? 1.40 : 1.05;
+    const rawLeadX = liveLodCameraState.vx * lookaheadSec;
+    const rawLeadZ = liveLodCameraState.vz * lookaheadSec;
+    const leadLen = Math.hypot(rawLeadX, rawLeadZ);
+    const maxLead = 9.5;
+    const leadScale = leadLen > maxLead ? maxLead / leadLen : 1.0;
+    liveLodCameraState.axPred = ax + rawLeadX * leadScale;
+    liveLodCameraState.azPred = az + rawLeadZ * leadScale;
 
     liveLodCameraState.prevAx = ax;
     liveLodCameraState.prevAz = az;
@@ -507,21 +825,80 @@ export function MallLodDirector() {
     liveLodCameraState.nearestPendingUpgradeDist = Infinity;
 
     liveLodCameraState.frameId++;
+    liveLodCameraState.frameStreamStartMs = performance.now();
     liveLodCameraState.upgradesThisFrame = 0;
+    liveLodCameraState.evictionsThisFrame = 0;
     liveLodCameraState.posterUpgradesThisFrame = 0;
 
     if (nextFloor !== liveLodCameraState.activeFloor) {
       liveLodCameraState.activeFloor = nextFloor;
       floorListeners.forEach((cb) => cb(nextFloor));
     }
+
+    const insideApt = Boolean(liveVillaState.activeApartmentCode);
+    const inElev = liveElevatorState.playerInside;
+    const inEsc = liveEscalatorState.riding !== null;
+    liveLodCameraState.isInsideVillaApartment = insideApt;
+    liveLodCameraState.isRidingElevator = inElev;
+    liveLodCameraState.elevatorTargetFloor = liveElevatorState.targetFloor;
+
+    // Commit strictly to the stepped-out floor once outside elevator & escalator
+    if (insideApt) {
+      liveLodCameraState.committedFloor = 4;
+    } else if (!inElev && !inEsc) {
+      liveLodCameraState.committedFloor = nextFloor;
+    }
+
+    const nextSnap = computeFloorIsolationSnapshot();
+    if (!snapshotsEqual(nextSnap, currentIsolationSnapshot)) {
+      const prevSnap = currentIsolationSnapshot;
+      const departedFloor1 = prevSnap.mountFloor1Details && !nextSnap.mountFloor1Details;
+      const departedFloor2 = prevSnap.mountFloor2Details && !nextSnap.mountFloor2Details;
+      const departedFloor4 = prevSnap.mountFloor4Corridor && !nextSnap.mountFloor4Corridor;
+      const floorOrModeChanged =
+        departedFloor1 ||
+        departedFloor2 ||
+        departedFloor4 ||
+        nextSnap.committedFloor !== prevSnap.committedFloor ||
+        nextSnap.isInsideVillaApartment !== prevSnap.isInsideVillaApartment ||
+        nextSnap.mountLowerMall !== prevSnap.mountLowerMall;
+      currentIsolationSnapshot = nextSnap;
+      isolationListeners.forEach((cb) => cb(nextSnap));
+
+      // Immediately after React unmounts the departed floor's subtree, sweep & free its WebGL VRAM!
+      if (floorOrModeChanged && typeof window !== 'undefined') {
+        if (pendingVramPurgeTimerRef.current !== null) {
+          window.clearTimeout(pendingVramPurgeTimerRef.current);
+        }
+        const evictPatterns: RegExp[] = [];
+        if (departedFloor1 || (!nextSnap.mountFloor1Details && nextSnap.committedFloor !== 1)) {
+          evictPatterns.push(...FLOOR1_GLB_EVICT_PATTERNS);
+        }
+        if (departedFloor2 || (!nextSnap.mountFloor2Details && nextSnap.committedFloor !== 2)) {
+          evictPatterns.push(...FLOOR2_GLB_EVICT_PATTERNS);
+        }
+        if (departedFloor4 || (!nextSnap.mountFloor4Corridor && nextSnap.committedFloor !== 4 && !nextSnap.isInsideVillaApartment)) {
+          evictPatterns.push(...FLOOR4_GLB_EVICT_PATTERNS);
+        }
+        pendingVramPurgeTimerRef.current = window.setTimeout(() => {
+          pendingVramPurgeTimerRef.current = null;
+          purgeInactiveFloorLodVram();
+          purgeUnusedStreamingPosterTextures();
+          if (evictPatterns.length > 0) {
+            evictSafeGltfCacheMatching(evictPatterns);
+          }
+          gl.renderLists.dispose();
+        }, 64);
+      }
+    }
   });
 
   return null;
 }
 
-/** Reactive hook returning the floor the player is currently standing on (1 or 2). */
-export function useActiveMallFloor(): 1 | 2 {
-  const [floor, setFloor] = useState<1 | 2>(() => liveLodCameraState.activeFloor);
+/** Reactive hook returning the floor the player is currently standing on (1, 2, or 4). */
+export function useActiveMallFloor(): 1 | 2 | 4 {
+  const [floor, setFloor] = useState<1 | 2 | 4>(() => liveLodCameraState.activeFloor);
   useEffect(() => {
     setFloor(liveLodCameraState.activeFloor);
     floorListeners.add(setFloor);
@@ -564,20 +941,27 @@ function findDirectoryBounds(centerX: number, centerZ: number): BlueprintZoneMet
 }
 
 /**
- * Near-to-far streaming budget allocator:
- * Records every pending upgrade's distance so closer zones ALWAYS consume budget
- * before farther zones ("load dần chi tiết không gian, hình ảnh từ gần đến xa").
+ * Time-sliced & near-to-far predictive streaming budget allocator:
+ * - Enforces BOTH a strict per-frame mount count (`maxUpgradesPerFrame = 1`) AND a real millisecond
+ *   frame budget (`maxStreamMsPerFrame = 2.6ms`) so approaching multiple shops or WinMart chunks
+ *   staggers smoothly across consecutive 60fps frames instead of spiking a single frame!
+ * - Closer predictive-distance chunks strictly preempt farther chunks (`dist <= lastFrameNearestUpgradeDist + 4.5`).
  */
-function consumeStreamingUpgradeBudget(isPriorityInside: boolean, dist = 0): boolean {
+export function consumeStreamingUpgradeBudget(isPriorityInside: boolean, dist = 0): boolean {
   if (isPriorityInside) return true;
   if (dist < liveLodCameraState.nearestPendingUpgradeDist) {
     liveLodCameraState.nearestPendingUpgradeDist = dist;
   }
-  // If a significantly closer zone is queued right now, yield this frame to let the closer zone load first!
+  const elapsedThisFrame = performance.now() - liveLodCameraState.frameStreamStartMs;
   if (
-    liveLodCameraState.lastFrameNearestUpgradeDist < Infinity &&
-    dist > liveLodCameraState.lastFrameNearestUpgradeDist + 4.5 &&
-    liveLodCameraState.upgradesThisFrame >= 1
+    liveLodCameraState.upgradesThisFrame > 0 &&
+    elapsedThisFrame >= liveLodCameraState.maxStreamMsPerFrame
+  ) {
+    return false;
+  }
+  if (
+    Number.isFinite(liveLodCameraState.lastFrameNearestUpgradeDist) &&
+    dist > liveLodCameraState.lastFrameNearestUpgradeDist + 5.0
   ) {
     return false;
   }
@@ -588,16 +972,23 @@ function consumeStreamingUpgradeBudget(isPriorityInside: boolean, dist = 0): boo
   return false;
 }
 
+function consumeStreamingEvictionBudget(): boolean {
+  if (liveLodCameraState.evictionsThisFrame < liveLodCameraState.maxEvictionsPerFrame) {
+    liveLodCameraState.evictionsThisFrame++;
+    return true;
+  }
+  return false;
+}
+
 /**
  * Far-to-near behind-direction eviction delay:
- * Regions FARTHEST behind the direction of movement evict FIRST (~0.24s),
- * mid-behind regions evict second (~0.68s), and closest-behind regions evict LAST (~1.35s).
+ * Regions FARTHEST behind the direction of movement evict FIRST (~1.1s),
+ * mid-behind regions evict second (~1.8s), and closer-behind regions stay warm (~2.6s).
  */
 function computeFarToNearEvictionDelay(dist: number): number {
-  if (dist >= 24) return 0.24;
-  if (dist >= 16) return 0.56;
-  if (dist >= 10) return 0.96;
-  return 1.38;
+  if (dist >= 36) return 1.1;
+  if (dist >= 24) return 1.8;
+  return 2.6;
 }
 
 export interface ZoneStreamEvaluation {
@@ -617,8 +1008,21 @@ export function evaluateZoneLod(
 ): ZoneStreamEvaluation {
   const ax = liveLodCameraState.ax;
   const az = liveLodCameraState.az;
-  const { dist, nearX, nearZ, inside: directInside } = distanceToBounds2D(ax, az, bounds);
-  const isOtherFloor = floor !== 'both' && floor !== liveLodCameraState.activeFloor;
+  const curBox = distanceToBounds2D(ax, az, bounds);
+  const predBox = distanceToBounds2D(liveLodCameraState.axPred, liveLodCameraState.azPred, bounds);
+  // Effective distance uses the nearer of current actor position and predicted trajectory focus!
+  const dist = Math.min(curBox.dist, predBox.dist);
+  const nearX = curBox.nearX;
+  const nearZ = curBox.nearZ;
+  const directInside = curBox.inside;
+  const isApproachingThisFloor =
+    floor !== 'both' &&
+    currentIsolationSnapshot.approachingFloor === floor &&
+    ((floor === 1 && currentIsolationSnapshot.mountFloor1Details) ||
+      (floor === 2 && currentIsolationSnapshot.mountFloor2Details) ||
+      (floor === 4 && currentIsolationSnapshot.mountFloor4Corridor));
+  const isOtherFloor =
+    floor !== 'both' && floor !== liveLodCameraState.activeFloor && !isApproachingThisFloor;
 
   const activeBounds = liveLodCameraState.activeInsideZoneBounds;
   const inside =
@@ -637,12 +1041,25 @@ export function evaluateZoneLod(
     };
   }
 
+  // Rule 1.5: Focused full-screen minigame VRAM offload -> keep ONLY immediate zone around player (<= 5.5m)
+  if (isFocusedMinigameVramActive) {
+    const keepImmediate = directInside || dist <= 5.5;
+    return {
+      tier: keepImmediate ? 2 : 0,
+      inside: keepImmediate,
+      isBehindBack: !keepImmediate,
+      isOtherFloor: false,
+      blockedByInsideOtherZone: !keepImmediate,
+      dist
+    };
+  }
+
   // Rule 2: Stepping/standing inside OR right near this Shop/Zone (<= 14m) -> LOCK 100% full detail (tier 2),
   // NEVER hide products/NPCs/wall art and NEVER evict on 360° camera rotation!
   if (inside || dist <= NEAR_SHOP_FULL_LOCK_DIST) {
     return {
       tier: 2,
-      inside: inside || dist <= 4.0,
+      inside: inside || dist <= 12.0,
       isBehindBack: false,
       isOtherFloor: false,
       blockedByInsideOtherZone: false,
@@ -650,9 +1067,9 @@ export function evaluateZoneLod(
     };
   }
 
-  // Rule 3: Player is standing inside ANOTHER Shop/Zone -> skip loading far-away shops (> 14m)
-  // Exception ("trừ sảnh, hành lang"): central atrium & corridor landmarks remain streamable.
-  if (liveLodCameraState.activeInsideZoneId !== null && !isAtriumLandmark) {
+  // Rule 3: Player is standing inside ANOTHER Shop/Zone -> only skip far-away shops (> 26m)
+  // Exception ("trừ sảnh, hành lang"): central atrium & corridor landmarks always remain streamable.
+  if (liveLodCameraState.activeInsideZoneId !== null && !isAtriumLandmark && dist > 26.0) {
     return {
       tier: 0,
       inside: false,
@@ -770,7 +1187,7 @@ export function useZoneLodTier(
   useFrame((_, delta) => {
     if (forceFull) return;
     accumRef.current += Math.min(delta, 0.1);
-    if (accumRef.current < 0.075) return;
+    if (accumRef.current < 0.03) return;
     accumRef.current = 0;
 
     const evalRes = evaluateZoneLod(bounds, floor, tierRef.current, isAtriumLandmark);
@@ -950,31 +1367,13 @@ function applyProgressiveStageToSubtree(
 
         const orig = cache.origMats.get(mat);
         if (!orig) continue;
+        // Keep shader feature flags stable (avoid toggling clearcoat/sheen to 0 which triggers PC shader stalls!)
         if (stage === 1) {
-          mat.envMapIntensity = orig.envMapIntensity * 0.2;
-          mat.bumpScale = 0;
-          if (mat.normalScale) mat.normalScale.set(0, 0);
-          mat.emissiveIntensity = orig.emissiveIntensity * 0.28;
-          mat.roughness = Math.min(1, Math.max(orig.roughness, 0.78));
-          mat.metalness = orig.metalness * 0.25;
-          if (mat instanceof THREE.MeshPhysicalMaterial) {
-            mat.clearcoat = 0;
-            mat.sheen = 0;
-          }
+          mat.envMapIntensity = orig.envMapIntensity * 0.35;
+          mat.emissiveIntensity = orig.emissiveIntensity * 0.35;
         } else {
-          // Stage 2: mid-shading before 100% Blender PBR unlocks at Stage 3
-          mat.envMapIntensity = orig.envMapIntensity * 0.58;
-          mat.bumpScale = orig.bumpScale * 0.45;
-          if (mat.normalScale) {
-            mat.normalScale.set(orig.normalScaleX * 0.45, orig.normalScaleY * 0.45);
-          }
-          mat.emissiveIntensity = orig.emissiveIntensity * 0.68;
-          mat.roughness = orig.roughness + (1 - orig.roughness) * 0.18;
-          mat.metalness = orig.metalness * 0.68;
-          if (mat instanceof THREE.MeshPhysicalMaterial) {
-            mat.clearcoat = orig.clearcoat * 0.35;
-            mat.sheen = orig.sheen * 0.4;
-          }
+          mat.envMapIntensity = orig.envMapIntensity * 0.7;
+          mat.emissiveIntensity = orig.emissiveIntensity * 0.72;
         }
       }
     }
@@ -1000,12 +1399,14 @@ function DisposableDetailLayer({
   zoneKey,
   visible,
   stage = 3,
+  onWarmupComplete,
   children
 }: {
   name: string;
   zoneKey?: string;
   visible: boolean;
   stage?: 1 | 2 | 3;
+  onWarmupComplete?: () => void;
   children: ReactNode;
 }) {
   const groupRef = useRef<THREE.Group | null>(null);
@@ -1016,14 +1417,35 @@ function DisposableDetailLayer({
     origMats: new Map()
   });
   const zoneTag = zoneKey ?? name;
+  const warmupQueueRef = useRef<THREE.Object3D[]>([]);
+  const warmupCursorRef = useRef(0);
+  const warmupDoneRef = useRef(!onWarmupComplete);
+  const onWarmupCompleteRef = useRef(onWarmupComplete);
+  onWarmupCompleteRef.current = onWarmupComplete;
 
   useEffect(() => {
     if (zoneKey) {
       zoneRevealTimestamps.set(zoneKey, performance.now());
       zoneRevealStages.set(zoneKey, stage);
     }
+    const root = groupRef.current;
+    if (root) {
+      // Stagger texture GPU uploads via `renderer.initTexture` & trigger async shader pre-warm!
+      enqueueGpuTexturesFromObject(root);
+      requestAsyncShaderCompile();
+    }
+    if (root && onWarmupCompleteRef.current && !warmupDoneRef.current) {
+      const flat: THREE.Object3D[] = [];
+      root.traverse((o) => {
+        if (o !== root) flat.push(o);
+      });
+      warmupQueueRef.current = flat;
+      warmupCursorRef.current = 0;
+    }
     return () => {
       restoreAllStageOverrides(cacheRef.current, zoneTag);
+      // Explicitly free non-shared GPU geometries, materials & textures when exiting Unload Ring!
+      disposeSubtreeGpuResources(root);
       if (zoneKey) {
         zoneRevealTimestamps.delete(zoneKey);
         zoneRevealStages.delete(zoneKey);
@@ -1031,15 +1453,43 @@ function DisposableDetailLayer({
     };
   }, [zoneKey, zoneTag]);
 
+  // Time-sliced progressive warmup (`<= 1.8ms` / `<= 36 nodes` per frame) while Blockout Proxy stays visible!
+  useFrame(() => {
+    if (warmupDoneRef.current) return;
+    const queue = warmupQueueRef.current;
+    const sliceStart = performance.now();
+    let processed = 0;
+    while (warmupCursorRef.current < queue.length) {
+      const obj = queue[warmupCursorRef.current++];
+      if (obj instanceof THREE.Mesh) {
+        if (obj.geometry && !obj.geometry.boundingSphere) {
+          obj.geometry.computeBoundingSphere();
+        }
+      }
+      processed++;
+      if (processed >= 36 || performance.now() - sliceStart >= 1.8) {
+        break;
+      }
+    }
+    if (warmupCursorRef.current >= queue.length) {
+      warmupDoneRef.current = true;
+      warmupQueueRef.current = [];
+      if (groupRef.current) {
+        applyProgressiveStageToSubtree(groupRef.current, stage, zoneTag, cacheRef.current);
+      }
+      onWarmupCompleteRef.current?.();
+    }
+  });
+
   useEffect(() => {
     if (zoneKey) {
       zoneRevealStages.set(zoneKey, stage);
     }
+    if (!warmupDoneRef.current) return;
     const root = groupRef.current;
     if (!root) return;
     applyProgressiveStageToSubtree(root, stage, zoneTag, cacheRef.current);
 
-    // Re-apply once briefly after mount for Stage 1/2 to catch lazily-mounted child meshes/NPCs
     if (stage < 3) {
       const timer = window.setTimeout(() => {
         if (groupRef.current) {
@@ -1063,27 +1513,17 @@ function DisposableDetailLayer({
 function computeProgressiveRevealStage(
   dist: number,
   inside: boolean,
-  elapsedSinceMountMs: number,
+  _elapsedSinceMountMs: number,
   currentStage: 1 | 2 | 3
 ): 1 | 2 | 3 {
-  let distTarget: 1 | 2 | 3 = 1;
+  let target: 1 | 2 | 3 = 1;
   if (inside || dist <= LOD_DIST_FULL_ENTER) {
-    distTarget = 3;
+    target = 3;
   } else if (dist <= LOD_DIST_CONTENT_ENTER) {
-    distTarget = 2;
+    target = 2;
   } else {
-    distTarget = 1;
+    target = 1;
   }
-
-  // Smooth progressive time cascade on first entry so Structure -> Content -> 100% Blender PBR is visibly smooth
-  let timeCap: 1 | 2 | 3 = 1;
-  if (elapsedSinceMountMs >= 420) {
-    timeCap = 3;
-  } else if (elapsedSinceMountMs >= 210) {
-    timeCap = 2;
-  }
-
-  const target = Math.min(distTarget, timeCap) as 1 | 2 | 3;
 
   // Hysteresis when walking away so stages don't flicker at boundaries
   if (target < currentStage) {
@@ -1152,12 +1592,15 @@ export function LayeredZoneGroup({
       return { tier: 2, stage: 3, mountMid: true, mountNear: true, hideShell: false };
     }
     const ev = evaluateZoneLod(bounds, floor, 0, isAtriumLandmark);
+    const initStage = ev.tier >= 1
+      ? computeProgressiveRevealStage(ev.dist, ev.inside, 1000, 1)
+      : 1;
     return {
       tier: ev.tier,
-      stage: ev.tier >= 1 ? 1 : 1,
+      stage: initStage,
       mountMid: ev.tier >= 1,
       mountNear: ev.tier >= 2,
-      hideShell: ev.isBehindBack && ev.dist > 14
+      hideShell: ev.isBehindBack && ev.dist > 22
     };
   });
 
@@ -1179,7 +1622,7 @@ export function LayeredZoneGroup({
     if (forceFullDetail) return;
     const dt = Math.min(rawDelta, 0.1);
     accumRef.current += dt;
-    if (accumRef.current < 0.065) return;
+    if (accumRef.current < 0.03) return;
     const stepDt = accumRef.current;
     accumRef.current = 0;
 
@@ -1225,6 +1668,7 @@ export function LayeredZoneGroup({
 
     const behindEvictDelay = computeFarToNearEvictionDelay(ev.dist);
     const shouldEvict =
+      (isFocusedMinigameVramActive && !ev.inside) ||
       (ev.isBehindBack && behindTimerRef.current > behindEvictDelay) ||
       ((ev.dist > LOD_DIST_EVICT_FAR || ev.isOtherFloor) && farTimerRef.current > 1.4) ||
       (ev.blockedByInsideOtherZone && farTimerRef.current > 1.3);
@@ -1240,15 +1684,14 @@ export function LayeredZoneGroup({
       mountedAtMsRef.current = 0;
     } else if (!ev.blockedByInsideOtherZone) {
       if (nextTier >= 1 && !nextMountMid) {
+        refreshZoneNpcPool(dirMeta.current?.id ?? name);
         nextMountMid = true;
         mountedAtMsRef.current = nowMs;
-        nextStage = 1;
-        notifySpatialLoading(320);
+        nextStage = computeProgressiveRevealStage(ev.dist, ev.inside, 0, 1);
       }
       if (nextTier >= 2 && !nextMountNear) {
         nextMountNear = true;
         if (!mountedAtMsRef.current) mountedAtMsRef.current = nowMs;
-        notifySpatialLoading(320);
       }
       if (nextMountMid) {
         nextStage = computeProgressiveRevealStage(
@@ -1260,7 +1703,7 @@ export function LayeredZoneGroup({
       }
     }
 
-    const nextHideShell = ev.isBehindBack && ev.dist > 14 && behindTimerRef.current > behindEvictDelay * 0.55;
+    const nextHideShell = ev.isBehindBack && ev.dist > 22 && behindTimerRef.current > behindEvictDelay * 0.65;
 
     if (
       nextTier !== cur.tier ||
@@ -1340,15 +1783,20 @@ export function ShopZoneStreamGroup({
 
   const [state, setState] = useState<{
     detailed: boolean;
+    hotSwapped: boolean;
     stage: 1 | 2 | 3;
     hideAll: boolean;
   }>(() => {
-    if (forceFullDetail) return { detailed: true, stage: 3, hideAll: false };
+    if (forceFullDetail) return { detailed: true, hotSwapped: true, stage: 3, hideAll: false };
     const ev = evaluateZoneLod(bounds, floor, 0, isAtriumLandmark);
+    // Only pre-mount immediately at frame 0 if standing right inside/adjacent (`dist <= 14m`);
+    // approaching zones start on their 1-draw-call Code Blockout Proxy and time-slice hot-swap!
+    const immediateNear = ev.inside || ev.dist <= 14.0;
     return {
-      detailed: ev.tier >= 1,
-      stage: 1,
-      hideAll: ev.isBehindBack && ev.dist > 15
+      detailed: immediateNear,
+      hotSwapped: immediateNear,
+      stage: immediateNear ? computeProgressiveRevealStage(ev.dist, ev.inside, 1000, 1) : 1,
+      hideAll: ev.isBehindBack && ev.dist > 26
     };
   });
 
@@ -1358,25 +1806,50 @@ export function ShopZoneStreamGroup({
   const farTimerRef = useRef(0);
   const accumRef = useRef(Math.random() * 0.12);
 
+  const handleHotSwapReady = () => {
+    if (!stateRef.current.detailed || stateRef.current.hotSwapped) return;
+    const next = { ...stateRef.current, hotSwapped: true };
+    stateRef.current = next;
+    setState(next);
+  };
+
   useEffect(() => {
     if (forceFullDetail) {
-      const next = { detailed: true, stage: 3 as 1 | 2 | 3, hideAll: false };
+      const next = { detailed: true, hotSwapped: true, stage: 3 as 1 | 2 | 3, hideAll: false };
       stateRef.current = next;
       setState(next);
     }
   }, [forceFullDetail]);
 
   useFrame((_, rawDelta) => {
-    if (forceFullDetail) return;
     const dt = Math.min(rawDelta, 0.1);
     accumRef.current += dt;
-    if (accumRef.current < 0.065) return;
+    if (accumRef.current < 0.03) return;
     const stepDt = accumRef.current;
     accumRef.current = 0;
 
     const nowMs = performance.now();
     const cur = stateRef.current;
     const ev = evaluateZoneLod(bounds, floor, cur.detailed ? 2 : 0, isAtriumLandmark);
+
+    //Stepped onto another floor -> immediately unmount & release this floor's shop GPU/VRAM (even if forceFullDetail)!
+    if (ev.isOtherFloor) {
+      if (cur.detailed || cur.hotSwapped) {
+        const next = { detailed: false, hotSwapped: false, stage: 1 as 1 | 2 | 3, hideAll: false };
+        stateRef.current = next;
+        setState(next);
+      }
+      return;
+    }
+
+    if (forceFullDetail) {
+      if (!cur.detailed || !cur.hotSwapped || cur.stage !== 3 || cur.hideAll) {
+        const next = { detailed: true, hotSwapped: true, stage: 3 as 1 | 2 | 3, hideAll: false };
+        stateRef.current = next;
+        setState(next);
+      }
+      return;
+    }
 
     // Standing INSIDE this shop -> smoothly finish Stage 1 -> 2 -> 3 and lock permanently while inside
     if (ev.inside) {
@@ -1389,8 +1862,8 @@ export function ShopZoneStreamGroup({
         nowMs - (mountedAtMsRef.current || nowMs),
         cur.stage
       );
-      if (!cur.detailed || cur.stage !== nextStage || cur.hideAll) {
-        const next = { detailed: true, stage: nextStage, hideAll: false };
+      if (!cur.detailed || !cur.hotSwapped || cur.stage !== nextStage || cur.hideAll) {
+        const next = { detailed: true, hotSwapped: true, stage: nextStage, hideAll: false };
         stateRef.current = next;
         setState(next);
       }
@@ -1409,28 +1882,31 @@ export function ShopZoneStreamGroup({
       farTimerRef.current = 0;
     }
 
-    const behindEvictDelay = computeFarToNearEvictionDelay(ev.dist);
+    const behindEvictDelay = computeFarToNearEvictionDelay(ev.dist) + 0.9;
     let nextDetailed = cur.detailed;
+    let nextHotSwapped = cur.hotSwapped;
     let nextStage = cur.stage;
 
     if (!cur.detailed && ev.tier >= 1 && !ev.blockedByInsideOtherZone) {
       if (consumeStreamingUpgradeBudget(ev.inside, ev.dist)) {
+        refreshZoneNpcPool(name);
         nextDetailed = true;
+        nextHotSwapped = false; // Keep Code Blockout Proxy visible during time-sliced warmup!
         nextStage = 1;
         mountedAtMsRef.current = nowMs;
-        notifySpatialLoading(340);
       }
     } else if (cur.detailed) {
       const evictBehind = ev.isBehindBack && behindTimerRef.current > behindEvictDelay;
       const evictFarOrFloor =
-        (ev.dist > LOD_DIST_DETAIL_ENTER + LOD_DIST_HYSTERESIS || ev.isOtherFloor) &&
-        farTimerRef.current > 0.9;
-      const evictBlockedOtherShop = ev.blockedByInsideOtherZone && farTimerRef.current > 1.3;
-      if (evictBehind || evictFarOrFloor || evictBlockedOtherShop) {
+        (ev.dist > LOD_DIST_DETAIL_ENTER + LOD_DIST_HYSTERESIS + 4.0 || ev.isOtherFloor) &&
+        farTimerRef.current > 2.8;
+      const evictBlockedOtherShop = ev.blockedByInsideOtherZone && farTimerRef.current > 3.2;
+      if ((evictBehind || evictFarOrFloor || evictBlockedOtherShop) && consumeStreamingEvictionBudget()) {
         nextDetailed = false;
+        nextHotSwapped = false;
         nextStage = 1;
         mountedAtMsRef.current = 0;
-      } else {
+      } else if (cur.hotSwapped) {
         nextStage = computeProgressiveRevealStage(
           ev.dist,
           ev.inside,
@@ -1441,10 +1917,20 @@ export function ShopZoneStreamGroup({
     }
 
     const nextHideAll =
-      !nextDetailed && ev.isBehindBack && ev.dist > 15 && behindTimerRef.current > behindEvictDelay * 0.65;
+      !nextDetailed && ev.isBehindBack && ev.dist > 26 && behindTimerRef.current > behindEvictDelay * 0.7;
 
-    if (nextDetailed !== cur.detailed || nextStage !== cur.stage || nextHideAll !== cur.hideAll) {
-      const next = { detailed: nextDetailed, stage: nextStage, hideAll: nextHideAll };
+    if (
+      nextDetailed !== cur.detailed ||
+      nextHotSwapped !== cur.hotSwapped ||
+      nextStage !== cur.stage ||
+      nextHideAll !== cur.hideAll
+    ) {
+      const next = {
+        detailed: nextDetailed,
+        hotSwapped: nextHotSwapped,
+        stage: nextStage,
+        hideAll: nextHideAll
+      };
       stateRef.current = next;
       setState(next);
     }
@@ -1455,19 +1941,205 @@ export function ShopZoneStreamGroup({
     (bounds.minZ + bounds.maxZ) * 0.5
   );
 
+  // Two-phase Overlap Hot-Swap: `basicShell` (1-draw-call Code Blockout Proxy) stays visible
+  // until `DisposableDetailLayer` finishes time-sliced warmup (`state.hotSwapped === true`),
+  // then swaps atomically on the exact same frame!
+  const showProxy = !state.hideAll && (!state.detailed || !state.hotSwapped);
+
   return (
     <group name={name}>
+      {showProxy ? <group name={`${name}-basic-shell`}>{basicShell}</group> : null}
       {state.detailed ? (
         <DisposableDetailLayer
           name={`${name}-detail`}
           zoneKey={ownerZone?.id ?? name}
-          visible={true}
+          visible={state.hotSwapped}
           stage={state.stage}
+          onWarmupComplete={handleHotSwapReady}
         >
           {children}
         </DisposableDetailLayer>
-      ) : !state.hideAll ? (
-        <group name={`${name}-basic-shell`}>{basicShell}</group>
+      ) : null}
+    </group>
+  );
+}
+
+/**
+ * Spatial Micro-Chunk Streamer (used to divide large mega-zones like WinMart Supermarket
+ * into 6 independent predictive chunks):
+ * - Farther than `enterDist`: renders ONLY its 1-draw-call merged Procedural Code Blockout Proxy (`proxy`)
+ * - Approaching (`effectiveDist <= enterDist`, including predictive velocity lookahead):
+ *   acquires 1 global time-sliced mount slot per frame, warms up `children` across frame slices
+ *   while keeping `proxy` visible, and atomically hot-swaps Proxy -> Detailed Chunk!
+ */
+export function SpatialChunkStreamGroup({
+  name,
+  worldBounds,
+  floor = 1,
+  enterDist = 25.0,
+  fullDist = 16.5,
+  evictDist = 36.0,
+  forceFullDetail = false,
+  proxy,
+  children
+}: {
+  name: string;
+  worldBounds: ZoneBounds2D;
+  floor?: MallFloorTarget;
+  enterDist?: number;
+  fullDist?: number;
+  evictDist?: number;
+  forceFullDetail?: boolean;
+  proxy: ReactNode;
+  children: ReactNode;
+}) {
+  const [state, setState] = useState<{
+    mounted: boolean;
+    hotSwapped: boolean;
+    stage: 1 | 2 | 3;
+    hideProxy: boolean;
+  }>(() => {
+    if (forceFullDetail) {
+      return { mounted: true, hotSwapped: true, stage: 3, hideProxy: false };
+    }
+    const curB = distanceToBounds2D(liveLodCameraState.ax, liveLodCameraState.az, worldBounds);
+    const immediate = curB.inside || curB.dist <= 11.0;
+    return {
+      mounted: immediate,
+      hotSwapped: immediate,
+      stage: immediate ? 3 : 1,
+      hideProxy: false
+    };
+  });
+
+  const stateRef = useRef(state);
+  const accumRef = useRef(Math.random() * 0.08);
+  const farTimerRef = useRef(0);
+
+  const handleChunkWarmupReady = () => {
+    if (!stateRef.current.mounted || stateRef.current.hotSwapped) return;
+    const next = { ...stateRef.current, hotSwapped: true };
+    stateRef.current = next;
+    setState(next);
+  };
+
+  useEffect(() => {
+    if (forceFullDetail) {
+      const next = { mounted: true, hotSwapped: true, stage: 3 as 1 | 2 | 3, hideProxy: false };
+      stateRef.current = next;
+      setState(next);
+    }
+  }, [forceFullDetail]);
+
+  useFrame((_, rawDelta) => {
+    if (forceFullDetail) return;
+    const dt = Math.min(rawDelta, 0.1);
+    accumRef.current += dt;
+    if (accumRef.current < 0.03) return;
+    const stepDt = accumRef.current;
+    accumRef.current = 0;
+
+    const isApproachingThisFloor =
+    floor !== 'both' &&
+    currentIsolationSnapshot.approachingFloor === floor &&
+    ((floor === 1 && currentIsolationSnapshot.mountFloor1Details) ||
+      (floor === 2 && currentIsolationSnapshot.mountFloor2Details) ||
+      (floor === 4 && currentIsolationSnapshot.mountFloor4Corridor));
+  const isOtherFloor =
+    floor !== 'both' && floor !== liveLodCameraState.activeFloor && !isApproachingThisFloor;
+    const curBox = distanceToBounds2D(liveLodCameraState.ax, liveLodCameraState.az, worldBounds);
+    const predBox = distanceToBounds2D(
+      liveLodCameraState.axPred,
+      liveLodCameraState.azPred,
+      worldBounds
+    );
+    const dist = Math.min(curBox.dist, predBox.dist);
+    const cur = stateRef.current;
+
+    if (isOtherFloor) {
+      if (cur.mounted || !cur.hideProxy) {
+        const next = { mounted: false, hotSwapped: false, stage: 1 as 1 | 2 | 3, hideProxy: true };
+        stateRef.current = next;
+        setState(next);
+      }
+      return;
+    }
+
+    // Check behind-back culling when well outside chunk
+    let isBehind = false;
+    if (!curBox.inside && curBox.dist > 15.0) {
+      const dirX = liveLodCameraState.isMoving ? liveLodCameraState.moveDirX : liveLodCameraState.fwdX;
+      const dirZ = liveLodCameraState.isMoving ? liveLodCameraState.moveDirZ : liveLodCameraState.fwdZ;
+      const toX = curBox.nearX - liveLodCameraState.ax;
+      const toZ = curBox.nearZ - liveLodCameraState.az;
+      const dot = (toX * dirX + toZ * dirZ) / Math.max(curBox.dist, 1e-4);
+      isBehind = dot < -0.30;
+    }
+
+    let nextMounted = cur.mounted;
+    let nextHotSwapped = cur.hotSwapped;
+    let nextStage: 1 | 2 | 3 = cur.stage;
+
+    if (!cur.mounted) {
+      if (!isBehind && (curBox.inside || dist <= enterDist)) {
+        if (consumeStreamingUpgradeBudget(curBox.inside, dist)) {
+          nextMounted = true;
+          nextHotSwapped = curBox.inside;
+          nextStage = curBox.inside || dist <= fullDist ? 3 : 2;
+          farTimerRef.current = 0;
+        }
+      }
+    } else {
+      if (!curBox.inside && (dist > evictDist || (isBehind && curBox.dist > 20.0))) {
+        farTimerRef.current += stepDt;
+        if (farTimerRef.current > 2.2 && consumeStreamingEvictionBudget()) {
+          nextMounted = false;
+          nextHotSwapped = false;
+          nextStage = 1;
+          farTimerRef.current = 0;
+        }
+      } else {
+        farTimerRef.current = 0;
+        if (cur.hotSwapped) {
+          nextStage = curBox.inside || dist <= fullDist ? 3 : dist <= (enterDist + fullDist) * 0.5 ? 2 : 1;
+        }
+      }
+    }
+
+    const nextHideProxy = isBehind && curBox.dist > 34.0 && !nextMounted;
+
+    if (
+      nextMounted !== cur.mounted ||
+      nextHotSwapped !== cur.hotSwapped ||
+      nextStage !== cur.stage ||
+      nextHideProxy !== cur.hideProxy
+    ) {
+      const next = {
+        mounted: nextMounted,
+        hotSwapped: nextHotSwapped,
+        stage: nextStage,
+        hideProxy: nextHideProxy
+      };
+      stateRef.current = next;
+      setState(next);
+    }
+  });
+
+  const showProxy = !state.hideProxy && (!state.mounted || !state.hotSwapped);
+
+  return (
+    <group name={name}>
+      {showProxy ? <group name={`${name}-blockout-proxy`}>{proxy}</group> : null}
+      {state.mounted ? (
+        <DisposableDetailLayer
+          name={`${name}-detail`}
+          zoneKey={name}
+          visible={state.hotSwapped}
+          stage={state.stage}
+          onWarmupComplete={handleChunkWarmupReady}
+        >
+          {children}
+        </DisposableDetailLayer>
       ) : null}
     </group>
   );
@@ -1486,7 +2158,14 @@ function evaluatePosterWantDetail(
   floor: MallFloorTarget,
   currentlyDetailed: boolean
 ): boolean {
-  const isOtherFloor = floor !== 'both' && floor !== liveLodCameraState.activeFloor;
+  const isApproachingThisFloor =
+    floor !== 'both' &&
+    currentIsolationSnapshot.approachingFloor === floor &&
+    ((floor === 1 && currentIsolationSnapshot.mountFloor1Details) ||
+      (floor === 2 && currentIsolationSnapshot.mountFloor2Details) ||
+      (floor === 4 && currentIsolationSnapshot.mountFloor4Corridor));
+  const isOtherFloor =
+    floor !== 'both' && floor !== liveLodCameraState.activeFloor && !isApproachingThisFloor;
   if (isOtherFloor) return false;
 
   const activeBounds = liveLodCameraState.activeInsideZoneBounds;
@@ -1506,7 +2185,7 @@ function evaluatePosterWantDetail(
       return false;
     }
     const ownerStage = getZoneRevealStageById(posterOwnerZone.id);
-    if (ownerStage < 2) {
+    if (ownerStage < 1) {
       return false;
     }
     if (!currentlyDetailed) {
@@ -1577,7 +2256,7 @@ export function useStreamingPosterTexture(
 
   useFrame((_, rawDelta) => {
     accumRef.current += Math.min(rawDelta, 0.1);
-    if (accumRef.current < 0.11) return;
+    if (accumRef.current < 0.04) return;
     accumRef.current = 0;
 
     const cur = wantRef.current;
@@ -1647,7 +2326,7 @@ export function useObjectStreamingPosterTexture(
 
   useFrame((_, rawDelta) => {
     accumRef.current += Math.min(rawDelta, 0.1);
-    if (accumRef.current < 0.11) return;
+    if (accumRef.current < 0.04) return;
     accumRef.current = 0;
 
     const obj = objRef.current;

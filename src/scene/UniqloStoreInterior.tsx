@@ -12,6 +12,7 @@ import {
   PHOTO_ASSETS
 } from './mallTextures';
 import { ShopSignboardBackPanel } from './ShopSignboardBackPanel';
+import { BlenderMannequinModel } from './BlenderMannequinModel';
 
 function drawUniqloRedSquare(
   ctx: CanvasRenderingContext2D,
@@ -279,15 +280,17 @@ function createLightConeAlphaTexture(brightAtTop: boolean): THREE.CanvasTexture 
   if (ctx) {
     const grad = ctx.createLinearGradient(0, 0, 0, 128);
     if (brightAtTop) {
-      grad.addColorStop(0.0, 'rgba(255,255,255,0.48)');
-      grad.addColorStop(0.26, 'rgba(255,255,255,0.20)');
-      grad.addColorStop(0.62, 'rgba(255,255,255,0.05)');
+      grad.addColorStop(0.0, 'rgba(255,255,255,0.0)');
+      grad.addColorStop(0.06, 'rgba(255,255,255,0.26)');
+      grad.addColorStop(0.28, 'rgba(255,255,255,0.11)');
+      grad.addColorStop(0.64, 'rgba(255,255,255,0.028)');
       grad.addColorStop(1.0, 'rgba(255,255,255,0.0)');
     } else {
       grad.addColorStop(0.0, 'rgba(255,255,255,0.0)');
-      grad.addColorStop(0.35, 'rgba(255,255,255,0.05)');
-      grad.addColorStop(0.75, 'rgba(255,255,255,0.22)');
-      grad.addColorStop(1.0, 'rgba(255,255,255,0.50)');
+      grad.addColorStop(0.36, 'rgba(255,255,255,0.028)');
+      grad.addColorStop(0.74, 'rgba(255,255,255,0.12)');
+      grad.addColorStop(0.94, 'rgba(255,255,255,0.26)');
+      grad.addColorStop(1.0, 'rgba(255,255,255,0.0)');
     }
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, 64, 128);
@@ -453,72 +456,15 @@ function HalfBodyBustMannequin({
   jacketColor?: string;
 }) {
   return (
-    <group position={position} rotation={[0, rotationY, 0]}>
-      {/* Weighted Matte-Black & Gold Circular Pedestal Base */}
-      <mesh position={[0, 0.01, 0]}>
-        <cylinderGeometry args={[0.082, 0.092, 0.02, 12]} />
-        <meshStandardMaterial color="#8f99a6" roughness={0.28} metalness={0.78} />
-      </mesh>
-      <mesh position={[0, 0.022, 0]}>
-        <cylinderGeometry args={[0.070, 0.074, 0.008, 12]} />
-        <meshStandardMaterial color="#d8b263" roughness={0.22} metalness={0.88} />
-      </mesh>
-      {/* Brushed Gold Support Stem */}
-      <mesh position={[0, 0.11, 0]}>
-        <cylinderGeometry args={[0.01, 0.012, 0.18, 8]} />
-        <meshStandardMaterial color="#d8b263" roughness={0.24} metalness={0.88} />
-      </mesh>
-
-      {/* Sculpted Feminine Half-Body Torso Form (hips -> cinched waist -> curved bust -> shoulders) */}
-      <group position={[0, 0.34, 0]}>
-        <mesh position={[0, -0.11, 0]} scale={[1.05, 1, 0.78]}>
-          <cylinderGeometry args={[0.082, 0.112, 0.12, 12]} />
-          <meshStandardMaterial color={topColor} roughness={0.56} />
-        </mesh>
-        <mesh position={[0, 0.02, 0]} scale={[1.04, 1, 0.76]}>
-          <cylinderGeometry args={[0.116, 0.082, 0.18, 12]} />
-          <meshStandardMaterial color={topColor} roughness={0.54} />
-        </mesh>
-        <mesh position={[0, 0.055, 0.032]} scale={[1.04, 0.68, 0.78]}>
-          <sphereGeometry args={[0.105, 12, 10]} />
-          <meshStandardMaterial color={topColor} roughness={0.54} />
-        </mesh>
-        <mesh position={[0, 0.118, 0]} scale={[1.28, 0.52, 0.72]}>
-          <sphereGeometry args={[0.095, 12, 8]} />
-          <meshStandardMaterial color={jacketColor ?? topColor} roughness={0.52} />
-        </mesh>
-
-        {jacketColor && (
-          <group>
-            <mesh position={[-0.072, -0.01, 0.016]} rotation={[0, 0.18, 0.05]}>
-              <boxGeometry args={[0.078, 0.30, 0.145]} />
-              <meshStandardMaterial color={jacketColor} roughness={0.52} />
-            </mesh>
-            <mesh position={[0.072, -0.01, 0.016]} rotation={[0, -0.18, -0.05]}>
-              <boxGeometry args={[0.078, 0.30, 0.145]} />
-              <meshStandardMaterial color={jacketColor} roughness={0.52} />
-            </mesh>
-            <mesh position={[0, -0.01, -0.048]}>
-              <boxGeometry args={[0.20, 0.30, 0.07]} />
-              <meshStandardMaterial color={jacketColor} roughness={0.52} />
-            </mesh>
-          </group>
-        )}
-
-        <mesh position={[0, 0.155, 0.005]} rotation={[Math.PI / 2, 0, 0]}>
-          <torusGeometry args={[0.048, 0.011, 6, 12]} />
-          <meshStandardMaterial color={collarColor} roughness={0.45} />
-        </mesh>
-        <mesh position={[0, 0.19, 0]}>
-          <cylinderGeometry args={[0.036, 0.042, 0.075, 10]} />
-          <meshStandardMaterial color="#f2ece2" roughness={0.52} />
-        </mesh>
-        <mesh position={[0, 0.236, 0]}>
-          <sphereGeometry args={[0.022, 10, 8]} />
-          <meshStandardMaterial color="#dfb968" roughness={0.2} metalness={0.9} />
-        </mesh>
-      </group>
-    </group>
+    <BlenderMannequinModel
+      variant="boutique_bust"
+      position={position}
+      rotationY={rotationY}
+      topColor={jacketColor ?? topColor}
+      bottomColor={topColor}
+      accentColor={collarColor}
+      castShadow={false}
+    />
   );
 }
 
@@ -1045,10 +991,7 @@ function LuxuryFemaleComboMannequin({
   jacketColor,
   skirtColor,
   beltColor = '#e2bc63',
-  shoeColor = '#18181c',
-  skirtStyle = 'pleated',
-  poseVariant = 0,
-  hasPearls = false
+  shoeColor = '#18181c'
 }: {
   position: [number, number, number];
   rotationY?: number;
@@ -1061,197 +1004,16 @@ function LuxuryFemaleComboMannequin({
   poseVariant?: number;
   hasPearls?: boolean;
 }) {
-  const skinMat = '#f5ede7';
-  const pleatAngles = useMemo(() => Array.from({ length: 12 }, (_, i) => (Math.PI * 2 * i) / 12), []);
-
-  const leftArmRotZ = poseVariant === 1 ? -0.34 : poseVariant === 2 ? -0.14 : -0.22;
-  const rightArmRotZ = poseVariant === 2 ? 0.34 : poseVariant === 1 ? 0.16 : 0.24;
-
   return (
-    <group position={position} rotation={[0, rotationY, 0]}>
-      <mesh position={[0, 0.008, 0]}>
-        <cylinderGeometry args={[0.19, 0.20, 0.016, 18]} />
-        <meshStandardMaterial color="#8f99a6" roughness={0.26} metalness={0.82} />
-      </mesh>
-      <mesh position={[0.04, 0.29, -0.07]}>
-        <cylinderGeometry args={[0.008, 0.008, 0.56, 6]} />
-        <meshStandardMaterial color="#cfd5df" roughness={0.22} metalness={0.88} />
-      </mesh>
-
-      {[-0.072, 0.072].map((lx, idx) => (
-        <group key={lx} position={[lx, 0.015, idx === 0 ? 0.03 : -0.02]} rotation={[0, idx === 0 ? 0.12 : -0.1, 0]}>
-          <mesh position={[0, 0.032, 0.045]} scale={[0.85, 0.62, 1.55]}>
-            <sphereGeometry args={[0.042, 10, 8]} />
-            <meshStandardMaterial color={shoeColor} roughness={0.22} metalness={0.18} />
-          </mesh>
-          <mesh position={[0, 0.036, -0.042]}>
-            <cylinderGeometry args={[0.009, 0.006, 0.072, 6]} />
-            <meshStandardMaterial color={shoeColor} roughness={0.22} metalness={0.25} />
-          </mesh>
-        </group>
-      ))}
-
-      <mesh position={[-0.072, 0.42, 0.02]} rotation={[0.03, 0, -0.02]}>
-        <cylinderGeometry args={[0.056, 0.032, 0.72, 12]} />
-        <meshStandardMaterial color={skinMat} roughness={0.34} />
-      </mesh>
-      <mesh position={[0.072, 0.42, -0.015]} rotation={[-0.02, 0, 0.02]}>
-        <cylinderGeometry args={[0.056, 0.032, 0.72, 12]} />
-        <meshStandardMaterial color={skinMat} roughness={0.34} />
-      </mesh>
-
-      {skirtStyle === 'pleated' ? (
-        <group position={[0, 0.68, 0]}>
-          <mesh>
-            <cylinderGeometry args={[0.122, 0.245, 0.60, 20]} />
-            <meshStandardMaterial color={skirtColor} roughness={0.56} />
-          </mesh>
-          {pleatAngles.map((a, pi) => (
-            <mesh
-              key={pi}
-              position={[Math.sin(a) * 0.186, -0.01, Math.cos(a) * 0.186]}
-              rotation={[Math.cos(a) * -0.19, a, Math.sin(a) * 0.19]}
-            >
-              <boxGeometry args={[0.028, 0.58, 0.014]} />
-              <meshStandardMaterial color={skirtColor} roughness={0.6} />
-            </mesh>
-          ))}
-        </group>
-      ) : skirtStyle === 'aline' ? (
-        <group position={[0, 0.66, 0]}>
-          <mesh>
-            <cylinderGeometry args={[0.118, 0.285, 0.64, 24]} />
-            <meshStandardMaterial color={skirtColor} roughness={0.48} metalness={0.05} />
-          </mesh>
-          {[-0.14, 0, 0.14].map((fx, fi) => (
-            <mesh key={fi} position={[fx, -0.02, 0.19]} rotation={[-0.24, fx * 1.4, -fx * 0.45]}>
-              <boxGeometry args={[0.036, 0.60, 0.024]} />
-              <meshStandardMaterial color={skirtColor} roughness={0.42} />
-            </mesh>
-          ))}
-        </group>
-      ) : (
-        <group position={[0, 0.76, 0]}>
-          <mesh>
-            <cylinderGeometry args={[0.124, 0.228, 0.42, 18]} />
-            <meshStandardMaterial color={skirtColor} roughness={0.56} />
-          </mesh>
-          {pleatAngles.map((a, pi) => (
-            <mesh
-              key={pi}
-              position={[Math.sin(a) * 0.178, -0.005, Math.cos(a) * 0.178]}
-              rotation={[Math.cos(a) * -0.22, a, Math.sin(a) * 0.22]}
-            >
-              <boxGeometry args={[0.026, 0.40, 0.013]} />
-              <meshStandardMaterial color={skirtColor} roughness={0.58} />
-            </mesh>
-          ))}
-        </group>
-      )}
-
-      <mesh position={[0, 0.975, 0]}>
-        <cylinderGeometry args={[0.125, 0.127, 0.038, 16]} />
-        <meshStandardMaterial color={beltColor} roughness={0.34} metalness={0.45} />
-      </mesh>
-      <mesh position={[0, 0.975, 0.128]}>
-        <boxGeometry args={[0.044, 0.044, 0.016]} />
-        <meshStandardMaterial color="#f2cf70" roughness={0.18} metalness={0.94} />
-      </mesh>
-
-      <mesh position={[0, 1.18, 0]} scale={[1.04, 1, 0.80]}>
-        <cylinderGeometry args={[0.144, 0.114, 0.40, 16]} />
-        <meshStandardMaterial color={topColor} roughness={0.48} />
-      </mesh>
-      <mesh position={[0, 1.24, 0.042]} scale={[1.02, 0.68, 0.78]}>
-        <sphereGeometry args={[0.126, 14, 10]} />
-        <meshStandardMaterial color={topColor} roughness={0.46} />
-      </mesh>
-
-      {jacketColor && (
-        <group position={[0, 1.18, 0]}>
-          <mesh position={[-0.098, 0, 0.015]}>
-            <boxGeometry args={[0.095, 0.40, 0.22]} />
-            <meshStandardMaterial color={jacketColor} roughness={0.52} />
-          </mesh>
-          <mesh position={[0.098, 0, 0.015]}>
-            <boxGeometry args={[0.095, 0.40, 0.22]} />
-            <meshStandardMaterial color={jacketColor} roughness={0.52} />
-          </mesh>
-          <mesh position={[0, 0, -0.058]}>
-            <boxGeometry args={[0.27, 0.40, 0.11]} />
-            <meshStandardMaterial color={jacketColor} roughness={0.52} />
-          </mesh>
-          {[-0.068, 0.068].map((bx) =>
-            [0.06, -0.04].map((by) => (
-              <mesh key={`${bx}-${by}`} position={[bx, by, 0.128]} rotation={[Math.PI / 2, 0, 0]}>
-                <cylinderGeometry args={[0.011, 0.011, 0.008, 8]} />
-                <meshStandardMaterial color="#f2cf70" roughness={0.2} metalness={0.92} />
-              </mesh>
-            ))
-          )}
-        </group>
-      )}
-
-      {hasPearls && (
-        <mesh position={[0, 1.375, 0.02]} rotation={[Math.PI / 2 + 0.22, 0, 0]}>
-          <torusGeometry args={[0.068, 0.011, 6, 18]} />
-          <meshStandardMaterial color="#fffaf0" roughness={0.18} metalness={0.15} />
-        </mesh>
-      )}
-
-      <group position={[-0.175, 1.32, 0]} rotation={[0.08, 0, leftArmRotZ]}>
-        {!jacketColor && (
-          <mesh position={[0, 0.01, 0]} scale={[1.15, 0.95, 1.05]}>
-            <sphereGeometry args={[0.058, 10, 8]} />
-            <meshStandardMaterial color={topColor} roughness={0.46} />
-          </mesh>
-        )}
-        <mesh position={[0, -0.14, 0]}>
-          <cylinderGeometry args={[0.042, 0.034, 0.28, 10]} />
-          <meshStandardMaterial color={jacketColor ?? topColor} roughness={0.5} />
-        </mesh>
-        <mesh position={[0.03, -0.36, 0.05]} rotation={[-0.32, 0, 0.26]}>
-          <cylinderGeometry args={[0.030, 0.022, 0.26, 8]} />
-          <meshStandardMaterial color={jacketColor ? jacketColor : skinMat} roughness={0.38} />
-        </mesh>
-      </group>
-
-      <group position={[0.175, 1.32, 0]} rotation={[0.05, 0, rightArmRotZ]}>
-        {!jacketColor && (
-          <mesh position={[0, 0.01, 0]} scale={[1.15, 0.95, 1.05]}>
-            <sphereGeometry args={[0.058, 10, 8]} />
-            <meshStandardMaterial color={topColor} roughness={0.46} />
-          </mesh>
-        )}
-        <mesh position={[0, -0.14, 0]}>
-          <cylinderGeometry args={[0.042, 0.034, 0.28, 10]} />
-          <meshStandardMaterial color={jacketColor ?? topColor} roughness={0.5} />
-        </mesh>
-        <mesh position={[-0.03, -0.36, 0.05]} rotation={[-0.28, 0, -0.24]}>
-          <cylinderGeometry args={[0.030, 0.022, 0.26, 8]} />
-          <meshStandardMaterial color={jacketColor ? jacketColor : skinMat} roughness={0.38} />
-        </mesh>
-      </group>
-
-      <mesh position={[0, 1.43, 0]}>
-        <cylinderGeometry args={[0.042, 0.049, 0.11, 12]} />
-        <meshStandardMaterial color={skinMat} roughness={0.32} />
-      </mesh>
-      <group position={[0, 1.565, 0.01]} rotation={[0, poseVariant === 1 ? 0.18 : poseVariant === 2 ? -0.18 : 0, 0]}>
-        <mesh scale={[0.82, 1.08, 0.90]}>
-          <sphereGeometry args={[0.094, 14, 12]} />
-          <meshStandardMaterial color={skinMat} roughness={0.28} />
-        </mesh>
-        <mesh position={[0, 0.035, -0.028]} scale={[0.88, 0.85, 0.94]}>
-          <sphereGeometry args={[0.088, 12, 10]} />
-          <meshStandardMaterial color="#2b211c" roughness={0.48} />
-        </mesh>
-        <mesh position={[0, 0.065, -0.092]}>
-          <sphereGeometry args={[0.046, 10, 8]} />
-          <meshStandardMaterial color="#2b211c" roughness={0.48} />
-        </mesh>
-      </group>
-    </group>
+    <BlenderMannequinModel
+      variant="female_fashion"
+      position={position}
+      rotationY={rotationY}
+      topColor={jacketColor ?? topColor}
+      bottomColor={skirtColor}
+      accentColor={beltColor}
+      shoeColor={shoeColor}
+    />
   );
 }
 

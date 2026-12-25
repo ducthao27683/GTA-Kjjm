@@ -559,7 +559,7 @@ export function isHardObstacleBox(id: string): boolean {
     id.startsWith('bbq-booth-') ||
     id.startsWith('wc-') ||
     id === 'hotpot-sauce-bar' ||
-    id === 'pizza-oven-counter' ||
+    id === 'gamecenter-token-bar' ||
     id === 'bakery-gelato-counter' ||
     id === 'bakery-ne-fridge' ||
     id === 'bakery-west-breadtalk' ||

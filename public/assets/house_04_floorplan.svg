@@ -1,0 +1,191 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 1000">
+  <defs>
+    <linearGradient id="marbleBg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#f7f4ee"/>
+      <stop offset="50%" stop-color="#efeae0"/>
+      <stop offset="100%" stop-color="#f5f1e8"/>
+    </linearGradient>
+    <linearGradient id="darkWood" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#5d422d"/>
+      <stop offset="100%" stop-color="#483221"/>
+    </linearGradient>
+    <linearGradient id="lawnGrad" x1="0" y1="0" x2="0.8" y2="1">
+      <stop offset="0%" stop-color="#5b8e30"/>
+      <stop offset="50%" stop-color="#4e7e28"/>
+      <stop offset="100%" stop-color="#416e20"/>
+    </linearGradient>
+    <linearGradient id="wallTop" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#faf6ee"/>
+      <stop offset="100%" stop-color="#e5ded1"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Compact sidewalk & planter perimeter backdrop -->
+  <rect width="900" height="1000" fill="#dcd6ca"/>
+
+  <!-- Main Interior Floor: Calacatta White-Gold Marble -->
+  <rect x="65" y="45" width="770" height="830" fill="url(#marbleBg)"/>
+  <!-- Subtle gold marble veins -->
+  <g stroke="#d8c39b" stroke-width="2" fill="none" opacity="0.45">
+    <path d="M350,80 C410,190 380,320 430,450 C480,580 590,690 790,780"/>
+    <path d="M410,500 C510,540 600,630 690,820"/>
+    <path d="M80,620 C190,670 310,740 460,860"/>
+  </g>
+
+  <!-- NW Master Bedroom (Dark Wood Floor) -->
+  <rect x="75" y="55" width="355" height="215" fill="url(#darkWood)"/>
+  <!-- Master Rug & King Bed (facing East) -->
+  <rect x="110" y="105" width="235" height="125" rx="4" fill="#d7cbb8"/>
+  <rect x="92" y="112" width="200" height="112" rx="6" fill="#f7f4ee" stroke="#c8b89d" stroke-width="2"/>
+  <rect x="210" y="112" width="80" height="112" rx="4" fill="#9c6a38"/>
+  <rect x="102" y="124" width="38" height="40" rx="5" fill="#fffdf9" stroke="#d9cbb3"/>
+  <rect x="102" y="172" width="38" height="40" rx="5" fill="#fffdf9" stroke="#d9cbb3"/>
+  <!-- Master Black-Gold Wardrobe -->
+  <rect x="385" y="65" width="38" height="145" fill="#17191d" stroke="#d9b25f" stroke-width="2.5"/>
+
+  <!-- Mid-West-North Bathroom -->
+  <rect x="75" y="278" width="285" height="118" fill="#ece8e1"/>
+  <!-- Glass Shower West -->
+  <rect x="82" y="286" width="85" height="102" fill="#dce5ea" stroke="#2c3138" stroke-width="2.5"/>
+  <!-- Toilet -->
+  <ellipse cx="212" cy="340" rx="18" ry="24" fill="#ffffff" stroke="#c9c4ba" stroke-width="2"/>
+  <rect x="195" y="302" width="34" height="16" rx="3" fill="#ffffff" stroke="#c9c4ba" stroke-width="2"/>
+  <!-- Vanity & Mirror -->
+  <rect x="262" y="292" width="82" height="42" rx="3" fill="#7c5b3e" stroke="#d8b670" stroke-width="1.5"/>
+  <rect x="282" y="300" width="42" height="26" rx="3" fill="#f9f9f9" stroke="#b5b0a5"/>
+
+  <!-- Mid-West Bedroom 2 (Dark Wood Floor) -->
+  <rect x="75" y="405" width="285" height="205" fill="url(#darkWood)"/>
+  <rect x="108" y="445" width="185" height="130" rx="4" fill="#d8cdb8"/>
+  <rect x="92" y="455" width="165" height="110" rx="6" fill="#f7f4ee" stroke="#c8b89d" stroke-width="2"/>
+  <rect x="190" y="455" width="66" height="110" rx="4" fill="#c69642"/>
+  <rect x="102" y="468" width="32" height="36" rx="4" fill="#fffdf9"/>
+  <rect x="102" y="514" width="32" height="36" rx="4" fill="#fffdf9"/>
+  <!-- Bed 2 Black-Gold Wardrobe -->
+  <rect x="316" y="490" width="38" height="110" fill="#17191d" stroke="#d9b25f" stroke-width="2.5"/>
+
+  <!-- SW Living Room -->
+  <rect x="115" y="655" width="220" height="185" rx="6" fill="#ddd2be" opacity="0.88"/>
+  <!-- L-Shaped Champagne Beige Sofa -->
+  <path d="M165,642 H338 V810 H282 V698 H165 Z" fill="#dfd3be" stroke="#bfa985" stroke-width="2.5"/>
+  <!-- Nested Round White Marble Coffee Tables -->
+  <circle cx="230" cy="740" r="24" fill="#fbfaf6" stroke="#c9a55b" stroke-width="2"/>
+  <circle cx="204" cy="768" r="20" fill="#d7c29f" stroke="#b8924a" stroke-width="2"/>
+  <!-- West TV Console -->
+  <rect x="82" y="672" width="32" height="145" rx="3" fill="#6f4d32" stroke="#c9a55b" stroke-width="1.5"/>
+  <!-- 2 South Armchairs -->
+  <rect x="150" y="815" width="44" height="40" rx="6" fill="#dfd3be" stroke="#bfa985" stroke-width="2"/>
+  <rect x="212" y="815" width="44" height="40" rx="6" fill="#dfd3be" stroke="#bfa985" stroke-width="2"/>
+
+  <!-- NE Enclosed Indoor Green Courtyard Garden -->
+  <rect x="445" y="85" width="378" height="420" fill="url(#lawnGrad)"/>
+  <!-- Raised white marble planters around garden -->
+  <rect x="452" y="92" width="165" height="48" fill="#efe9df" stroke="#d2c9ba"/>
+  <rect x="452" y="140" width="48" height="230" fill="#efe9df" stroke="#d2c9ba"/>
+  <rect x="752" y="250" width="66" height="248" fill="#efe9df" stroke="#d2c9ba"/>
+  <!-- Stepping Stones -->
+  <g fill="#f6f3ed" stroke="#ccc4b5" stroke-width="1.5">
+    <rect x="520" y="340" width="34" height="34" rx="2"/>
+    <rect x="568" y="340" width="34" height="34" rx="2"/>
+    <rect x="616" y="340" width="34" height="34" rx="2"/>
+    <rect x="664" y="340" width="34" height="34" rx="2"/>
+    <rect x="664" y="294" width="34" height="34" rx="2"/>
+    <rect x="664" y="248" width="34" height="34" rx="2"/>
+  </g>
+  <!-- Slatted Wood Pergola Laundry (NE corner) -->
+  <rect x="635" y="92" width="180" height="150" fill="#efeae1"/>
+  <rect x="720" y="135" width="44" height="44" rx="4" fill="#ffffff" stroke="#8b8880" stroke-width="2"/>
+  <rect x="725" y="188" width="48" height="40" rx="4" fill="#ffffff" stroke="#8b8880" stroke-width="2"/>
+  <g stroke="#7d5330" stroke-width="6" opacity="0.88">
+    <line x1="638" y1="100" x2="812" y2="100"/>
+    <line x1="638" y1="115" x2="812" y2="115"/>
+    <line x1="638" y1="130" x2="812" y2="130"/>
+    <line x1="638" y1="145" x2="812" y2="145"/>
+    <line x1="638" y1="160" x2="812" y2="160"/>
+    <line x1="638" y1="175" x2="812" y2="175"/>
+  </g>
+  <!-- Colorful Garden Plants & Blooms -->
+  <g>
+    <circle cx="485" cy="118" r="24" fill="#3a6b28"/>
+    <circle cx="476" cy="215" r="20" fill="#437a2e"/>
+    <circle cx="476" cy="272" r="22" fill="#366624"/>
+    <circle cx="482" cy="462" r="22" fill="#467d30"/>
+    <circle cx="784" cy="295" r="20" fill="#3d702a"/>
+    <circle cx="784" cy="355" r="18" fill="#d9588a"/>
+    <circle cx="784" cy="412" r="20" fill="#e56fa0"/>
+    <circle cx="784" cy="468" r="18" fill="#4a8032"/>
+  </g>
+
+  <!-- 3-Panel Sliding Glass Doors (Garden to Dining/Kitchen) -->
+  <rect x="522" y="502" width="210" height="16" fill="#d8edf5" stroke="#1e2226" stroke-width="4"/>
+  <line x1="592" y1="502" x2="592" y2="518" stroke="#1e2226" stroke-width="3"/>
+  <line x1="662" y1="502" x2="662" y2="518" stroke="#1e2226" stroke-width="3"/>
+
+  <!-- SE Dining Table (6 gold chairs) -->
+  <rect x="470" y="655" width="76" height="122" rx="4" fill="#fbfaf7" stroke="#c8a866" stroke-width="2.5"/>
+  <g fill="#c9a252" stroke="#997634" stroke-width="1.5">
+    <circle cx="452" cy="686" r="14"/>
+    <circle cx="452" cy="744" r="14"/>
+    <circle cx="564" cy="686" r="14"/>
+    <circle cx="564" cy="744" r="14"/>
+    <circle cx="508" cy="636" r="14"/>
+    <circle cx="508" cy="795" r="14"/>
+  </g>
+
+  <!-- SE Kitchen Island + 2 Stools -->
+  <rect x="635" y="640" width="68" height="150" rx="4" fill="#fbfaf7" stroke="#c8a866" stroke-width="2.5"/>
+  <circle cx="669" cy="692" r="14" fill="#4a8a32"/>
+  <circle cx="614" cy="680" r="13" fill="#c9a252"/>
+  <circle cx="614" cy="746" r="13" fill="#c9a252"/>
+
+  <!-- East Kitchen Counter & Fridge -->
+  <rect x="762" y="535" width="60" height="275" fill="#e6d6bd" stroke="#b59d78" stroke-width="2"/>
+  <rect x="772" y="615" width="38" height="50" rx="2" fill="#d0d4d8" stroke="#6d7278"/>
+  <rect x="772" y="715" width="38" height="52" rx="2" fill="#1d2024"/>
+  <rect x="762" y="814" width="60" height="55" rx="3" fill="#7c8288" stroke="#40454a" stroke-width="2"/>
+
+  <!-- Architectural Walls -->
+  <g fill="url(#wallTop)" stroke="#bdb5a6" stroke-width="2">
+    <!-- Outer West Wall -->
+    <rect x="60" y="45" width="16" height="832"/>
+    <!-- Outer North Wall (Master) -->
+    <rect x="60" y="45" width="382" height="16"/>
+    <!-- Outer North Wall (Garden) -->
+    <rect x="434" y="75" width="402" height="16"/>
+    <!-- Outer East Wall -->
+    <rect x="820" y="75" width="16" height="802"/>
+    <!-- Outer South Wall West + East around double front door -->
+    <rect x="60" y="862" width="295" height="16"/>
+    <rect x="455" y="862" width="381" height="16"/>
+    <!-- Interior Partition Walls -->
+    <rect x="75" y="266" width="290" height="14"/>
+    <rect x="75" y="394" width="290" height="14"/>
+    <rect x="75" y="604" width="290" height="14"/>
+    <!-- Hallway East Wall beside Garden -->
+    <rect x="432" y="55" width="14" height="460"/>
+    <!-- Garden South Wall flanking sliding glass -->
+    <rect x="432" y="502" width="90" height="16"/>
+    <rect x="732" y="502" width="94" height="16"/>
+  </g>
+
+  <!-- Double Front Entrance Door (Glass-inset Bronze/Wood) -->
+  <rect x="355" y="862" width="100" height="16" fill="#6f482b" stroke="#d8b56c" stroke-width="2.5"/>
+
+  <!-- Tiered White Marble Front Steps + Raised Front Flower Planters -->
+  <rect x="60" y="886" width="285" height="40" fill="#efe9df" stroke="#c8bfb0"/>
+  <circle cx="110" cy="906" r="14" fill="#3a6b28"/>
+  <circle cx="165" cy="906" r="13" fill="#de5688"/>
+  <circle cx="220" cy="906" r="13" fill="#ffffff"/>
+  <circle cx="285" cy="906" r="14" fill="#467d30"/>
+
+  <rect x="348" y="882" width="118" height="102" fill="#f4f0e8" stroke="#cfc6b7"/>
+  <line x1="348" y1="916" x2="466" y2="916" stroke="#c8bfb0" stroke-width="2"/>
+  <line x1="348" y1="950" x2="466" y2="950" stroke="#c8bfb0" stroke-width="2"/>
+
+  <rect x="470" y="886" width="366" height="58" fill="#efe9df" stroke="#c8bfb0"/>
+  <circle cx="525" cy="915" r="14" fill="#41732c"/>
+  <circle cx="585" cy="915" r="14" fill="#df588a"/>
+  <circle cx="650" cy="915" r="14" fill="#ffffff"/>
+  <circle cx="715" cy="915" r="14" fill="#df588a"/>
+  <circle cx="780" cy="915" r="14" fill="#41732c"/>
+</svg>

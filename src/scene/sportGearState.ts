@@ -7,6 +7,7 @@
  * - Sport Dressing Mirror & 6-slot Patterned 3D Sport Try-On Wardrobe (Mũ, Áo, Quần, Găng tay, Giầy, Vợt Pickle Ball)
  */
 
+import type * as THREE from 'three';
 import type { PhotoCropRect } from '../components/MenuVisuals';
 
 export type PatinColorId = 'pink' | 'blue' | 'red';
@@ -103,6 +104,16 @@ export const SPORT_SPIN_BIKE_STATION = {
   saddleY: 0.90
 } as const;
 
+export const SPORT_BOXING_BAG_STATION = {
+  // Local to pavilion center: [-0.25, 0, -5.65] -> World: [-0.25, 0, -51.15]
+  x: -0.25,
+  z: -51.15,
+  bagCenterY: 1.28,
+  standX: -0.25,
+  standZ: -50.36,
+  facingY: Math.PI
+} as const;
+
 const _mirrorRotY = -Math.PI * 0.68;
 const _mirrorNx = Math.sin(_mirrorRotY);
 const _mirrorNz = Math.cos(_mirrorRotY);
@@ -142,7 +153,7 @@ export const SPORT_TRYON_CATALOG: SportTryOnItem[] = [
     accentHex: '#38bdf8',
     pattern: 'stripes',
     badge: 'Họa tiết sọc',
-    photoSrc: '/assets/shops/sport/sport-hat-cyan.jpg'
+    photoSrc: '/assets/Tang1/shops/sport/sport-hat-cyan.jpg'
   },
   {
     id: 'sport-hat-coral',
@@ -154,7 +165,7 @@ export const SPORT_TRYON_CATALOG: SportTryOnItem[] = [
     accentHex: '#fb923c',
     pattern: 'chevron',
     badge: 'Chevron Pro',
-    photoSrc: '/assets/shops/sport/sport-hat-coral.jpg'
+    photoSrc: '/assets/Tang1/shops/sport/sport-hat-coral.jpg'
   },
   {
     id: 'sport-hat-volt',
@@ -166,7 +177,7 @@ export const SPORT_TRYON_CATALOG: SportTryOnItem[] = [
     accentHex: '#facc15',
     pattern: 'lightning',
     badge: 'Neon Volt',
-    photoSrc: '/assets/shops/sport/sport-hat-volt.jpg'
+    photoSrc: '/assets/Tang1/shops/sport/sport-hat-volt.jpg'
   },
 
   // 2. Áo thể thao họa tiết (inspired by reference sports jerseys & gym wear)
@@ -180,7 +191,7 @@ export const SPORT_TRYON_CATALOG: SportTryOnItem[] = [
     accentHex: '#38bdf8',
     pattern: 'stripes',
     badge: 'Dry-Fit Pro',
-    photoSrc: '/assets/shops/sport/sport-top-blue-jersey.jpg'
+    photoSrc: '/assets/Tang1/shops/sport/sport-top-blue-jersey.jpg'
   },
   {
     id: 'sport-top-red-pro',
@@ -192,7 +203,7 @@ export const SPORT_TRYON_CATALOG: SportTryOnItem[] = [
     accentHex: '#f8fafc',
     pattern: 'chevron',
     badge: 'Racing Red',
-    photoSrc: '/assets/shops/sport/sport-top-red-pro.jpg'
+    photoSrc: '/assets/Tang1/shops/sport/sport-top-red-pro.jpg'
   },
   {
     id: 'sport-top-neon-fitness',
@@ -204,7 +215,7 @@ export const SPORT_TRYON_CATALOG: SportTryOnItem[] = [
     accentHex: '#38bdf8',
     pattern: 'mesh_grid',
     badge: 'Fitness 4D',
-    photoSrc: '/assets/shops/sport/sport-top-neon-fitness.jpg'
+    photoSrc: '/assets/Tang1/shops/sport/sport-top-neon-fitness.jpg'
   },
 
   // 3. Quần thể thao họa tiết
@@ -218,7 +229,7 @@ export const SPORT_TRYON_CATALOG: SportTryOnItem[] = [
     accentHex: '#38bdf8',
     pattern: 'stripes',
     badge: 'Sọc thể thao',
-    photoSrc: '/assets/shops/sport/sport-bottom-blue-stripe.jpg'
+    photoSrc: '/assets/Tang1/shops/sport/sport-bottom-blue-stripe.jpg'
   },
   {
     id: 'sport-bottom-red-track',
@@ -230,7 +241,7 @@ export const SPORT_TRYON_CATALOG: SportTryOnItem[] = [
     accentHex: '#ffffff',
     pattern: 'chevron',
     badge: 'Track Pro',
-    photoSrc: '/assets/shops/sport/sport-bottom-red-track.jpg'
+    photoSrc: '/assets/Tang1/shops/sport/sport-bottom-red-track.jpg'
   },
   {
     id: 'sport-bottom-volt-grid',
@@ -242,7 +253,7 @@ export const SPORT_TRYON_CATALOG: SportTryOnItem[] = [
     accentHex: '#22d3ee',
     pattern: 'carbon_neon',
     badge: 'Carbon Grid',
-    photoSrc: '/assets/shops/sport/sport-bottom-volt-grid.jpg'
+    photoSrc: '/assets/Tang1/shops/sport/sport-bottom-volt-grid.jpg'
   },
 
   // 4. Găng tay thể thao (inspired by reference cyan/black & dark gym fingerless gloves)
@@ -256,7 +267,7 @@ export const SPORT_TRYON_CATALOG: SportTryOnItem[] = [
     accentHex: '#e0f2fe',
     pattern: 'mesh_grid',
     badge: 'Đệm chống chai',
-    photoSrc: '/assets/shops/sport/sport-gloves-cyan.jpg'
+    photoSrc: '/assets/Tang1/shops/sport/sport-gloves-cyan.jpg'
   },
   {
     id: 'sport-gloves-orange',
@@ -268,7 +279,7 @@ export const SPORT_TRYON_CATALOG: SportTryOnItem[] = [
     accentHex: '#facc15',
     pattern: 'stripes',
     badge: 'Bám đòn tạ',
-    photoSrc: '/assets/shops/sport/sport-gloves-orange.jpg'
+    photoSrc: '/assets/Tang1/shops/sport/sport-gloves-orange.jpg'
   },
   {
     id: 'sport-gloves-pink',
@@ -280,7 +291,7 @@ export const SPORT_TRYON_CATALOG: SportTryOnItem[] = [
     accentHex: '#fbcfe8',
     pattern: 'chevron',
     badge: 'Siêu thoáng',
-    photoSrc: '/assets/shops/sport/sport-gloves-pink.jpg'
+    photoSrc: '/assets/Tang1/shops/sport/sport-gloves-pink.jpg'
   },
 
   // 5. Giầy thể thao họa tiết (inspired by white/blue air sneakers & red/navy pro cleats)
@@ -294,7 +305,7 @@ export const SPORT_TRYON_CATALOG: SportTryOnItem[] = [
     accentHex: '#0f172a',
     pattern: 'stripes',
     badge: 'Đệm khí Air',
-    photoSrc: '/assets/shops/sport/sport-shoes-air-blue.jpg'
+    photoSrc: '/assets/Tang1/shops/sport/sport-shoes-air-blue.jpg'
   },
   {
     id: 'sport-shoes-red-pro',
@@ -306,7 +317,7 @@ export const SPORT_TRYON_CATALOG: SportTryOnItem[] = [
     accentHex: '#ffffff',
     pattern: 'lightning',
     badge: 'Bám sân',
-    photoSrc: '/assets/shops/sport/sport-shoes-red-pro.jpg'
+    photoSrc: '/assets/Tang1/shops/sport/sport-shoes-red-pro.jpg'
   },
   {
     id: 'sport-shoes-volt-carbon',
@@ -318,7 +329,7 @@ export const SPORT_TRYON_CATALOG: SportTryOnItem[] = [
     accentHex: '#a3e635',
     pattern: 'carbon_neon',
     badge: 'Đế Carbon',
-    photoSrc: '/assets/shops/sport/sport-shoes-volt-carbon.jpg'
+    photoSrc: '/assets/Tang1/shops/sport/sport-shoes-volt-carbon.jpg'
   },
 
   // 6. Vợt Pickle Ball họa tiết
@@ -332,7 +343,7 @@ export const SPORT_TRYON_CATALOG: SportTryOnItem[] = [
     accentHex: '#38bdf8',
     pattern: 'geo_court',
     badge: 'Carbon T700',
-    photoSrc: '/assets/shops/sport/sport-pickle-cyan.jpg'
+    photoSrc: '/assets/Tang1/shops/sport/sport-pickle-cyan.jpg'
   },
   {
     id: 'sport-pickle-coral',
@@ -344,7 +355,7 @@ export const SPORT_TRYON_CATALOG: SportTryOnItem[] = [
     accentHex: '#fb923c',
     pattern: 'chevron',
     badge: 'Pro Spin',
-    photoSrc: '/assets/shops/sport/sport-pickle-coral.jpg'
+    photoSrc: '/assets/Tang1/shops/sport/sport-pickle-coral.jpg'
   },
   {
     id: 'sport-pickle-volt',
@@ -356,7 +367,7 @@ export const SPORT_TRYON_CATALOG: SportTryOnItem[] = [
     accentHex: '#facc15',
     pattern: 'lightning',
     badge: 'Tour Edition',
-    photoSrc: '/assets/shops/sport/sport-pickle-volt.jpg'
+    photoSrc: '/assets/Tang1/shops/sport/sport-pickle-volt.jpg'
   }
 ];
 
@@ -439,7 +450,7 @@ export const SPORT_SHOP_CATALOG: SportProductSpec[] = [
     secondaryHex: '#fbcfe8',
     badge: '×2.0',
     description: '',
-    photoSrc: '/assets/shops/sport/sport-patin-pink.jpg',
+    photoSrc: '/assets/Tang1/shops/sport/sport-patin-pink.jpg',
     patinColor: 'pink'
   },
   {
@@ -451,7 +462,7 @@ export const SPORT_SHOP_CATALOG: SportProductSpec[] = [
     secondaryHex: '#bae6fd',
     badge: '×2.0',
     description: '',
-    photoSrc: '/assets/shops/sport/sport-patin-blue.jpg',
+    photoSrc: '/assets/Tang1/shops/sport/sport-patin-blue.jpg',
     patinColor: 'blue'
   },
   {
@@ -463,7 +474,7 @@ export const SPORT_SHOP_CATALOG: SportProductSpec[] = [
     secondaryHex: '#fecaca',
     badge: '×2.0',
     description: '',
-    photoSrc: '/assets/shops/sport/sport-patin-red.jpg',
+    photoSrc: '/assets/Tang1/shops/sport/sport-patin-red.jpg',
     patinColor: 'red'
   },
 
@@ -477,7 +488,7 @@ export const SPORT_SHOP_CATALOG: SportProductSpec[] = [
     secondaryHex: '#a5f3fc',
     badge: '×2.0',
     description: '',
-    photoSrc: '/assets/shops/sport/sport-scooter-cyan.jpg',
+    photoSrc: '/assets/Tang1/shops/sport/sport-scooter-cyan.jpg',
     scooterColor: 'cyan'
   },
   {
@@ -489,7 +500,7 @@ export const SPORT_SHOP_CATALOG: SportProductSpec[] = [
     secondaryHex: '#fecaca',
     badge: '×2.0',
     description: '',
-    photoSrc: '/assets/shops/sport/sport-scooter-red.jpg',
+    photoSrc: '/assets/Tang1/shops/sport/sport-scooter-red.jpg',
     scooterColor: 'red'
   },
   {
@@ -501,7 +512,7 @@ export const SPORT_SHOP_CATALOG: SportProductSpec[] = [
     secondaryHex: '#fef08a',
     badge: '×2.0',
     description: '',
-    photoSrc: '/assets/shops/sport/sport-scooter-yellow.jpg',
+    photoSrc: '/assets/Tang1/shops/sport/sport-scooter-yellow.jpg',
     scooterColor: 'yellow'
   },
   {
@@ -513,7 +524,7 @@ export const SPORT_SHOP_CATALOG: SportProductSpec[] = [
     secondaryHex: '#ddd6fe',
     badge: '×2.0',
     description: '',
-    photoSrc: '/assets/shops/sport/sport-scooter-purple.jpg',
+    photoSrc: '/assets/Tang1/shops/sport/sport-scooter-purple.jpg',
     scooterColor: 'purple'
   },
   {
@@ -525,7 +536,7 @@ export const SPORT_SHOP_CATALOG: SportProductSpec[] = [
     secondaryHex: '#fbcfe8',
     badge: '×2.0',
     description: '',
-    photoSrc: '/assets/shops/sport/sport-scooter-pink.jpg',
+    photoSrc: '/assets/Tang1/shops/sport/sport-scooter-pink.jpg',
     scooterColor: 'pink'
   },
 
@@ -539,7 +550,7 @@ export const SPORT_SHOP_CATALOG: SportProductSpec[] = [
     secondaryHex: '#e2e8f0',
     badge: 'Gym',
     description: '',
-    photoSrc: '/assets/shops/sport/sport-machine-treadmill.jpg'
+    photoSrc: '/assets/Tang1/shops/sport/sport-machine-treadmill.jpg'
   },
   {
     id: 'sport-machine-press-rack',
@@ -550,7 +561,7 @@ export const SPORT_SHOP_CATALOG: SportProductSpec[] = [
     secondaryHex: '#1e293b',
     badge: 'Gym',
     description: '',
-    photoSrc: '/assets/shops/sport/sport-machine-press-rack.jpg'
+    photoSrc: '/assets/Tang1/shops/sport/sport-machine-press-rack.jpg'
   },
   {
     id: 'sport-machine-spinbike',
@@ -561,7 +572,7 @@ export const SPORT_SHOP_CATALOG: SportProductSpec[] = [
     secondaryHex: '#e2e8f0',
     badge: 'Cardio',
     description: '',
-    photoSrc: '/assets/shops/sport/sport-machine-spinbike.jpg'
+    photoSrc: '/assets/Tang1/shops/sport/sport-machine-spinbike.jpg'
   },
   {
     id: 'sport-machine-ab-bench',
@@ -572,7 +583,7 @@ export const SPORT_SHOP_CATALOG: SportProductSpec[] = [
     secondaryHex: '#fed7aa',
     badge: 'Core',
     description: '',
-    photoSrc: '/assets/shops/sport/sport-machine-ab-bench.jpg'
+    photoSrc: '/assets/Tang1/shops/sport/sport-machine-ab-bench.jpg'
   },
 
   // 4. Quần áo & Mũ & Găng tay thể thao
@@ -585,7 +596,7 @@ export const SPORT_SHOP_CATALOG: SportProductSpec[] = [
     secondaryHex: '#e0f2fe',
     badge: '3D',
     description: '',
-    photoSrc: '/assets/shops/sport/sport-apparel-blue-jersey.jpg',
+    photoSrc: '/assets/Tang1/shops/sport/sport-apparel-blue-jersey.jpg',
     tryOnId: 'sport-top-blue-jersey'
   },
   {
@@ -597,7 +608,7 @@ export const SPORT_SHOP_CATALOG: SportProductSpec[] = [
     secondaryHex: '#fee2e2',
     badge: '3D',
     description: '',
-    photoSrc: '/assets/shops/sport/sport-apparel-red-pro.jpg',
+    photoSrc: '/assets/Tang1/shops/sport/sport-apparel-red-pro.jpg',
     tryOnId: 'sport-top-red-pro'
   },
   {
@@ -609,7 +620,7 @@ export const SPORT_SHOP_CATALOG: SportProductSpec[] = [
     secondaryHex: '#93c5fd',
     badge: '3D',
     description: '',
-    photoSrc: '/assets/shops/sport/sport-apparel-bottom-blue.jpg',
+    photoSrc: '/assets/Tang1/shops/sport/sport-apparel-bottom-blue.jpg',
     tryOnId: 'sport-bottom-blue-stripe'
   },
   {
@@ -621,7 +632,7 @@ export const SPORT_SHOP_CATALOG: SportProductSpec[] = [
     secondaryHex: '#bae6fd',
     badge: '3D',
     description: '',
-    photoSrc: '/assets/shops/sport/sport-apparel-hat-cyan.jpg',
+    photoSrc: '/assets/Tang1/shops/sport/sport-apparel-hat-cyan.jpg',
     tryOnId: 'sport-hat-cyan'
   },
 
@@ -635,7 +646,7 @@ export const SPORT_SHOP_CATALOG: SportProductSpec[] = [
     secondaryHex: '#e0f2fe',
     badge: '3D',
     description: '',
-    photoSrc: '/assets/shops/sport/sport-sneaker-air-blue.jpg',
+    photoSrc: '/assets/Tang1/shops/sport/sport-sneaker-air-blue.jpg',
     tryOnId: 'sport-shoes-air-blue'
   },
   {
@@ -647,7 +658,7 @@ export const SPORT_SHOP_CATALOG: SportProductSpec[] = [
     secondaryHex: '#dbeafe',
     badge: '3D',
     description: '',
-    photoSrc: '/assets/shops/sport/sport-sneaker-red-pro.jpg',
+    photoSrc: '/assets/Tang1/shops/sport/sport-sneaker-red-pro.jpg',
     tryOnId: 'sport-shoes-red-pro'
   },
   {
@@ -659,7 +670,7 @@ export const SPORT_SHOP_CATALOG: SportProductSpec[] = [
     secondaryHex: '#d1fae5',
     badge: '3D',
     description: '',
-    photoSrc: '/assets/shops/sport/sport-sneaker-volt.jpg',
+    photoSrc: '/assets/Tang1/shops/sport/sport-sneaker-volt.jpg',
     tryOnId: 'sport-shoes-volt-carbon'
   },
 
@@ -673,7 +684,7 @@ export const SPORT_SHOP_CATALOG: SportProductSpec[] = [
     secondaryHex: '#0f172a',
     badge: '3D',
     description: '',
-    photoSrc: '/assets/shops/sport/sport-acc-pickle-cyan.jpg',
+    photoSrc: '/assets/Tang1/shops/sport/sport-acc-pickle-cyan.jpg',
     tryOnId: 'sport-pickle-cyan'
   },
   {
@@ -685,7 +696,7 @@ export const SPORT_SHOP_CATALOG: SportProductSpec[] = [
     secondaryHex: '#cffafe',
     badge: '3D',
     description: '',
-    photoSrc: '/assets/shops/sport/sport-acc-gloves-cyan.jpg',
+    photoSrc: '/assets/Tang1/shops/sport/sport-acc-gloves-cyan.jpg',
     tryOnId: 'sport-gloves-cyan'
   },
   {
@@ -697,7 +708,7 @@ export const SPORT_SHOP_CATALOG: SportProductSpec[] = [
     secondaryHex: '#3b82f6',
     badge: 'Set',
     description: '',
-    photoSrc: '/assets/shops/sport/sport-acc-hex-dumbbells.jpg'
+    photoSrc: '/assets/Tang1/shops/sport/sport-acc-hex-dumbbells.jpg'
   },
   {
     id: 'sport-acc-boxing-bag',
@@ -708,7 +719,7 @@ export const SPORT_SHOP_CATALOG: SportProductSpec[] = [
     secondaryHex: '#18181b',
     badge: 'Pro',
     description: '',
-    photoSrc: '/assets/shops/sport/sport-acc-boxing-bag.jpg'
+    photoSrc: '/assets/Tang1/shops/sport/sport-acc-boxing-bag.jpg'
   },
   {
     id: 'sport-acc-yoga-kit',
@@ -719,7 +730,7 @@ export const SPORT_SHOP_CATALOG: SportProductSpec[] = [
     secondaryHex: '#38bdf8',
     badge: 'Kit',
     description: '',
-    photoSrc: '/assets/shops/sport/sport-acc-yoga-kit.jpg'
+    photoSrc: '/assets/Tang1/shops/sport/sport-acc-yoga-kit.jpg'
   }
 ];
 
@@ -743,7 +754,11 @@ export const liveSportGearState = {
   kickProgress: 0, // 0 = foot on deck, 0..1 = lowering foot to floor & sweeping back to push!
   kickDipY: 0, // vertical character dip during floor kick-push
   forwardActive: false,
-  reverseActive: false
+  reverseActive: false,
+  kickBodyObj: null as THREE.Object3D | null,
+  kickForkObj: null as THREE.Object3D | null,
+  kickLeftGripObj: null as THREE.Object3D | null,
+  kickRightGripObj: null as THREE.Object3D | null
 };
 
 /**
@@ -767,8 +782,21 @@ export const liveSportGymState = {
   gripReady: false,
   gripLocalX: 0,
   gripLocalY: 0.9,
-  gripLocalZ: 0.04
+  gripLocalZ: 0.04,
+  spinBikeLeftGripObj: null as THREE.Object3D | null,
+  spinBikeRightGripObj: null as THREE.Object3D | null,
+  boxingPunchSeq: 0,
+  boxingPunchHand: 'right' as 'left' | 'right',
+  boxingPunchAtMs: 0
 };
+
+export function triggerBoxingBagPunch(): void {
+  liveSportGymState.boxingPunchSeq += 1;
+  liveSportGymState.boxingPunchHand =
+    liveSportGymState.boxingPunchSeq % 2 === 1 ? 'right' : 'left';
+  liveSportGymState.boxingPunchAtMs =
+    typeof performance !== 'undefined' ? performance.now() : Date.now();
+}
 
 export const SPORT_GEAR_PHYSICS = {
   // Exact 2x normal walking speed (1.78 m/s * 2 = 3.56 m/s)

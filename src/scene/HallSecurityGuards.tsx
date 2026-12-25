@@ -3,10 +3,10 @@ import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { useGameStore } from '../store/useGameStore';
 import { livePlayerTransform } from './characterRefinement';
-import { LIVE_NPC_COLLIDERS, resolveObstacleCollision } from './mallLayout';
+import { isNpcSuppressedAt, LIVE_NPC_COLLIDERS, resolveObstacleCollision } from './mallLayout';
 import { computeNpcGroundPose, liveCombatBus } from './combatState';
 import { soundManager } from '../audio/soundManager';
-import { StreamedLodAsset } from './StreamedLodAsset';
+import { NormalizedGlbProp } from './NormalizedGlbProp';
 
 export interface HallGuardStation {
   id: string;
@@ -158,6 +158,19 @@ function SingleHallSecurityGuard({ station }: { station: HallGuardStation }) {
     const t = clock.getElapsedTime();
     const sim = simRef.current;
     const store = useGameStore.getState();
+    const guardRoot = rootRef.current;
+
+    if (isNpcSuppressedAt(sim.x, sim.z)) {
+      if (guardRoot && guardRoot.visible) guardRoot.visible = false;
+      LIVE_NPC_COLLIDERS.delete(station.id);
+      if (store.securityGuardPhase === 'confronting' && store.activeSecurityGuardId === station.id) {
+        store.setSecurityGuardPhase('chasing', station.id);
+      }
+      return;
+    }
+    if (guardRoot && !guardRoot.visible) {
+      guardRoot.visible = true;
+    }
 
     const px = livePlayerTransform.x;
     const pz = livePlayerTransform.z;
@@ -461,205 +474,10 @@ function SingleHallSecurityGuard({ station }: { station: HallGuardStation }) {
       position={[station.homeX, 0, station.homeZ]}
       rotation={[0, station.homeRotY, 0]}
     >
-      {!useArticulated ? (
-        /* Shared pre-baked 3D Security Guard GLB from /assets/images/models/shared/npc_security_guard_lod*.glb */
-        <StreamedLodAsset
-          assetId="shared/npc_security_guard"
-          position={[0, 0, 0]}
-          floor={1}
-        />
-      ) : (
-        /* Articulated Police-Uniformed Security Guard matching the exact pre-baked security_guard.glb design */
-        <group ref={bodyRef}>
-          {/* Left Leg + Gold Trouser Stripe + Patrol Boot */}
-          <group ref={leftLegRef} position={[-0.11, 0.86, 0]}>
-            <mesh position={[0, -0.41, 0]} castShadow>
-              <cylinderGeometry args={[0.074, 0.056, 0.82, 12]} />
-              <meshStandardMaterial color="#132238" roughness={0.62} />
-            </mesh>
-            <mesh position={[-0.072, -0.38, 0]}>
-              <boxGeometry args={[0.012, 0.76, 0.026]} />
-              <meshStandardMaterial color="#e6be4c" roughness={0.28} metalness={0.85} />
-            </mesh>
-            <mesh position={[0, -0.81, 0.04]} castShadow>
-              <boxGeometry args={[0.11, 0.09, 0.23]} />
-              <meshStandardMaterial color="#14171d" roughness={0.24} metalness={0.28} />
-            </mesh>
-          </group>
-
-          {/* Right Leg + Gold Trouser Stripe + Patrol Boot */}
-          <group ref={rightLegRef} position={[0.11, 0.86, 0]}>
-            <mesh position={[0, -0.41, 0]} castShadow>
-              <cylinderGeometry args={[0.074, 0.056, 0.82, 12]} />
-              <meshStandardMaterial color="#132238" roughness={0.62} />
-            </mesh>
-            <mesh position={[0.072, -0.38, 0]}>
-              <boxGeometry args={[0.012, 0.76, 0.026]} />
-              <meshStandardMaterial color="#e6be4c" roughness={0.28} metalness={0.85} />
-            </mesh>
-            <mesh position={[0, -0.81, 0.04]} castShadow>
-              <boxGeometry args={[0.11, 0.09, 0.23]} />
-              <meshStandardMaterial color="#14171d" roughness={0.24} metalness={0.28} />
-            </mesh>
-          </group>
-
-          {/* Pelvis & Tactical Belt + Gold Buckle + Baton & Radio */}
-          <mesh position={[0, 0.90, 0]} castShadow>
-            <cylinderGeometry args={[0.19, 0.175, 0.22, 12]} />
-            <meshStandardMaterial color="#132238" roughness={0.62} />
-          </mesh>
-          <mesh position={[0, 0.98, 0]}>
-            <boxGeometry args={[0.42, 0.07, 0.28]} />
-            <meshStandardMaterial color="#181a20" roughness={0.34} metalness={0.24} />
-          </mesh>
-          <mesh position={[0, 0.98, 0.145]}>
-            <boxGeometry args={[0.072, 0.054, 0.028]} />
-            <meshStandardMaterial color="#e6be4c" roughness={0.22} metalness={0.9} />
-          </mesh>
-          {/* Patrol Baton on left hip */}
-          <mesh position={[-0.23, 0.82, -0.02]} rotation={[0.18, 0, 0.12]}>
-            <cylinderGeometry args={[0.018, 0.016, 0.42, 8]} />
-            <meshStandardMaterial color="#16181f" roughness={0.3} metalness={0.42} />
-          </mesh>
-          {/* Walkie-talkie on right hip */}
-          <mesh position={[0.23, 0.98, 0.02]}>
-            <boxGeometry args={[0.064, 0.13, 0.05]} />
-            <meshStandardMaterial color="#191d24" roughness={0.4} metalness={0.3} />
-          </mesh>
-
-          {/* Police Uniform Navy Tunic Torso */}
-          <mesh position={[0, 1.24, 0]} castShadow>
-            <cylinderGeometry args={[0.215, 0.165, 0.52, 14]} />
-            <meshStandardMaterial color="#1e3a5f" roughness={0.54} metalness={0.08} />
-          </mesh>
-          {/* Collar + Dark Navy Tie */}
-          <mesh position={[0, 1.50, 0]}>
-            <cylinderGeometry args={[0.072, 0.088, 0.06, 10]} />
-            <meshStandardMaterial color="#1e3a5f" roughness={0.54} />
-          </mesh>
-          <mesh position={[0, 1.29, 0.176]}>
-            <boxGeometry args={[0.042, 0.34, 0.022]} />
-            <meshStandardMaterial color="#111a2b" roughness={0.45} />
-          </mesh>
-          {/* Gold Shield Police Badge + Silver Nameplate */}
-          <mesh position={[0.095, 1.375, 0.182]} rotation={[Math.PI / 2, 0, 0]}>
-            <cylinderGeometry args={[0.034, 0.026, 0.016, 6]} />
-            <meshStandardMaterial color="#e6be4c" roughness={0.22} metalness={0.9} />
-          </mesh>
-          <mesh position={[-0.095, 1.375, 0.182]}>
-            <boxGeometry args={[0.082, 0.024, 0.014]} />
-            <meshStandardMaterial color="#d4dce6" roughness={0.24} metalness={0.88} />
-          </mesh>
-          {/* Gold & Red Police Shoulder Epaulets */}
-          {[-0.18, 0.18].map((sx) => (
-            <group key={`epaulet-${sx}`} position={[sx, 1.495, 0]} rotation={[0, 0, sx > 0 ? -0.16 : 0.16]}>
-              <mesh>
-                <boxGeometry args={[0.11, 0.022, 0.056]} />
-                <meshStandardMaterial color="#c81e2b" roughness={0.42} />
-              </mesh>
-              <mesh position={[0, 0.008, 0]}>
-                <boxGeometry args={[0.072, 0.022, 0.048]} />
-                <meshStandardMaterial color="#e6be4c" roughness={0.22} metalness={0.9} />
-              </mesh>
-            </group>
-          ))}
-          {/* Shoulder Radio Mic with glowing green status LED */}
-          <mesh position={[-0.16, 1.42, 0.145]}>
-            <boxGeometry args={[0.048, 0.068, 0.032]} />
-            <meshStandardMaterial color="#181a20" roughness={0.34} />
-          </mesh>
-          <mesh position={[-0.16, 1.44, 0.165]}>
-            <boxGeometry args={[0.014, 0.014, 0.01]} />
-            <meshStandardMaterial color="#22ff66" emissive="#22ff66" emissiveIntensity={1.6} toneMapped={false} />
-          </mesh>
-
-          {/* Left Arm */}
-          <group ref={leftArmRef} position={[-0.255, 1.44, 0]}>
-            <mesh position={[0, -0.24, 0]} castShadow>
-              <cylinderGeometry args={[0.055, 0.044, 0.48, 10]} />
-              <meshStandardMaterial color="#1e3a5f" roughness={0.54} />
-            </mesh>
-            <mesh position={[-0.03, -0.12, 0]}>
-              <boxGeometry args={[0.03, 0.065, 0.018]} />
-              <meshStandardMaterial color="#e6be4c" roughness={0.24} metalness={0.85} />
-            </mesh>
-            <mesh position={[0, -0.50, 0.02]}>
-              <sphereGeometry args={[0.044, 10, 10]} />
-              <meshStandardMaterial color="#e8bca0" roughness={0.58} />
-            </mesh>
-          </group>
-
-          {/* Right Arm (holds baton when fighting/confronting) */}
-          <group ref={rightArmRef} position={[0.255, 1.44, 0]}>
-            <mesh position={[0, -0.24, 0]} castShadow>
-              <cylinderGeometry args={[0.055, 0.044, 0.48, 10]} />
-              <meshStandardMaterial color="#1e3a5f" roughness={0.54} />
-            </mesh>
-            <mesh position={[0.03, -0.12, 0]}>
-              <boxGeometry args={[0.03, 0.065, 0.018]} />
-              <meshStandardMaterial color="#e6be4c" roughness={0.24} metalness={0.85} />
-            </mesh>
-            <mesh position={[0, -0.50, 0.02]}>
-              <sphereGeometry args={[0.044, 10, 10]} />
-              <meshStandardMaterial color="#e8bca0" roughness={0.58} />
-            </mesh>
-          </group>
-
-          {/* Neck, Head, Aviator Glasses & Peaked Police Cap */}
-          <mesh position={[0, 1.54, 0]}>
-            <cylinderGeometry args={[0.055, 0.062, 0.1, 10]} />
-            <meshStandardMaterial color="#e8bca0" roughness={0.58} />
-          </mesh>
-          <group ref={headRef} position={[0, 1.66, 0]}>
-            <mesh scale={[0.95, 1.06, 0.98]} castShadow>
-              <sphereGeometry args={[0.126, 14, 12]} />
-              <meshStandardMaterial color="#e8bca0" roughness={0.58} />
-            </mesh>
-            <mesh position={[0, 0.02, -0.03]} scale={[1, 0.85, 1]}>
-              <sphereGeometry args={[0.128, 12, 10]} />
-              <meshStandardMaterial color="#1f1814" roughness={0.5} />
-            </mesh>
-            {/* Dark Aviator Sunglasses */}
-            <mesh position={[-0.046, 0.015, 0.118]}>
-              <boxGeometry args={[0.056, 0.034, 0.016]} />
-              <meshStandardMaterial color="#12151c" roughness={0.14} metalness={0.45} />
-            </mesh>
-            <mesh position={[0.046, 0.015, 0.118]}>
-              <boxGeometry args={[0.056, 0.034, 0.016]} />
-              <meshStandardMaterial color="#12151c" roughness={0.14} metalness={0.45} />
-            </mesh>
-            <mesh position={[0, 0.022, 0.12]}>
-              <boxGeometry args={[0.03, 0.008, 0.014]} />
-              <meshStandardMaterial color="#e6be4c" roughness={0.22} metalness={0.9} />
-            </mesh>
-            {/* Peaked Police Officer Cap with Gold Cord, Black Visor & Star Crest */}
-            <mesh position={[0, 0.095, -0.005]}>
-              <cylinderGeometry args={[0.132, 0.132, 0.055, 16]} />
-              <meshStandardMaterial color="#142642" roughness={0.48} />
-            </mesh>
-            <mesh position={[0, 0.155, -0.015]}>
-              <cylinderGeometry args={[0.172, 0.134, 0.075, 16]} />
-              <meshStandardMaterial color="#142642" roughness={0.48} />
-            </mesh>
-            <mesh position={[0, 0.082, 0.002]}>
-              <cylinderGeometry args={[0.136, 0.136, 0.018, 16]} />
-              <meshStandardMaterial color="#e6be4c" roughness={0.22} metalness={0.9} />
-            </mesh>
-            <mesh position={[0, 0.074, 0.115]} rotation={[0.18, 0, 0]}>
-              <boxGeometry args={[0.21, 0.018, 0.13]} />
-              <meshStandardMaterial color="#12151c" roughness={0.14} metalness={0.45} />
-            </mesh>
-            <mesh position={[0, 0.145, 0.145]} rotation={[Math.PI / 2, 0, 0]}>
-              <cylinderGeometry args={[0.028, 0.028, 0.016, 8]} />
-              <meshStandardMaterial color="#e6be4c" roughness={0.22} metalness={0.9} />
-            </mesh>
-            <mesh position={[0, 0.145, 0.152]} rotation={[Math.PI / 2, 0, 0]}>
-              <cylinderGeometry args={[0.014, 0.014, 0.018, 6]} />
-              <meshStandardMaterial color="#c81e2b" roughness={0.38} />
-            </mesh>
-          </group>
-        </group>
-      )}
+      {/* Police / Soldier Security Guard using optimized Blender LinhCS.glb */}
+      <group ref={bodyRef}>
+        <NormalizedGlbProp url="/models/npcs/LinhCS.glb" name={`linh-cs-${station.id}`} />
+      </group>
     </group>
   );
 }
@@ -668,8 +486,9 @@ function SingleHallSecurityGuard({ station }: { station: HallGuardStation }) {
  * Mounts all 4 shared Police-Uniformed Mall Security Guards at the 4 Main Hall Entrances.
  */
 export function HallSecurityGuards() {
+  const isInCar = useGameStore((s) => s.carBoardingState !== 'outside');
   return (
-    <group name="mall-hall-security-guards">
+    <group name="mall-hall-security-guards" visible={!isInCar}>
       {HALL_SECURITY_GUARD_STATIONS.map((station) => (
         <SingleHallSecurityGuard key={station.id} station={station} />
       ))}

@@ -1,0 +1,517 @@
+rules_version = '2';
+
+// ===============================================================
+// Assumed Data Model
+// ===============================================================
+//
+// This security rules file assumes the following data structures for the
+// 3D Web Game (GTA-Kjjm) Auth, CharacterManager & 3D CharacterCreator module:
+//
+// 1. Collection: users
+//    Document ID: {uid} (must match Firebase Auth UID: request.auth.uid)
+//    Access: Owner can get, create, and update; list and delete are disallowed (protects email PII).
+//    Fields:
+//      - uid: string (required, immutable, 1..128 chars, must equal {uid})
+//      - email: string (required, 0..254 chars, empty or valid email format)
+//      - displayName: string (required, 1..100 chars)
+//      - photoURL: string | null (required, null or valid http/https/data:image URL <= 4096 chars)
+//      - lastLoginAt: timestamp | string (required, valid Firestore timestamp or ISO-8601 date string)
+//      - characterCount: int (optional, 0..2, max +/-1 transition on update to track MAX_CHARACTERS = 2)
+//      - createdAt: timestamp | string (optional, immutable once set)
+//      - updatedAt: timestamp | string (optional)
+//
+// 2. Subcollection: users/{uid}/characters
+//    Document ID: {charId} (supports deterministic 'slot_0' / 'slot_1' IDs or auto-generated IDs
+//                 paired with transactional parent users/{uid}.characterCount <= 2 enforcement)
+//    Access: Owner can read (get, list), create (capped at MAX_CHARACTERS = 2), update, and delete.
+//    Fields:
+//      - name: string (required, 2..20 chars)
+//      - gender: string (required, 1..16 chars, enum in ['Nam', 'Nữ'])
+//      - baseModelId: string (required, enum in ['huong', 'kjj', 'procedural'])
+//      - heightCm: number (required, 145..195)
+//      - weightKg: number (required, 40..110)
+//      - bustCm: number (optional, 60..130 - Vòng 1)
+//      - waistCm: number (optional, 45..115 - Vòng 2)
+//      - hipCm: number (optional, 65..135 - Vòng 3)
+//      - bodyType: string (optional, enum in ['slim', 'hourglass', 'curvy', 'athletic'])
+//      - faceShape: string (optional, enum in ['oval', 'round', 'vline', 'square'])
+//      - faceImageUrl: string | null (optional, null, empty, http/https URL <= 2048 chars,
+//                      user-scoped storage path, or data:image/... URI <= 250000 chars)
+//      - faceTransform: map (optional, keys subset of ['zoom', 'offsetX', 'offsetY', 'brightness']
+//                       with bounded numeric values)
+//      - outfitType: string (optional, enum in ['dress', 'tee_shorts'])
+//      - outfitName: string (required, 1..100 chars)
+//      - outfitId: string (optional, 1..64 chars)
+//      - outfitPreset: string (optional, enum in ['default', 'elegant', 'street', 'chic'])
+//      - colors: map (required, <= 12 entries such as skinTone, hairColor, dressColor, topColor,
+//                bottomColor, wristColor, footwearColor; keys 1..32 chars, values null or string <= 32 chars)
+//      - handPhone: string (optional, enum in ['iphone', 'samsung', 'none'])
+//      - wristItem: string (optional, enum in ['bracelet', 'watch', 'none'])
+//      - footwear: string (optional, enum in ['sneaker', 'heels', 'crocs', 'flipflops'])
+//      - accessories: list (required, <= 12 items, each string 1..64 chars or bounded accessory map)
+//      - externalGlbUrl: string | null (optional, null, empty, or safe URL/path <= 512 chars)
+//      - slotIndex: int (optional, 0..1)
+//      - epithet: string (optional, 0..80 chars)
+//      - id: string (optional, immutable, 1..128 chars, must equal {charId} if present)
+//      - uid: string (optional, immutable, 1..128 chars, must equal {uid} if present)
+//      - createdAt: timestamp | string | int (optional, at least one of createdAt / createdAtMs required; immutable)
+//      - updatedAt: timestamp | string | int (optional, at least one of updatedAt / updatedAtMs required)
+//      - createdAtMs: number (optional, valid epoch ms, immutable)
+//      - updatedAtMs: number (optional, valid epoch ms)
+//
+// ===============================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    // Check if the user is authenticated
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    // Check if authenticated user owns the path resource
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    // Check if authenticated user matches existing document's uid field
+    function isDocOwner() {
+      return isAuthenticated() &&
+        (!('uid' in resource.data) || request.auth.uid == resource.data.uid);
+    }
+
+    // Verify UID hasn't been tampered with on create
+    function uidUnchanged(expectedUid) {
+      return !('uid' in request.resource.data) ||
+        (request.resource.data.uid == request.auth.uid && request.resource.data.uid == expectedUid);
+    }
+
+    // Ensure uid field is not modified on update
+    function uidNotModified() {
+      return !('uid' in request.resource.data) ||
+        (!('uid' in resource.data) && request.resource.data.uid == request.auth.uid) ||
+        request.resource.data.uid == resource.data.uid;
+    }
+
+    // Validate required fields exist on the resulting document
+    function hasRequiredFields(data, fields) {
+      return data.keys().hasAll(fields);
+    }
+
+    // Enforce strict schema (reject extraneous / undefined fields)
+    function hasOnlyAllowedFields(data, fields) {
+      return data.keys().hasOnly(fields);
+    }
+
+    // Ensure an immutable field, once set on resource.data, can never be modified or deleted
+    function isImmutableFieldPreserved(field) {
+      return !(field in resource.data) ||
+        (field in request.resource.data && request.resource.data[field] == resource.data[field]);
+    }
+
+    // Validate standard HTTP/HTTPS URL format
+    function isValidUrl(url) {
+      return url is string &&
+        url.size() >= 8 &&
+        url.size() <= 2048 &&
+        (url.matches("^https://.*") || url.matches("^http://.*"));
+    }
+
+    // Validate data:image URI with bounded payload size (supports webp, jpeg, png, svg+xml, etc.)
+    function isValidDataImageUri(uri, maxLen) {
+      return uri is string &&
+        uri.size() >= 16 &&
+        uri.size() <= maxLen &&
+        uri.matches("^data:image/[a-zA-Z0-9.+_-]+[,;].*");
+    }
+
+    // Validate storage path strictly scoped to the authenticated user (rejects '..' traversal)
+    function isScopedPath(path) {
+      return path is string &&
+        path.size() <= 512 &&
+        path.matches("^users/" + request.auth.uid + "/.*") &&
+        !path.matches(".*\\.\\..*");
+    }
+
+    // Validate email format
+    function isValidEmail(email) {
+      return email is string &&
+        email.size() >= 3 &&
+        email.size() <= 254 &&
+        email.matches("^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$");
+    }
+
+    // Validate ISO-8601 date string format (YYYY-MM-DDTHH:MM:SS...)
+    function isValidDateString(dateStr) {
+      return dateStr is string &&
+        dateStr.size() >= 19 &&
+        dateStr.size() <= 64 &&
+        dateStr.matches("^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}.*Z?$");
+    }
+
+    // Validate Firestore timestamp (disallow far-future timestamp spoofing) or ISO-8601 string
+    function isValidTimestampOrDateString(val) {
+      return (
+        val is timestamp &&
+        val <= request.time + duration.value(5, 'm')
+      ) || isValidDateString(val);
+    }
+
+    // Validate epoch milliseconds value
+    function isValidEpochMs(val) {
+      return val is number &&
+        val >= 0 &&
+        val <= 9999999999999;
+    }
+
+    // Validate timestamp, ISO date string, or epoch ms
+    function isValidFlexibleTime(val) {
+      return isValidTimestampOrDateString(val) || isValidEpochMs(val);
+    }
+
+    // Validate user profile avatar URL (null, http/https, or compact SVG/image data URI)
+    function isValidAvatarPhotoUrl(photoUrl) {
+      return photoUrl == null ||
+        isValidUrl(photoUrl) ||
+        isValidDataImageUri(photoUrl, 4096);
+    }
+
+    // Validate optional character faceImageUrl (null, empty, http/https, user-scoped path, or cropped data:image URI <= 250000 chars)
+    function isValidFaceImageUrl(faceUrl) {
+      return faceUrl == null ||
+        (faceUrl is string && faceUrl == '') ||
+        isValidUrl(faceUrl) ||
+        isScopedPath(faceUrl) ||
+        isValidDataImageUri(faceUrl, 250000);
+    }
+
+    // Validate optional character faceTransform map (zoom, offsetX, offsetY, brightness)
+    function isValidFaceTransform(ft) {
+      return ft is map &&
+        ft.size() <= 4 &&
+        ft.keys().hasOnly(['zoom', 'offsetX', 'offsetY', 'brightness']) &&
+        (!('zoom' in ft) || (ft.zoom is number && ft.zoom >= 0 && ft.zoom <= 1000)) &&
+        (!('offsetX' in ft) || (ft.offsetX is number && ft.offsetX >= -2000 && ft.offsetX <= 2000)) &&
+        (!('offsetY' in ft) || (ft.offsetY is number && ft.offsetY >= -2000 && ft.offsetY <= 2000)) &&
+        (!('brightness' in ft) || (ft.brightness is number && ft.brightness >= -1000 && ft.brightness <= 1000));
+    }
+
+    // Validate optional externalGlbUrl (null, empty, http/https, user-scoped path, or safe relative/blob GLB path <= 512 chars)
+    function isValidExternalGlbUrl(glbUrl) {
+      return glbUrl == null || (
+        glbUrl is string &&
+        glbUrl.size() <= 512 &&
+        (
+          glbUrl == '' ||
+          isValidUrl(glbUrl) ||
+          isScopedPath(glbUrl) ||
+          (
+            (
+              glbUrl.matches("^blob:https?://.*") ||
+              glbUrl.matches("^/[a-zA-Z0-9._/-]+$") ||
+              glbUrl.matches("^[a-zA-Z0-9._-]+\\.(glb|gltf)$")
+            ) &&
+            !glbUrl.matches(".*\\.\\..*")
+          )
+        )
+      );
+    }
+
+    // Deep-inspect a single entry in the character colors map
+    function isValidColorAt(colors, keys, idx) {
+      return keys.size() <= idx || (
+        keys[idx] is string &&
+        keys[idx].size() >= 1 &&
+        keys[idx].size() <= 32 &&
+        (
+          colors[keys[idx]] == null ||
+          (colors[keys[idx]] is string && colors[keys[idx]].size() <= 32)
+        )
+      );
+    }
+
+    // Validate character colors map (max 12 entries, every key & value type/size verified)
+    function isValidColorsMap(colors) {
+      let keys = colors.keys();
+      return colors is map &&
+        colors.size() <= 12 &&
+        isValidColorAt(colors, keys, 0) &&
+        isValidColorAt(colors, keys, 1) &&
+        isValidColorAt(colors, keys, 2) &&
+        isValidColorAt(colors, keys, 3) &&
+        isValidColorAt(colors, keys, 4) &&
+        isValidColorAt(colors, keys, 5) &&
+        isValidColorAt(colors, keys, 6) &&
+        isValidColorAt(colors, keys, 7) &&
+        isValidColorAt(colors, keys, 8) &&
+        isValidColorAt(colors, keys, 9) &&
+        isValidColorAt(colors, keys, 10) &&
+        isValidColorAt(colors, keys, 11);
+    }
+
+    // Deep-inspect a single element in the character accessories list
+    function isValidAccessoryItem(item) {
+      return (item is string && item.size() >= 1 && item.size() <= 64) ||
+        (
+          item is map &&
+          item.size() <= 5 &&
+          item.keys().hasOnly(['id', 'name', 'type', 'slot', 'color']) &&
+          (!('id' in item) || (item.id is string && item.id.size() >= 1 && item.id.size() <= 64)) &&
+          (!('name' in item) || (item.name is string && item.name.size() >= 1 && item.name.size() <= 64)) &&
+          (!('type' in item) || (item.type is string && item.type.size() >= 1 && item.type.size() <= 64)) &&
+          (!('slot' in item) || (item.slot is string && item.slot.size() >= 1 && item.slot.size() <= 64)) &&
+          (!('color' in item) || (item.color is string && item.color.size() >= 1 && item.color.size() <= 32))
+        );
+    }
+
+    function isValidAccessoryAt(items, idx) {
+      return items.size() <= idx || isValidAccessoryItem(items[idx]);
+    }
+
+    // Validate character accessories list (max 12 items, every element inspected)
+    function isValidAccessoriesList(items) {
+      return items is list &&
+        items.size() <= 12 &&
+        isValidAccessoryAt(items, 0) &&
+        isValidAccessoryAt(items, 1) &&
+        isValidAccessoryAt(items, 2) &&
+        isValidAccessoryAt(items, 3) &&
+        isValidAccessoryAt(items, 4) &&
+        isValidAccessoryAt(items, 5) &&
+        isValidAccessoryAt(items, 6) &&
+        isValidAccessoryAt(items, 7) &&
+        isValidAccessoryAt(items, 8) &&
+        isValidAccessoryAt(items, 9) &&
+        isValidAccessoryAt(items, 10) &&
+        isValidAccessoryAt(items, 11);
+    }
+
+    // ===============================================================
+    // Domain Validators (Called in BOTH create and update)
+    // ===============================================================
+
+    function isValidUser(data, uid) {
+      return hasRequiredFields(data, ['uid', 'email', 'displayName', 'photoURL', 'lastLoginAt']) &&
+        hasOnlyAllowedFields(data, [
+          'uid',
+          'email',
+          'displayName',
+          'photoURL',
+          'lastLoginAt',
+          'characterCount',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.uid is string &&
+        data.uid == uid &&
+        data.uid.size() >= 1 &&
+        data.uid.size() <= 128 &&
+        data.email is string &&
+        data.email.size() <= 254 &&
+        (data.email == '' || isValidEmail(data.email)) &&
+        data.displayName is string &&
+        data.displayName.size() >= 1 &&
+        data.displayName.size() <= 100 &&
+        isValidAvatarPhotoUrl(data.photoURL) &&
+        isValidTimestampOrDateString(data.lastLoginAt) &&
+        (!('characterCount' in data) || (data.characterCount is int && data.characterCount >= 0 && data.characterCount <= 2)) &&
+        (!('createdAt' in data) || isValidTimestampOrDateString(data.createdAt)) &&
+        (!('updatedAt' in data) || isValidTimestampOrDateString(data.updatedAt));
+    }
+
+    // Prevent spoofed multi-step resets of characterCount (e.g., jumping 2 -> 0 in one write)
+    function isValidUserCharacterCountTransition() {
+      return !('characterCount' in resource.data) ||
+        (
+          'characterCount' in request.resource.data &&
+          request.resource.data.characterCount - resource.data.characterCount <= 1 &&
+          resource.data.characterCount - request.resource.data.characterCount <= 1
+        );
+    }
+
+    function isValidCharacter(data, uid, charId) {
+      return hasRequiredFields(data, [
+          'name',
+          'gender',
+          'baseModelId',
+          'heightCm',
+          'weightKg',
+          'outfitName',
+          'colors',
+          'accessories'
+        ]) &&
+        hasOnlyAllowedFields(data, [
+          'id',
+          'uid',
+          'name',
+          'gender',
+          'baseModelId',
+          'epithet',
+          'heightCm',
+          'weightKg',
+          'bustCm',
+          'waistCm',
+          'hipCm',
+          'bodyType',
+          'faceShape',
+          'faceImageUrl',
+          'faceTransform',
+          'outfitType',
+          'outfitName',
+          'outfitId',
+          'outfitPreset',
+          'colors',
+          'handPhone',
+          'wristItem',
+          'footwear',
+          'accessories',
+          'externalGlbUrl',
+          'slotIndex',
+          'createdAt',
+          'updatedAt',
+          'createdAtMs',
+          'updatedAtMs'
+        ]) &&
+        ('createdAt' in data || 'createdAtMs' in data) &&
+        ('updatedAt' in data || 'updatedAtMs' in data) &&
+        (!('id' in data) || (data.id is string && data.id.size() >= 1 && data.id.size() <= 128 && data.id == charId)) &&
+        (!('uid' in data) || (data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128 && data.uid == uid)) &&
+        data.name is string &&
+        data.name.size() >= 2 &&
+        data.name.size() <= 20 &&
+        data.gender is string &&
+        data.gender.size() >= 1 &&
+        data.gender.size() <= 16 &&
+        data.gender in ['Nam', 'Nữ'] &&
+        data.baseModelId is string &&
+        data.baseModelId in ['huong', 'kjj', 'procedural'] &&
+        (!('epithet' in data) || (data.epithet is string && data.epithet.size() <= 80)) &&
+        data.heightCm is number &&
+        data.heightCm >= 145 &&
+        data.heightCm <= 195 &&
+        data.weightKg is number &&
+        data.weightKg >= 40 &&
+        data.weightKg <= 110 &&
+        (!('bustCm' in data) || (data.bustCm is number && data.bustCm >= 60 && data.bustCm <= 130)) &&
+        (!('waistCm' in data) || (data.waistCm is number && data.waistCm >= 45 && data.waistCm <= 115)) &&
+        (!('hipCm' in data) || (data.hipCm is number && data.hipCm >= 65 && data.hipCm <= 135)) &&
+        (!('bodyType' in data) || (data.bodyType is string && data.bodyType in ['slim', 'hourglass', 'curvy', 'athletic'])) &&
+        (!('faceShape' in data) || (data.faceShape is string && data.faceShape in ['oval', 'round', 'vline', 'square'])) &&
+        (!('faceImageUrl' in data) || isValidFaceImageUrl(data.faceImageUrl)) &&
+        (!('faceTransform' in data) || isValidFaceTransform(data.faceTransform)) &&
+        (!('outfitType' in data) || (data.outfitType is string && data.outfitType in ['dress', 'tee_shorts'])) &&
+        data.outfitName is string &&
+        data.outfitName.size() >= 1 &&
+        data.outfitName.size() <= 100 &&
+        (!('outfitId' in data) || (data.outfitId is string && data.outfitId.size() >= 1 && data.outfitId.size() <= 64)) &&
+        (!('outfitPreset' in data) || (data.outfitPreset is string && data.outfitPreset in ['default', 'elegant', 'street', 'chic'])) &&
+        isValidColorsMap(data.colors) &&
+        (!('handPhone' in data) || (data.handPhone is string && data.handPhone in ['iphone', 'samsung', 'none'])) &&
+        (!('wristItem' in data) || (data.wristItem is string && data.wristItem in ['bracelet', 'watch', 'none'])) &&
+        (!('footwear' in data) || (data.footwear is string && data.footwear in ['sneaker', 'heels', 'crocs', 'flipflops'])) &&
+        isValidAccessoriesList(data.accessories) &&
+        (!('externalGlbUrl' in data) || isValidExternalGlbUrl(data.externalGlbUrl)) &&
+        (!('slotIndex' in data) || (data.slotIndex is int && data.slotIndex >= 0 && data.slotIndex <= 1)) &&
+        (!('createdAt' in data) || isValidFlexibleTime(data.createdAt)) &&
+        (!('updatedAt' in data) || isValidFlexibleTime(data.updatedAt)) &&
+        (!('createdAtMs' in data) || isValidEpochMs(data.createdAtMs)) &&
+        (!('updatedAtMs' in data) || isValidEpochMs(data.updatedAtMs));
+    }
+
+    // Enforce MAX_CHARACTERS = 2 on character creation via deterministic slot IDs ('slot_0', 'slot_1')
+    // OR atomic parent transaction incrementing users/{uid}.characterCount <= 2
+    function isWithinMaxCharacterLimit(uid, charId) {
+      let userPath = /databases/$(database)/documents/users/$(uid);
+      let slot0Path = /databases/$(database)/documents/users/$(uid)/characters/slot_0;
+      let slot1Path = /databases/$(database)/documents/users/$(uid)/characters/slot_1;
+      return (
+        // Strategy 1: Deterministic 2-slot document IDs ('slot_0' and 'slot_1')
+        (
+          charId in ['slot_0', 'slot_1'] &&
+          (
+            !existsAfter(userPath) ||
+            !('characterCount' in getAfter(userPath).data) ||
+            (
+              getAfter(userPath).data.characterCount is int &&
+              getAfter(userPath).data.characterCount >= 1 &&
+              getAfter(userPath).data.characterCount <= 2
+            )
+          )
+        ) ||
+        // Strategy 2: Transactional parent users/{uid}.characterCount enforcement (<= 2 and strictly incremented)
+        (
+          existsAfter(userPath) &&
+          ('characterCount' in getAfter(userPath).data) &&
+          (getAfter(userPath).data.characterCount is int) &&
+          getAfter(userPath).data.characterCount >= 1 &&
+          getAfter(userPath).data.characterCount <= 2 &&
+          (
+            !exists(userPath) ||
+            !('characterCount' in get(userPath).data) ||
+            (
+              (get(userPath).data.characterCount is int) &&
+              getAfter(userPath).data.characterCount > get(userPath).data.characterCount
+            )
+          ) &&
+          !(existsAfter(slot0Path) && existsAfter(slot1Path))
+        )
+      );
+    }
+
+    // ===============================================================
+    // Collection Rules
+    // ===============================================================
+
+    // User profile document: users/{uid}
+    match /users/{uid} {
+      // Strictly owner-only read (get only; no cross-user list to protect email PII)
+      allow get: if isOwner(uid);
+      allow list: if false;
+
+      allow create: if isOwner(uid) &&
+        uidUnchanged(uid) &&
+        isValidUser(request.resource.data, uid) &&
+        (!('characterCount' in request.resource.data) || request.resource.data.characterCount <= 1);
+
+      allow update: if isOwner(uid) &&
+        isDocOwner() &&
+        uidNotModified() &&
+        isImmutableFieldPreserved('uid') &&
+        isImmutableFieldPreserved('createdAt') &&
+        isValidUser(request.resource.data, uid) &&
+        isValidUserCharacterCountTransition();
+
+      allow delete: if false;
+
+      // User characters subcollection: users/{uid}/characters/{charId}
+      match /characters/{charId} {
+        allow read: if isOwner(uid);
+
+        allow create: if isOwner(uid) &&
+          uidUnchanged(uid) &&
+          isValidCharacter(request.resource.data, uid, charId) &&
+          isWithinMaxCharacterLimit(uid, charId);
+
+        allow update: if isOwner(uid) &&
+          isDocOwner() &&
+          uidNotModified() &&
+          isImmutableFieldPreserved('id') &&
+          isImmutableFieldPreserved('uid') &&
+          isImmutableFieldPreserved('createdAt') &&
+          isImmutableFieldPreserved('createdAtMs') &&
+          isValidCharacter(request.resource.data, uid, charId);
+
+        allow delete: if isOwner(uid);
+      }
+    }
+
+    // Default deny all other collections and paths
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
